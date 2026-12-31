@@ -42,7 +42,7 @@ try {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
   });
   await db.unsafe(await readFile("scripts/provision-retention-role.sql","utf8"));
-  await db`CREATE ROLE hub_ci_retention LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`;
+  await db`CREATE ROLE hub_ci_retention LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT`;
   await db`GRANT hub_retention_operator TO hub_ci_retention`;
   const retentionRuntime = new URL(url);
   retentionRuntime.username = "hub_ci_retention";
