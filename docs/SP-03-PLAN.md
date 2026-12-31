@@ -216,12 +216,12 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 - HTTPS marker PASS: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`. Browser tests cover accepted review, evidence ID scope, evidence target-commit equality, self-review denial, DONE-before-review denial, DONE-after-review, owner decision DEFER create/list/replay, self-acceptance denial and ACCEPT-before-OWNER_ACCEPTANCE denial.
 - PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A workflow invariants PASS, workflow integration tests 3/3.
 - Reviewer != implementer; accepted evidence snapshots must be scoped to the reviewed work item and match reviewedCommitSha. Owner decision linked to exact requirement version; final acceptance requires owner/implementer separation across all work items.
-- **Open condition:** positive end-to-end HTTP path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. DB/domain guards pass, but full owner-acceptance HTTP scenario is not yet accepted. Audit read APIs, broader concurrency/rollback/tenant-negative API coverage and external security review remain OPEN.
+- **Closed by SP-03B.6:** positive end-to-end HTTP path through OWNER_ACCEPTANCE, ACCEPT_WITH_CONDITIONS and request ACCEPTED passed on exact PR #31 HEAD. Remaining OPEN: audit role/tenant negative HTTP coverage, broader concurrency/rollback coverage and external security review.
 - PR #29 remains Draft; no main merge, production deployment, live credentials or pilot. Owner operational gates remain OPEN.
 
 ## SP-03B.6 audit read API and final owner acceptance — ACCEPTED WITH CONDITIONS — 2027-01-01
 
-Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; Draft PR #31; CI #236 / run `53042563539` SUCCESS on exact HEAD; verify job `164245386226`.
+Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; Draft PR #31; CI #241 / run `53042563539` SUCCESS on exact HEAD; verify job `164245386226`.
 
 - 0 dependency vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files.
 - HTTPS PASS: positive owner acceptance through DONE, OWNER_ACCEPTANCE, ACCEPT_WITH_CONDITIONS and request ACCEPTED; audit feed scope, filters, stable cursor and validation.
