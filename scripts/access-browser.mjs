@@ -824,6 +824,8 @@ try {
   await page.reload();
   await page.getByText("Управление доступом →").click();
   page.on("dialog", dialog => dialog.accept());
+  // Role-matrix fixtures add several users; select the original worker explicitly.
+  await page.getByRole("button",{name:/worker/}).click();
   await page.locator("select").selectOption("analyst");
   await click("Применить");
   await page.getByText(/Без доступа → Аналитик/).waitFor();
