@@ -1,6 +1,6 @@
 # SP-03B.3 — Work-item API contract
 
-Status: Draft implementation slice; PR #24.
+Status: ACCEPTED WITH CONDITIONS for the tested create/list/replay/conflict and READY/IN_PROGRESS transition slice; PR #24 remains Draft. Broader SP-03B capabilities remain open.
 Base: accepted SP-03B feedback/request/requirements APIs; isolated synthetic PostgreSQL only.
 
 ## Routes
@@ -31,3 +31,13 @@ Base: accepted SP-03B feedback/request/requirements APIs; isolated synthetic Pos
 - Stale expectedVersion returns conflict; invalid transition is rejected.
 - Transaction rollback leaves work-item state, audit and idempotency untouched.
 - PostgreSQL trigger/guard invariants and HTTPS browser tests pass; 26/26 restore and MFA restore tests pass.
+
+## Exact-head acceptance — 2027-01-01
+
+- Tested implementation SHA: `c32f133e491e32fb21848d474609d8f80468d239`.
+- CI #181 / run `53035735890`: SUCCESS; all workflow steps complete.
+- 0 dependency vulnerabilities; lint/typecheck/build PASS; 85/85 unit tests across 12 files.
+- HTTPS marker PASS: approved request before create; work-item create/list/replay/conflict; READY/IN_PROGRESS transitions; replay; stale expectedVersion 409; one create and two transition audit events; quota attempts=7, denied=2.
+- All 26 PostgreSQL tables restored; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A workflow invariants PASS; integration tests 3/3.
+- Acceptance is conditional and limited to the tested routes and transitions. Dependency management/API, evidence, independent review, owner decisions and audit read APIs remain OPEN. DONE remains blocked without accepted independent review; reviewer cannot be implementer.
+- PR #24 remains Draft; no merge to main, deployment, live credentials or pilot. Owner gates and external security review remain OPEN.
