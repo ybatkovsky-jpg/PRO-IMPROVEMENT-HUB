@@ -6,6 +6,8 @@ import { chromium } from "playwright-core";
 import postgres from "postgres";
 import { TOTP } from "otpauth";
 import next from "next";
+import { exportHistory } from "./export-history.mjs";
+import { rotate } from "./rotate-mfa.mjs";
 import { issue } from "./issue-access.mjs";
 
 const url = process.env.HUB_TEST_DATABASE_URL;
@@ -19,7 +21,7 @@ Object.assign(process.env, {
 const db = postgres(url, { max: 1 });
 const app = next({ dev: false, hostname: "127.0.0.1", port: 3443 });
 const login = "tester";
-const org = randomUUID();
+let org;
 const dir = process.env.RUNNER_TEMP;
 let browser, server;
 async function freshCode(otp) {
@@ -29,9 +31,13 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
-  await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Browser test organization')`;
+  const first = await issue(db,"bootstrap",login,"Browser test organization");
+  org = first.organizationId;
+  await assert.rejects(issue(db,"bootstrap",login,"Duplicate owner"));
+  assert.equal((await db`SELECT id FROM hub_organization`).length,1);
+  assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='bootstrap'`).length,1);
   await app.prepare();
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
@@ -45,7 +51,7 @@ try {
   const status = () => page.evaluate(async () => (await fetch("/api/session")).status);
   for (const mode of ["invite", "recover"]) {
     const password = randomBytes(22).toString("hex");
-    const token = await issue(db, mode, login, org);
+    const token = mode === "invite" ? first.token : await issue(db, mode, login, org);
     if (mode === "recover") assert.equal(await status(), 401);
     await page.setViewportSize({ width: mode === "invite" ? 390 : 1280, height: 844 });
     await page.goto(origin + "/login");
@@ -73,11 +79,11 @@ try {
     assert.equal(await status(), 200);
     const [account] = await db`SELECT totp_box FROM hub_account WHERE login=${login}`;
     assert.equal(account.totp_box.includes(secret), false);
-    console.log(mode + " Chrome HTTPS PASS");
+    console.log((mode === "invite" ? "bootstrap" : mode) + " Chrome HTTPS PASS");
   }
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
-  assert.equal(await ownerStatus(),403);
-  await db`UPDATE hub_membership SET is_owner=true WHERE org_id=${org}`;
+  assert.equal(await ownerStatus(),200);
+  assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='recover'`).length,1);
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
@@ -107,6 +113,34 @@ try {
   await page.getByText("Первый вход или восстановление").waitFor();
   assert.equal(await status(),401);
   console.log("Logout PASS");
+  const old = process.env.HUB_MFA_KEY;
+  const nextKey = randomBytes(32).toString("hex");
+  const signing = process.env.HUB_SESSION_KEY;
+  const pendingToken = await issue(db,"invite","pending.user",org);
+  const started = await page.evaluate(async token => (await fetch("/api/access", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({action:"start",token}),
+  })).status,pendingToken);
+  assert.equal(started,200);
+  const [before] = await db`SELECT pending_box FROM hub_activation WHERE org_id=${org}`;
+  assert.ok(before.pending_box);
+  await rotate(db,old,nextKey,signing);
+  const [after] = await db`SELECT pending_box FROM hub_activation WHERE org_id=${org}`;
+  assert.notEqual(after.pending_box,before.pending_box);
+  await assert.rejects(rotate(db,old,nextKey,signing));
+  await rotate(db,nextKey,old,signing);
+  assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='rotate'`).length,2);
+  console.log("MFA rotation round trip and wrong-key rollback PASS");
+  const second = await issue(db,"bootstrap","other.owner","Separate organization");
+  const history = [];
+  await exportHistory(db,org,line => history.push(JSON.parse(line)));
+  assert.equal(history.every(row => row.org_id === org),true);
+  assert.equal(history.filter(row => row.source === "operator").length,3);
+  assert.equal(history.filter(row => row.source === "owner").length,3);
+  assert.equal(JSON.stringify(history).includes(first.token),false);
+  assert.equal(JSON.stringify(history).includes(second.organizationId),false);
+  assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
+  console.log("Scoped history and access denial counts PASS");
 } finally {
   await browser?.close();
   server?.close();

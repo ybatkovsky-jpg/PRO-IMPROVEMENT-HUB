@@ -1,3 +1,4 @@
+import { counted } from "./request-window";
 import { ownerPanel } from "./owner";
 import { activate, unseal } from "./access";
 import { createHash } from "node:crypto";
@@ -27,7 +28,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   beforeAll(async () => {
     await db`CREATE SCHEMA ${db(schema)}`;
     await db`SET search_path TO ${db(schema)}`;
-    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin"])
+    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations"])
       await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
     await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Test organization')`;
     digest = await hash(password);
@@ -36,6 +37,37 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   afterAll(async () => {
     try { await db`DROP SCHEMA IF EXISTS ${db(schema)} CASCADE`; }
     finally { await db.end(); }
+  });
+
+  it("counts denied requests and blocks excess work per route", async () => {
+    let calls = 0;
+    const run = async () => { calls++; return new Response(null,{status:403}); };
+    await db`INSERT INTO hub_request_window(minute,route,attempts)
+      SELECT date_trunc('minute',now()) + n * interval '1 minute','access',29 FROM generate_series(0,1) n`;
+    expect((await counted(db,"access",run)).status).toBe(403);
+    await db`UPDATE hub_request_window SET attempts=30 WHERE route='access'`;
+    expect((await counted(db,"access",run)).status).toBe(429);
+    expect(calls).toBe(1);
+    expect((await counted(db,"login",run)).status).toBe(403);
+    const [sum] = await db`SELECT sum(denied) AS total FROM hub_request_window WHERE route='access'`;
+    expect(Number(sum.total)).toBe(2);
+  });
+
+  it("protects recovery from membership deletion and cancellation across organizations", async () => {
+    const actor = await account();
+    const sid = (await auth.sessionId(await enter(actor)))!;
+    const target = await account();
+    const other = randomUUID();
+    await db`UPDATE hub_membership SET is_owner=false WHERE account_id=${target}`;
+    await db`INSERT INTO hub_organization(id,name) VALUES (${other},'Other')`;
+    await db`INSERT INTO hub_membership VALUES (${target},${other},false)`;
+    await db`INSERT INTO hub_activation(account_id,org_id,version,digest,expires_at)
+      VALUES (${target},${org},1,${randomUUID()},now()+interval '1 minute')`;
+    for (const action of ["invite_cancel","member_remove"])
+      expect(await ownerPanel(db,sid,{action,target})).toBeNull();
+    expect(await db`SELECT 1 FROM hub_membership WHERE account_id=${target}`).toHaveLength(2);
+    expect(await auth.login(target,password,other,otp.generate())).toBeNull();
+    expect(await ownerPanel(db,sid,{action:"invite",login:"x".repeat(101)})).toBeNull();
   });
 
   async function account() {

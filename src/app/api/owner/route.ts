@@ -1,3 +1,4 @@
+import { guarded } from "@/security/request-window";
 import { NextRequest, NextResponse } from "next/server";
 import { service } from "@/security/session-service";
 import { config } from "@/security/access-db";
@@ -24,4 +25,8 @@ async function handle(request: NextRequest) {
     return result ? reply(200, result) : reply(403);
   } catch { return reply(503); }
 }
-export { handle as GET, handle as POST };
+function post(request: NextRequest) {
+  return guarded("owner", () => handle(request));
+}
+
+export { handle as GET, post as POST };

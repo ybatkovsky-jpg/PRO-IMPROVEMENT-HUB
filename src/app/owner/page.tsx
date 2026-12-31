@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import "./owner.css";
 
-type User = {id:string;login:string;is_owner:boolean;pending:boolean;disabled:boolean};
+type User = {id:string;login:string;is_owner:boolean;pending:boolean;protected_access:boolean;disabled:boolean};
 type Product = {id:string;name:string;is_active:boolean;updated_at:string};
 type Panel = {
   org:string; organization:{id:string;name:string};
@@ -42,7 +42,7 @@ export default function Owner(){
   const user=data?.users.find(u=>u.id===selected)??data?.users.find(u=>!u.is_owner)??data?.users[0];
   const sessions=data?.sessions.filter(s=>s.account_id===user?.id)??[];
   async function change(command?:object){
-    setBusy(true);notify("");
+    setBusy(true);setIssued(null);notify("");
     try{
       const result=await load(command);
       setData(result);
@@ -72,7 +72,7 @@ export default function Owner(){
         {data.products.map(p=><form className="admin-row" key={p.id+":"+p.name} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
           <label>{p.is_active?"Активен":"Архив"}<input name="name" defaultValue={p.name} maxLength={80} minLength={2} required disabled={busy||!p.is_active}/></label>
           {p.is_active&&<button disabled={busy}>Переименовать</button>}
-          <button type="button" disabled={busy} onClick={()=>void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}>{p.is_active?"В архив":"Восстановить"}</button>
+          <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта. После восстановления их придётся назначить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
         </form>)}
       </section>
       <div className="admin-grid">
@@ -84,7 +84,7 @@ export default function Owner(){
           </form>
           <p className="hint">Ссылка/код активации действует 15 минут. Передайте его сотруднику по защищённому каналу.</p>
           {data.users.map(u=><button className="member" key={u.id} aria-pressed={user?.id===u.id} disabled={busy} onClick={()=>{select(u.id);setIssued(null);}}>
-            {u.login}<small>{u.is_owner?"Владелец":u.disabled?"Заблокирован":u.pending?"Ожидает активации":"Сотрудник"}</small>
+            {u.login}<small>{u.is_owner?"Владелец":u.disabled?"Заблокирован":u.protected_access?"Настройка доступа":u.pending?"Ожидает активации":"Сотрудник"}</small>
           </button>)}
         </section>
         <section>
@@ -93,13 +93,13 @@ export default function Owner(){
             <h3>Роли по продуктам</h3>
             {data.products.filter(p=>p.is_active).map(p=>{
               const role=data.grants.find(g=>g.product_id===p.id&&g.account_id===user.id)?.role??"none";
-              return <form className="admin-row" key={p.id+role} onSubmit={e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("role");if(value!==role&&confirm("Изменить доступ для "+user.login+" к "+p.name+"?"))void change({action:"role",target:user.id,product:p.id,role:value});}}>
+              return <form className="admin-row" key={user.id+p.id+role} onSubmit={e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("role");if(value!==role&&confirm("Изменить доступ для "+user.login+" к "+p.name+"?"))void change({action:"role",target:user.id,product:p.id,role:value});}}>
                 <label>{p.name}<select name="role" defaultValue={role} disabled={busy}>{Object.entries(roles).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><button disabled={busy}>Применить</button>
               </form>;
             })}
             <h3>Активные сессии · {sessions.length}</h3>
             {sessions.map(s=><div className="device" key={s.public_ref}><span>№ {s.public_ref.slice(0,8)} · до {date(s.expires_at)}</span><button disabled={busy} onClick={()=>{if(confirm("Завершить сессию "+user.login+"?"))void change({action:"revoke",target:user.id,ref:s.public_ref});}}>Завершить</button></div>)}
-            {user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id});}}>Отменить приглашение</button>
+            {user.protected_access?<p>До завершения настройки доступа удаление участника заблокировано.</p>:user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id});}}>Отменить приглашение</button>
               :<button disabled={busy} onClick={()=>{if(confirm("Удалить участника "+user.login+" из этой организации? Его сессии и права в этой организации будут отозваны."))void change({action:"member_remove",target:user.id});}}>Удалить из организации</button>}
           </>}
         </section>
