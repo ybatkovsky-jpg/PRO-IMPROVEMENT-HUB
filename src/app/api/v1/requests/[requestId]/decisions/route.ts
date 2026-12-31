@@ -59,5 +59,5 @@ async function post(request:NextRequest,requestId:string){
   }
 }
 export function POST(request:NextRequest,context:RouteContext){
-  return guarded("workItems",request,async()=>{const {requestId}=await context.params;return post(request,requestId);});
+  return guarded("requests",request,async()=>{const {requestId}=await context.params;return post(request,requestId);});
 }
