@@ -278,7 +278,7 @@ Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepte
 
 ## SP-03B.6 audit read API and final owner acceptance — IN PROGRESS — 2027-01-01
 
-- Draft child PR #30, branch `spike/sp-03b-audit-final-acceptance`, stacked on PR #29.
+- Draft child PR #31, branch `spike/sp-03b-audit-final-acceptance`, stacked on PR #29.
 - Adds GET-only product-scoped audit feed with owner/reviewer authorization, validated cursor pagination, paired target filters and bounded page size. Audit table remains append-only; no write endpoint.
 - Adds full synthetic HTTP acceptance path: request approval → assigned implementation → machine evidence → independent review → DONE → OWNER_ACCEPTANCE → owner ACCEPT_WITH_CONDITIONS → request ACCEPTED.
 - Adds owner/reviewer vs analyst/implementer/contributor role matrix, stable cursor/filter validation, and migration `012-audit-product-cursor.sql`.
