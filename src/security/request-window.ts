@@ -11,10 +11,15 @@ export function proxyModeValid(
   required: string | undefined,
   sessionKey?: string,
   mfaKey?: string,
+  previousKey = process.env.HUB_PROXY_KEY_PREVIOUS,
 ) {
   if (required !== undefined && required !== "true" && required !== "false") return false;
-  if (key === undefined) return required !== "true";
-  return /^[a-f0-9]{64}$/.test(key) && key !== sessionKey && key !== mfaKey;
+  if (key === undefined) return required !== "true" && previousKey === undefined;
+  if (!/^[a-f0-9]{64}$/.test(key) || key === sessionKey || key === mfaKey) return false;
+  if (previousKey !== undefined &&
+      (!/^[a-f0-9]{64}$/.test(previousKey) || previousKey === key ||
+       previousKey === sessionKey || previousKey === mfaKey)) return false;
+  return true;
 }
 
 export function proxyConfigured(
@@ -26,7 +31,8 @@ export function proxyConfigured(
   // Public production deployments must never silently fall back to direct mode,
   // even when the flag is missing or explicitly set to false.
   const required = process.env.NODE_ENV === "production" ? "true" : configured;
-  return proxyModeValid(key, required, process.env.HUB_SESSION_KEY, process.env.HUB_MFA_KEY);
+  return proxyModeValid(key, required, process.env.HUB_SESSION_KEY, process.env.HUB_MFA_KEY,
+    process.env.HUB_PROXY_KEY_PREVIOUS);
 }
 
 // null means direct mode. false means a required proxy assertion failed.
@@ -38,9 +44,15 @@ export function sourceTag(headers: Headers, route: Route, key = process.env.HUB_
   if (!proxyConfigured(key) || !/^[a-f0-9]{64}$/.test(tag) ||
       !/^[a-f0-9]{64}$/.test(signature) || !/^\d{10}$/.test(time) ||
       Math.abs(Date.now()/1000 - Number(time)) > 30) return false;
-  const expected = createHmac("sha256",Buffer.from(key,"hex"))
-    .update([route,time,tag].join(".")).digest();
-  return timingSafeEqual(expected,Buffer.from(signature,"hex")) ? tag : false;
+  const supplied = Buffer.from(signature,"hex");
+  const keys = [key,process.env.HUB_PROXY_KEY_PREVIOUS].filter((value): value is string => value !== undefined);
+  let accepted = false;
+  for (const candidate of keys) {
+    const expected = createHmac("sha256",Buffer.from(candidate,"hex"))
+      .update([route,time,tag].join(".")).digest();
+    accepted = timingSafeEqual(expected,supplied) || accepted;
+  }
+  return accepted ? tag : false;
 }
 
 export async function counted(db: Sql, route: Route, run: () => Promise<Response>,

@@ -182,3 +182,9 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - Goal: close the remaining code-level trust-boundary gap without claiming an actual perimeter deployment.
 - External security review remains a separate release gate; this package is isolated and synthetic only.
 - Acceptance criteria are defined in `docs/SP-02L.md`. No production, main or live credentials.
+
+
+## SP-02L initial implementation
+
+- Draft PR #16 created on `spike/sp-02l-trusted-proxy-key-rotation`, based on SP-02K closure commit `5249b974e3a712bd7b506e2e7417eaba0fd4b29b`.
+- Initial code adds a standalone fixed-upstream HTTPS proxy, client-header stripping, source-IP HMAC pseudonymization, edge body limit, and current/previous signing-key verification. CI integration is in progress; no acceptance claim yet.
