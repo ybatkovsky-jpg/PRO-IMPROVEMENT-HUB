@@ -39,19 +39,21 @@ async function post(request:NextRequest,workItemId:string) {
   const dependencyType=parsed.value.dependencyType??"BLOCKS";
   if(typeof predecessorId!=="string"||!isUuid(predecessorId)||!dependencyTypes.includes(dependencyType as typeof dependencyTypes[number]))
     return invalidInput(loaded.value,"Dependency fields are invalid");
+  const predecessorIdValue=predecessorId as string;
+  const dependencyTypeValue=dependencyType as typeof dependencyTypes[number];
   const key=request.headers.get("idempotency-key")??"";
   if(!keyPattern.test(key)) return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try {
     const result=await executeIdempotent(loaded.value.db,{
       orgId:loaded.value.principal.organizationId,productId:loaded.value.scope.productId,
       actorId:loaded.value.principal.userId,idempotencyKey:key,operation:"work_item.dependency.add",
-      payload:{predecessorId,successorId:workItemId,dependencyType},
+      payload:{predecessorId:predecessorIdValue,successorId:workItemId,dependencyType:dependencyTypeValue},
     },async tx=>{
       const [row]=await tx`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,dependency_type,created_by)
-        SELECT p.org_id,p.product_id,p.id,s.id,${dependencyType},${loaded.value.principal.userId}
+        SELECT p.org_id,p.product_id,p.id,s.id,${dependencyTypeValue},${loaded.value.principal.userId}
         FROM hub_work_item p JOIN hub_work_item s ON s.id=${workItemId}
           AND s.org_id=p.org_id AND s.product_id=p.product_id AND s.request_id=p.request_id
-        WHERE p.id=${predecessorId} AND p.org_id=${loaded.value.principal.organizationId}
+        WHERE p.id=${predecessorIdValue} AND p.org_id=${loaded.value.principal.organizationId}
           AND p.product_id=${loaded.value.scope.productId}
         RETURNING *`;
       if(!row) throw new Error("DEPENDENCY_SCOPE");
