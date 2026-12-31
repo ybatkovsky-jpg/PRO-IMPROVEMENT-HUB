@@ -13,11 +13,11 @@ async function denied(promise, codes=["42501","23514","23503","23505"]) {
 try {
   const org = randomUUID(), product = randomUUID();
   const [owner] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"owner_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"owner_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   const [worker] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"worker_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"worker_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   const [reviewer] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"reviewer_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"reviewer_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Workflow integration')`;
   await db`INSERT INTO hub_membership(account_id,org_id,is_owner) VALUES
     (${owner.id},${org},true),(${worker.id},${org},false),(${reviewer.id},${org},false)`;
@@ -31,7 +31,9 @@ try {
     VALUES (${feedback.id},${org},${product},${worker.id},'Additional context')`;
   await denied(db`UPDATE hub_feedback SET original_text='rewritten' WHERE id=${feedback.id}`);
   await denied(db`DELETE FROM hub_feedback WHERE id=${feedback.id}`);
-  await denied(db`TRUNCATE hub_feedback`);
+  // PostgreSQL rejects TRUNCATE of a referenced parent table with SQLSTATE 0A000; verify the exact FK guard.
+  // Target an unreferenced append-only table so its trigger, not an FK guard, rejects TRUNCATE.
+  await denied(db`TRUNCATE hub_feedback_annotation`);
 
   const [request] = await db`INSERT INTO hub_improvement_request(
     org_id,product_id,request_key,title,problem,desired_outcome,created_by
@@ -51,10 +53,18 @@ try {
   await denied(db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,implementer_id,created_by)
     VALUES (${org},${product},${request.id},${reqVersion.id},'Premature','IMPLEMENTER',${worker.id},${owner.id})`);
 
-  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
-    VALUES (${reqVersion.id},${request.id},${org},${product},${owner.id})`;
+  const [latestVersion] = await db`INSERT INTO hub_requirement_version(
+    request_id,org_id,product_id,version,rationale,content_sha256,created_by
+  ) VALUES (${request.id},${org},${product},2,'Latest requirement version',${hash('req-v2')},${owner.id}) RETURNING id`;
+  await db`INSERT INTO hub_acceptance_criterion(
+    requirement_version_id,request_id,org_id,product_id,criterion_key,scenario,expected_result,verification_method
+  ) VALUES (${latestVersion.id},${request.id},${org},${product},'AC-02','Given the latest requirement','Only latest version is approved','PostgreSQL trigger')`;
   await denied(db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
-    VALUES (${reqVersion.id},${request.id},${org},${product},${worker.id})`);
+    VALUES (${reqVersion.id},${request.id},${org},${product},${owner.id})`);
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${latestVersion.id},${request.id},${org},${product},${owner.id})`;
+  await denied(db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${latestVersion.id},${request.id},${org},${product},${worker.id})`);
 
   for (const status of ["TRIAGE","ANALYSIS","READY_FOR_SPECIFICATION","OWNER_REVIEW","APPROVED"]) {
     await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${request.id}`;
@@ -62,42 +72,45 @@ try {
   await denied(db`UPDATE hub_improvement_request SET status='CLOSED' WHERE id=${request.id}`);
 
   const [w1] = await db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,assignee_id,implementer_id,created_by)
-    VALUES (${org},${product},${request.id},${reqVersion.id},'First work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
+    VALUES (${org},${product},${request.id},${latestVersion.id},'First work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
   const [w2] = await db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,assignee_id,implementer_id,created_by)
-    VALUES (${org},${product},${request.id},${reqVersion.id},'Second work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
+    VALUES (${org},${product},${request.id},${latestVersion.id},'Second work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
   await db`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,created_by)
     VALUES (${org},${product},${w1.id},${w2.id},${owner.id})`;
   await denied(db`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,created_by)
     VALUES (${org},${product},${w2.id},${w1.id},${owner.id})`);
+  await db`UPDATE hub_work_item SET status='READY' WHERE id=${w2.id}`;
   await denied(db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w2.id}`);
 
   await db`UPDATE hub_work_item SET status='READY' WHERE id=${w1.id}`;
   await db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w1.id}`;
-  await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
-    VALUES (${w1.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},'a'.repeat(40),0)`;
+  const commitShaA = "a".repeat(40);
+  const [evidenceA] = await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
+    VALUES (${w1.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},${commitShaA},0) RETURNING id`;
   await denied(db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w1.id},${org},${product},${worker.id},'ACCEPTED','a'.repeat(40),'[{"id":"evidence"}]'::jsonb)`);
+    VALUES (${w1.id},${org},${product},${worker.id},'ACCEPTED',${commitShaA},jsonb_build_array(jsonb_build_object('id',${evidenceA.id}::text)))`);
   await db`UPDATE hub_work_item SET status='REVIEW' WHERE id=${w1.id}`;
   await db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w1.id},${org},${product},${reviewer.id},'ACCEPTED','a'.repeat(40),'[{"id":"evidence"}]'::jsonb)`;
+    VALUES (${w1.id},${org},${product},${reviewer.id},'ACCEPTED',${commitShaA},jsonb_build_array(jsonb_build_object('id',${evidenceA.id}::text)))`;
   await db`UPDATE hub_work_item SET status='DONE' WHERE id=${w1.id}`;
 
   await db`UPDATE hub_work_item SET status='READY' WHERE id=${w2.id}`;
   await db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w2.id}`;
   await db`UPDATE hub_work_item SET status='REVIEW' WHERE id=${w2.id}`;
-  await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
-    VALUES (${w2.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},'b'.repeat(40),0)`;
+  const commitShaB = "b".repeat(40);
+  const [evidenceB] = await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
+    VALUES (${w2.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},${commitShaB},0) RETURNING id`;
   await db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w2.id},${org},${product},${reviewer.id},'ACCEPTED','b'.repeat(40),'[{"id":"evidence"}]'::jsonb)`;
+    VALUES (${w2.id},${org},${product},${reviewer.id},'ACCEPTED',${commitShaB},jsonb_build_array(jsonb_build_object('id',${evidenceB.id}::text)))`;
   await db`UPDATE hub_work_item SET status='DONE' WHERE id=${w2.id}`;
 
   for (const status of ["PLANNED","IMPLEMENTING","TECHNICAL_VERIFICATION","INDEPENDENT_REVIEW","OWNER_ACCEPTANCE"]) {
     await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${request.id}`;
   }
   await denied(db`INSERT INTO hub_owner_decision(request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id)
-    VALUES (${request.id},${reqVersion.id},${org},${product},'ACCEPT','Approve',${worker.id})`);
+    VALUES (${request.id},${latestVersion.id},${org},${product},'ACCEPT','Approve',${worker.id})`);
   await db`INSERT INTO hub_owner_decision(request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id)
-    VALUES (${request.id},${reqVersion.id},${org},${product},'ACCEPT','Owner accepts verified work',${owner.id})`;
+    VALUES (${request.id},${latestVersion.id},${org},${product},'ACCEPT','Owner accepts verified work',${owner.id})`;
   await db`UPDATE hub_improvement_request SET status='ACCEPTED' WHERE id=${request.id}`;
   await db`UPDATE hub_improvement_request SET status='CLOSED' WHERE id=${request.id}`;
 
