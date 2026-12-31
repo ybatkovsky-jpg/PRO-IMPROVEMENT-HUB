@@ -57,3 +57,6 @@ The database integration fixture now creates two immutable requirement versions,
 
 
 CI #105 progressed past the latest-version approval trigger and confirmed stale-version rejection and owner-only approval. It then exposed malformed SQL test fixture syntax for evidence commit SHAs and non-referential evidence snapshot IDs. The harness now binds SHA values as parameters and references the actual inserted evidence IDs in review snapshots. Full CI rerun required.
+
+
+CI #107 passed the migration approval-version guard and restore path but failed the accepted-review fixture because the test driver encoded the supplied evidence snapshot as a JSON scalar. The DB fixture now constructs a JSONB array/object directly in SQL with the exact returned evidence ID; the production trigger remains unchanged and continues to require a non-empty evidence array.

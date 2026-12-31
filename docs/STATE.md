@@ -193,3 +193,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #105 / run 53019726257 on `1e46f1d`: migration trigger fix and stale-version v1/v2 approval checks passed, as did restore 26/26 and MFA login. Workflow DB test then found malformed SQL fixture expressions `'a'.repeat(40)` / `'b'.repeat(40)` embedded as SQL text. Replaced with bound 40-character SHA parameters and review snapshots containing actual returned evidence IDs. CI #105 excluded; full rerun required.
+
+
+- CI #107 / run 53020218483: approval trigger fix, stale v1 rejection, latest v2 approval, owner-only approval, 26-table restore and restored MFA login all passed. Workflow DB test then exposed `jsonb_array_length` receiving a scalar snapshot value from the driver parameter encoding. Test now constructs the evidence snapshot with PostgreSQL `jsonb_build_array(jsonb_build_object(...))` using the actual inserted evidence ID. CI #107 excluded; full rerun required.
