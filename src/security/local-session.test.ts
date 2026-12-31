@@ -97,7 +97,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     const target = await account();
     await db`UPDATE hub_membership SET is_owner=false WHERE account_id=${target}`;
     const product = randomUUID();
-    await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},${product},'test')`;
+    await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},${product},${'test-' + product})`;
     return { sid, owner, target, product };
   }
 
@@ -132,7 +132,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   });
 
   it("manages organization and product catalog with transactional audit", async () => {
-    const {sid,owner,target} = await panelFixture();
+    const {sid,target} = await panelFixture();
     const renamed = await ownerPanel(db,sid,{action:"org_update",name:"PRO Improvement"});
     expect(renamed?.organization.name).toBe("PRO Improvement");
     const created = await ownerPanel(db,sid,{action:"product_create",name:"PRO Climate"});
