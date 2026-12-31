@@ -56,3 +56,8 @@ A pilot product completes one request end-to-end: feedback → drafted/approved 
 SP-02L closes the remaining implementation-level gap identified by the SP-02C–K review: the app verifies HMAC proxy assertions, but prior browser/restore tests generated them inside the test server rather than crossing a separately running trust boundary.
 
 Scope: a fixed-upstream HTTPS edge proxy, removal of client-supplied forwarding/assertion headers, source-IP pseudonymization with a separate HMAC salt, bounded request bodies, current/previous signing-key overlap, and browser/restore integration through the proxy. This is a reference implementation and synthetic perimeter test, not a production deployment or independent security certification.
+
+
+## SP-02M — multiprocess request-quota correctness
+
+Verify that installation-wide and per-source quotas remain atomic across independent Node processes, distinct source peers and concurrent request bursts. Exercise exact boundary counts, persistent counters after worker restart, bounded denial records, and fail-closed behavior on database/configuration failure. This is a synthetic integration package; no production traffic or live credentials.

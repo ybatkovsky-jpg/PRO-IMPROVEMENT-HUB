@@ -209,3 +209,11 @@ SP-02L CI #88 integration review: parent browser harness keeps the Next upstream
 - PR #16 remains Draft, stacked on #14. No merge, production deployment, live credentials or owner release approval.
 
 External security review, real public perimeter/WAF/DDoS controls, hosting/data region, secret custody, off-site encrypted backup/RPO/RTO and DBA-approved retention remain external/owner gates. They do not block isolated engineering.
+
+
+## SP-02M — multiprocess quota correctness (IN PROGRESS)
+
+- Branch: `spike/sp-02m-multiprocess-rate-limits`, based on SP-02L closure commit `96b89504097fae83282e3b20622303f0af3a03b7`.
+- Scope: prove PostgreSQL-backed global/per-source request quotas remain atomic across independent Node worker processes and distinct client peer addresses.
+- All tests use disposable PostgreSQL and the local synthetic HTTPS proxy. No production, main or live credentials.
+- Acceptance criteria: `docs/SP-02M.md`.
