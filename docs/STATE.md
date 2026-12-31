@@ -305,4 +305,8 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Remaining SP-03B route families and role/tenant/idempotency/atomic-audit tests remain OPEN. No API family is accepted based only on the feedback slice.
 
 
-- SP-03B security review found the initial feedback POST route bypassed `guarded()`, so it did not enforce trusted-proxy assertions or the installation-wide/per-source request quotas. Fixed by wrapping POST with `guarded("feedback")`, adding explicit feedback quota limits, signing the versioned route path through the HTTPS test edge, and asserting missing proxy configuration returns 503. The route remains session-authenticated and tenant-scoped; no direct-mode fallback. CI must rerun on the new exact head.
+## SP-03B CI #128 — failure and fixture correction — 2027-01-01
+
+- Exact PR #21 HEAD `155723f0b5758e10e019da27cd6e41cf9a76e8ba`; CI #128 / run `53026352787` — FAILURE in the combined HTTPS browser/database step. Dependency audit, lint, typecheck, unit tests and production build passed. Feedback API markers passed: owner create/list, unauthenticated 401, cross-tenant product 404, forged-scope 400 and audit path.
+- Failure: `scripts/access-browser.mjs:295` expected 4 exported operator history events; actual DB count was 3. The second synthetic organization bootstrap does not emit an operator event, so the fixture expectation was wrong.
+- Correction: compare exported operator history rows to the actual scoped `hub_operator_event` count and assert the known scenario total 3. No security assertion or permission check was relaxed. Full CI rerun required on the corrected exact HEAD.

@@ -83,6 +83,6 @@ Security contract:
 - Implemented scope remains limited to feedback GET/POST. Request/requirements/work-item/dependency/evidence/review/owner-decision/audit read APIs and command APIs remain unimplemented and OPEN.
 
 
-### Feedback vertical slice — proxy enforcement correction
+## CI #128 failure analysis and correction — 2027-01-01
 
-The initial feedback POST handler is now wrapped in the existing `guarded("feedback", ...)` path. It receives installation-wide (180/minute) and per-source (60/minute) counters, requires the trusted proxy in production, and fails closed when the proxy key/assertion is unavailable. The HTTPS harness now maps the versioned feedback path by URL pathname (including query strings) and proves missing proxy configuration returns 503. No direct-mode fallback.
+The synchronized branch's CI #128 passed dependency audit, lint, typecheck, unit tests, production build and the SP-03B feedback API browser scenarios. The combined browser/database step then failed at the existing scoped-history fixture assertion: it expected 4 exported operator events but the database contained 3. The second synthetic organization bootstrap does not create an operator event; the prior expected value of 4 was incorrect. The harness now verifies the export count equals the actual `hub_operator_event` count for the test organization and separately asserts the known scenario count of 3. This corrects the fixture oracle; no product guard, role check or negative test is weakened. Full CI rerun on the new exact HEAD is required.

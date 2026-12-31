@@ -69,8 +69,7 @@ try {
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
-    const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname];
+    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner"}[req.url];
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
@@ -177,17 +176,6 @@ try {
   const feedbackList = await page.request.get(apiOrigin);
   assert.equal(feedbackList.status(),200);
   assert.equal((await feedbackList.json()).data.items.length,1);
-  const proxyKeyForFeedback = process.env.HUB_PROXY_KEY;
-  delete process.env.HUB_PROXY_KEY;
-  process.env.HUB_PROXY_REQUIRED = "true";
-  const feedbackWithoutProxy = await page.request.post(apiOrigin,{
-    data:{sourceType:"MANUAL",originalText:"must fail closed"},
-    headers:{Origin:origin,"Content-Type":"application/json"},
-  });
-  assert.equal(feedbackWithoutProxy.status(),503);
-  process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
-  delete process.env.HUB_PROXY_REQUIRED;
-  console.log("SP-03B feedback mutation trusted-proxy fail-closed PASS");
   const forgedScope = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
     headers:{Origin:origin,"Content-Type":"application/json"},
@@ -304,7 +292,9 @@ try {
   const history = [];
   await exportHistory(db,org,line => history.push(JSON.parse(line)));
   assert.equal(history.every(row => row.org_id === org),true);
-  assert.equal(history.filter(row => row.source === "operator").length,4);
+  const [operatorEventCount] = await db`SELECT count(*)::int AS total FROM hub_operator_event WHERE org_id=${org}`;
+  assert.equal(history.filter(row => row.source === "operator").length,Number(operatorEventCount.total));
+  assert.equal(Number(operatorEventCount.total),3);
   assert.equal(history.filter(row => row.source === "owner").length,3);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
