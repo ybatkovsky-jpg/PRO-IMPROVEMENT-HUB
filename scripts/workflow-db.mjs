@@ -52,10 +52,15 @@ try {
   await denied(db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,implementer_id,created_by)
     VALUES (${org},${product},${request.id},${reqVersion.id},'Premature','IMPLEMENTER',${worker.id},${owner.id})`);
 
-  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
-    VALUES (${reqVersion.id},${request.id},${org},${product},${owner.id})`;
+  const [latestVersion] = await db`INSERT INTO hub_requirement_version(
+    request_id,org_id,product_id,version,rationale,content_sha256,created_by
+  ) VALUES (${request.id},${org},${product},2,'Latest requirement version',${hash('req-v2')},${owner.id}) RETURNING id`;
   await denied(db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
-    VALUES (${reqVersion.id},${request.id},${org},${product},${worker.id})`);
+    VALUES (${reqVersion.id},${request.id},${org},${product},${owner.id})`);
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${latestVersion.id},${request.id},${org},${product},${owner.id})`;
+  await denied(db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${latestVersion.id},${request.id},${org},${product},${worker.id})`);
 
   for (const status of ["TRIAGE","ANALYSIS","READY_FOR_SPECIFICATION","OWNER_REVIEW","APPROVED"]) {
     await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${request.id}`;
@@ -63,9 +68,9 @@ try {
   await denied(db`UPDATE hub_improvement_request SET status='CLOSED' WHERE id=${request.id}`);
 
   const [w1] = await db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,assignee_id,implementer_id,created_by)
-    VALUES (${org},${product},${request.id},${reqVersion.id},'First work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
+    VALUES (${org},${product},${request.id},${latestVersion.id},'First work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
   const [w2] = await db`INSERT INTO hub_work_item(org_id,product_id,request_id,requirement_version_id,title,role,assignee_id,implementer_id,created_by)
-    VALUES (${org},${product},${request.id},${reqVersion.id},'Second work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
+    VALUES (${org},${product},${request.id},${latestVersion.id},'Second work','IMPLEMENTER',${worker.id},${worker.id},${owner.id}) RETURNING id`;
   await db`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,created_by)
     VALUES (${org},${product},${w1.id},${w2.id},${owner.id})`;
   await denied(db`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,created_by)
@@ -97,9 +102,9 @@ try {
     await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${request.id}`;
   }
   await denied(db`INSERT INTO hub_owner_decision(request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id)
-    VALUES (${request.id},${reqVersion.id},${org},${product},'ACCEPT','Approve',${worker.id})`);
+    VALUES (${request.id},${latestVersion.id},${org},${product},'ACCEPT','Approve',${worker.id})`);
   await db`INSERT INTO hub_owner_decision(request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id)
-    VALUES (${request.id},${reqVersion.id},${org},${product},'ACCEPT','Owner accepts verified work',${owner.id})`;
+    VALUES (${request.id},${latestVersion.id},${org},${product},'ACCEPT','Owner accepts verified work',${owner.id})`;
   await db`UPDATE hub_improvement_request SET status='ACCEPTED' WHERE id=${request.id}`;
   await db`UPDATE hub_improvement_request SET status='CLOSED' WHERE id=${request.id}`;
 

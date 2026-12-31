@@ -46,3 +46,8 @@ Database guards enforce owner-only approval/decision, reviewer role and implemen
 ## CI #98 failure analysis and correction
 
 CI #98 completed all prior checks, 26-table restore and restored MFA login, then failed at the negative TRUNCATE test. PostgreSQL returns SQLSTATE `0A000` (feature_not_supported) when a parent table is referenced by a foreign key and the statement omits its dependent table. The test expected only permission/constraint codes and therefore rejected the correct database guard response. The test now expects this exact SQLSTATE for `TRUNCATE hub_feedback`; it does not weaken the invariant or allow the operation. Full CI rerun required.
+
+
+## CI #103 failure analysis and correction
+
+CI #103 passed the 26-table restore and restored MFA login, then the workflow DB invariant script exposed a migration trigger defect: `hub_require_owner_actor()` referenced `NEW.version`, but the trigger is attached to `hub_requirement_approval`, which has `requirement_version_id` and no `version` column. The trigger now resolves the selected requirement version by its FK and verifies that its version number is the latest for the same tenant/request. The DB harness now explicitly creates v1 and v2, rejects owner approval of stale v1, approves v2, and rejects non-owner approval. Work items and owner decision use the latest approved version. CI #103 is excluded; full rerun required.

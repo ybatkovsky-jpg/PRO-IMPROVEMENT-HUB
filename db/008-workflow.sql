@@ -233,8 +233,13 @@ BEGIN
    SELECT 1 FROM public.hub_membership m
     WHERE m.account_id=NEW.approved_by AND m.org_id=NEW.org_id AND m.is_owner
  ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
- IF NEW.version <> (SELECT max(v.version) FROM public.hub_requirement_version v
-   WHERE v.request_id=NEW.request_id AND v.org_id=NEW.org_id AND v.product_id=NEW.product_id) THEN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.hub_requirement_version v
+    WHERE v.id=NEW.requirement_version_id
+      AND v.request_id=NEW.request_id AND v.org_id=NEW.org_id AND v.product_id=NEW.product_id
+      AND v.version=(SELECT max(latest.version) FROM public.hub_requirement_version latest
+        WHERE latest.request_id=NEW.request_id AND latest.org_id=NEW.org_id AND latest.product_id=NEW.product_id)
+ ) THEN
    RAISE EXCEPTION 'Only the latest requirement version can be approved' USING ERRCODE='23514';
  END IF;
  RETURN NEW;

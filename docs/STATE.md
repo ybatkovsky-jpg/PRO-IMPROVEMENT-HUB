@@ -184,3 +184,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #98 / run 53018208847 on remediation HEAD `666e214`: lint/typecheck/unit/build PASS, HTTPS auth, 26/26 table restore and restored MFA PASS; workflow DB test failed because PostgreSQL correctly returned SQLSTATE 0A000 for TRUNCATE of parent table referenced by FK, but negative-test helper did not list that expected code. Exact-code assertion corrected in follow-up; CI #98 excluded. Full rerun required.
+
+
+- CI #103 / run 53018914792 on `4f9f85b`: migration/restore 26/26 and restored MFA login passed; workflow DB test exposed `NEW.version` reference on approval row (no such field). Trigger now checks `NEW.requirement_version_id` against latest tenant-scoped version; DB test covers stale v1 rejection, v2 approval and non-owner rejection. CI #103 excluded; new full CI required.
