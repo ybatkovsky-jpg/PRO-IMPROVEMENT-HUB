@@ -23,7 +23,19 @@ export default function Login() {
   }
 
   useEffect(() => {
-    void current().catch(() => setMessage("Сервис входа недоступен.")).finally(() => setBusy(false));
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetch("/api/session", { cache: "no-store", signal }).then(async response => {
+      if (response.status === 401) return;
+      if (!response.ok) throw Error();
+      const session = await response.json();
+      if (!signal.aborted) setActor(session);
+    }).catch(() => {
+      if (!signal.aborted) setMessage("Сервис входа недоступен.");
+    }).finally(() => {
+      if (!signal.aborted) setBusy(false);
+    });
+    return () => controller.abort();
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

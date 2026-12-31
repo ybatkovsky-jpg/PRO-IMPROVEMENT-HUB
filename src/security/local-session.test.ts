@@ -1,3 +1,5 @@
+import { activate, unseal } from "./access";
+import { createHash } from "node:crypto";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { hash } from "@node-rs/argon2";
@@ -49,6 +51,46 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect(token).toBeTruthy();
     return token!;
   }
+
+  const key = randomBytes(32);
+  async function pending(expired = false) {
+    const id = await account();
+    const token = randomBytes(32).toString("base64url");
+    const fingerprint = createHash("sha256").update(token).digest("hex");
+    await db`INSERT INTO hub_activation(account_id, org_id, version, digest, expires_at)
+      VALUES (${id},${org},1,${fingerprint},now()+${expired ? "-1 minute" : "15 minutes"}::interval)`;
+    return { id, token, action: "start" };
+  }
+
+  it("rejects expired activation and blocks old credentials during recovery", async () => {
+    const request = await pending(true);
+    expect(await activate(db, key, request)).toBeNull();
+    expect(await auth.login(request.id, password, org, otp.generate())).toBeNull();
+  });
+
+  it("rejects activation after account disable and re-enable", async () => {
+    const request = await pending();
+    await db`UPDATE hub_account SET disabled=true WHERE id=${request.id}`;
+    await db`UPDATE hub_account SET disabled=false WHERE id=${request.id}`;
+    expect(await activate(db, key, request)).toBeNull();
+  });
+
+  it("binds MFA to the account, consumes both tickets and rejects code reuse", async () => {
+    const request = await pending();
+    const setup = await activate(db, key, request);
+    if (!setup || !("secret" in setup) || !setup.secret) throw Error("No enrollment");
+    expect(await activate(db, key, request)).toBeNull();
+    const code = new TOTP({ secret: setup.secret }).generate();
+    const form = { action: "finish", token: setup.ticket, password, code };
+    expect(await activate(db, key, { ...form, password: "short" })).toBeNull();
+    expect(await activate(db, key, { ...form, code: code === "000000" ? "000001" : "000000" })).toBeNull();
+    expect(await activate(db, key, form)).toEqual({ ok: true });
+    expect(await activate(db, key, form)).toBeNull();
+    const [row] = await db`SELECT totp_box FROM hub_account WHERE id=${request.id}`;
+    await expect(unseal(randomUUID(), row.totp_box, key)).rejects.toThrow();
+    const active = new LocalSessions(db, randomBytes(32), (id, box) => unseal(id, box!, key));
+    expect(await active.login(request.id, password, org, code)).toBeNull();
+  });
 
   it("denies wrong password, missing MFA and unrelated organizations", async () => {
     const login = await account();

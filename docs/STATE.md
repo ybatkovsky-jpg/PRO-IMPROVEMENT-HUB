@@ -53,7 +53,13 @@
 
 - SP-02B follow-up e362e1a, run 52907064212 passed 24 tests. Unknown actions and self-acceptance are denied. Review and acceptance require a server-supplied implementer.
 - Draft #6 tests local credentials and revocable PostgreSQL sessions. See docs/SP-02C.md.
-- Public deployment, account provisioning, recovery, application-wide route enforcement, attachment storage, AI and agent runtime, live GitHub write integration and production security review remain open.
+- Public deployment, application-wide route enforcement, attachment storage, AI and agent runtime, live GitHub write integration and production security review remain open.
+
+## SP-02D — draft #7
+
+- Operator-issued invites and recovery, encrypted MFA setup, sign-in and logout at /login.
+- New database migration 002 and independent HUB_MFA_KEY required. See docs/SP-02D.md.
+- Pilot approval remains open.
 
 ## Next gate
 
