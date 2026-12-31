@@ -528,3 +528,16 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
 - Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
 - PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.4 dependency scope extension — pending exact-head acceptance
+
+The earlier limited dependency/evidence slice remains accepted on exact SHA `9f890bbec86582d8ca1b665a60bbb1d25d70e57b`, CI #200 / run `53037242500` SUCCESS. A subsequent hardening extension adds same-request dependency endpoint validation under stable row locks and an HTTPS cross-request denial scenario. Candidate PR #25 HEAD `f8611910da460bc02ee9128c318630556b3cf838`, CI #206 / run `53038318307` is IN PROGRESS; do not extend the earlier acceptance to this candidate until exact-head CI and logs are green.
+
+## SP-03B.5 independent review and owner decision API — IN PROGRESS — 2027-01-01
+
+- Draft PR #27, branch `spike/sp-03b-independent-review-owner-decisions`, stacked on PR #25.
+- Routes: GET/POST work-item reviews and GET/POST request decisions. Reviews are transaction-scoped, append-only, idempotent and audited.
+- Reviewer must differ from implementer. Evidence snapshot IDs must belong to the same work item and match the exact reviewed commit.
+- Final owner acceptance requires every work item to have an implementer distinct from the owner, accepted independent reviews, DONE state, and request OWNER_ACCEPTANCE; database guards remain authoritative.
+- CI is pending for the current PR head after initial typecheck fixes and browser fixture corrections. No acceptance yet.
+- Audit read APIs remain OPEN. PR #27 remains Draft; no main merge, production deployment, live credentials or pilot.
