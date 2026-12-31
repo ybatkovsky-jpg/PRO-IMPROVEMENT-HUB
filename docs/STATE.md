@@ -114,3 +114,9 @@ All implementation PRs #6–13 remain open Draft, stacked in order and mergeable
 - #13 SP-02J: final proxy-required hardening candidate 513cfd7; CI #67 / run 53008422480 SUCCESS, 57/57 tests, zero npm audit findings, HTTPS Chrome, restricted database role, retention/audit preservation, 12/12 restore tables and MFA login after restore.
 
 No formal PR reviews or inline review threads are recorded on #6–13. CI success is implementation evidence, not independent security acceptance. Do not merge the stack or enable a live pilot until an independent reviewer signs off and owner approves the operational gates. See `docs/SP-02C-J-STACK-REVIEW.md`.
+
+
+## SP-02K — operational hardening (draft PR #14)
+- Stream-bounded JSON request bodies (16 KiB) on session/access/owner POST endpoints; HTTP 413 on oversize.
+- Operator CLI target preflight: exact database confirmation, primary-only, non-superuser, and table privilege checks for issue-access and MFA rotation.
+- HTTPS Chrome and unit tests required before acceptance. No production migration, merge, or deployment.

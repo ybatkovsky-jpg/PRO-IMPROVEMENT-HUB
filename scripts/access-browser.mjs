@@ -142,6 +142,17 @@ try {
   }
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
+  const oversizedStatuses = await page.evaluate(async () => {
+    const body = "x".repeat(16 * 1024 + 1);
+    const statuses = [];
+    for (const path of ["/api/session","/api/access","/api/owner"]) {
+      const response = await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body});
+      statuses.push(response.status);
+    }
+    return statuses;
+  });
+  assert.deepEqual(oversizedStatuses,[413,413,413]);
+  console.log("JSON POST body byte limits on session/access/owner PASS");
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='recover'`).length,1);
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;

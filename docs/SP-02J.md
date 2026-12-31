@@ -110,3 +110,11 @@
 - Restore to separate PostgreSQL 16: 12/12 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
 
 CI #67 is the current evidence for the SP-02J branch head. CI #62 remains explicitly excluded due to the logged AssertionError.
+
+
+## SP-02K — лимит размера JSON и безопасные операторские команды
+
+- Все три POST-маршрута (`/api/session`, `/api/access`, `/api/owner`) используют общий потоковый JSON reader с пределом 16 KiB. Проверяется Content-Length до чтения и фактический размер потока; oversized → HTTP 413, malformed/invalid UTF-8 → 400.
+- Для внешнего периметра всё равно требуется такой же или меньший body-size cap на reverse proxy/WAF: приложение не заменяет ingress limit.
+- `issue-access.mjs` и `rotate-mfa.mjs` требуют точного имени БД и подтверждения `PRO-IMPROVEMENT-HUB:<db>`; дополнительно проверяют primary, non-superuser и необходимые права текущей роли.
+- Тесты должны покрывать три HTTP маршрута, declared/streamed oversized body, malformed JSON, invalid UTF-8 и отказ CLI на неправильной БД/роли/подтверждении.

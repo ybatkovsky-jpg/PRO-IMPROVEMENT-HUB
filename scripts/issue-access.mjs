@@ -1,6 +1,7 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import postgres from "postgres";
+import { verifyOperatorTarget } from "./operator-preflight.mjs";
 
 export async function issue(db, mode, login, org) {
   const bootstrap = mode === "bootstrap";
@@ -35,7 +36,17 @@ export async function issue(db, mode, login, org) {
 if (process.argv[1]?.endsWith("/issue-access.mjs")) {
   if (!process.env.DATABASE_URL || !process.stdout.isTTY) throw Error("Use an interactive terminal with DATABASE_URL");
   const db = postgres(process.env.DATABASE_URL);
-  try { const result = await issue(db, ...process.argv.slice(2));
-    process.stdout.write((typeof result === "string" ? result : JSON.stringify(result)) + "\n"); }
-  finally { await db.end(); }
+  try {
+    const [target] = await db`SELECT current_database() AS database, r.rolsuper AS superuser,
+      pg_is_in_recovery() AS recovery,
+      (has_table_privilege(current_user,'hub_operator_event','INSERT')
+       AND has_table_privilege(current_user,'hub_organization','INSERT')
+       AND has_table_privilege(current_user,'hub_account','INSERT,UPDATE')
+       AND has_table_privilege(current_user,'hub_membership','INSERT')
+       AND has_table_privilege(current_user,'hub_activation','INSERT,DELETE')) AS can_execute
+      FROM pg_roles r WHERE r.rolname=current_user`;
+    verifyOperatorTarget(target,process.env);
+    const result = await issue(db, ...process.argv.slice(2));
+    process.stdout.write((typeof result === "string" ? result : JSON.stringify(result)) + "\\n");
+  } finally { await db.end(); }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LocalSessions, lifetime } from "./local-session";
+import { readJsonBody } from "./request-body";
 
 const name = "__Host-hub";
 const options = { httpOnly: true, secure: true, sameSite: "strict" as const, path: "/" };
@@ -25,8 +26,11 @@ export async function sessionHttp(request: NextRequest, service: () => LocalSess
       return response;
     }
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return reply(415);
-    const body = await request.json().catch(() => null);
-    if (!body || !["login", "password", "organizationId", "code"].every(k => typeof body[k] === "string")) {
+    const parsed = await readJsonBody(request);
+    if (!parsed.ok) return reply(parsed.status);
+    const body = parsed.value;
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        !["login", "password", "organizationId", "code"].every(k => typeof body[k] === "string")) {
       return reply(400);
     }
     const jwt = await auth.login(body.login, body.password, body.organizationId, body.code);

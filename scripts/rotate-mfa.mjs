@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { CompactEncrypt, compactDecrypt } from "jose";
 import { pathToFileURL } from "node:url";
+import { verifyOperatorTarget } from "./operator-preflight.mjs";
 
 export async function rotate(db, oldKey, nextKey, signing) {
   if (![oldKey,nextKey,signing].every(k => typeof k === "string" && /^[a-f0-9]{64}$/.test(k))
@@ -29,8 +30,18 @@ export async function rotate(db, oldKey, nextKey, signing) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { DATABASE_URL, HUB_MFA_KEY, HUB_NEXT_MFA_KEY, HUB_SESSION_KEY } = process.env;
-  if (!DATABASE_URL || process.argv[2] !== "--offline") throw Error("Stop service and use --offline");
+  if (!DATABASE_URL || process.argv[2] !== "--offline" || !process.stdout.isTTY)
+    throw Error("Stop service, use an interactive terminal and pass --offline");
   const db = postgres(DATABASE_URL);
-  try { await rotate(db,HUB_MFA_KEY,HUB_NEXT_MFA_KEY,HUB_SESSION_KEY); }
-  finally { await db.end(); }
+  try {
+    const [target] = await db`SELECT current_database() AS database, r.rolsuper AS superuser,
+      pg_is_in_recovery() AS recovery,
+      (has_table_privilege(current_user,'hub_operator_event','INSERT')
+       AND has_table_privilege(current_user,'hub_account','UPDATE')
+       AND has_table_privilege(current_user,'hub_activation','UPDATE')
+       AND has_table_privilege(current_user,'hub_session','DELETE')) AS can_execute
+      FROM pg_roles r WHERE r.rolname=current_user`;
+    verifyOperatorTarget(target,process.env);
+    await rotate(db,HUB_MFA_KEY,HUB_NEXT_MFA_KEY,HUB_SESSION_KEY);
+  } finally { await db.end(); }
 }
