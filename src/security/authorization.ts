@@ -16,6 +16,7 @@ export type HubAction =
   | "evidence:attach"
   | "review:record"
   | "owner:accept"
+  | "audit:read"
   | "profile:manage"
   | "repository:read";
 
@@ -75,6 +76,7 @@ const ROLE_ACTIONS: Record<Exclude<HubRole, "owner">, readonly HubAction[]> = {
     "feedback:annotate",
     "evidence:attach",
     "review:record",
+    "audit:read",
     "repository:read",
   ],
   contributor: [
@@ -95,6 +97,7 @@ const OWNER_ACTIONS: readonly HubAction[] = [
   "evidence:attach",
   "review:record",
   "owner:accept",
+  "audit:read",
   "profile:manage",
   "repository:read",
 ];

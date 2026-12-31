@@ -119,6 +119,15 @@ describe("authorize", () => {
       reasonCode: "OWNER_ROLE_REQUIRED",
     });
   });
+  it("allows only owners and reviewers to read scoped audit events", () => {
+    expect(authorize(principal("owner"), "audit:read", context).allowed).toBe(true);
+    expect(authorize(principal("reviewer"), "audit:read", context).allowed).toBe(true);
+    for (const role of ["analyst","implementer","contributor"] as const) {
+      expect(authorize(principal(role), "audit:read", context)).toEqual({
+        allowed:false,reasonCode:"ROLE_NOT_PERMITTED",
+      });
+    }
+  });
 
   it("denies by default for unknown or missing product grants", () => {
     const actor = principal("analyst", { productGrants: [] });
