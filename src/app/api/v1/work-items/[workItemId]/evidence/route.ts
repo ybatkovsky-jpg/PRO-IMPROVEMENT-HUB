@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { digest,executeIdempotent } from "@/domain/workflow-service";
-import { apiError,apiSuccess,authenticateApi,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,isUuid,mutationHeadersAllowed,readApiBody } from "@/security/api";
+import { apiError,apiSuccess,authenticateApi,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,mutationHeadersAllowed,readApiBody } from "@/security/api";
 import { guarded } from "@/security/request-window";
 type RouteContext={params:Promise<{workItemId:string}>};
 const keyPattern=/^[A-Za-z0-9._:-]{16,128}$/;
@@ -47,6 +47,13 @@ async function post(request:NextRequest,workItemId:string) {
     return invalidInput(loaded.value,"Machine-verified evidence requires tool, scenario, commit, environment and exit code");
   if(b.provenanceType==="MANUAL_ASSERTION"&&(!Array.isArray(b.limitations)||b.limitations.length===0))
     return invalidInput(loaded.value,"Manual assertions must disclose limitations");
+  const evidenceType=b.evidenceType as typeof evidenceTypes[number];
+  const provenanceType=b.provenanceType as typeof provenanceTypes[number];
+  const toolName=b.toolName as string|undefined, toolVersion=b.toolVersion as string|undefined;
+  const sourceUri=b.sourceUri as string|undefined, commandOrScenario=b.commandOrScenario as string|undefined;
+  const targetCommitSha=b.targetCommitSha as string|undefined, environmentId=b.environmentId as string|undefined;
+  const exitCode=b.exitCode as number|undefined, artifactSha256=b.artifactSha256 as string|null|undefined;
+  const limitations=JSON.parse(JSON.stringify(b.limitations??[]));
   const key=request.headers.get("idempotency-key")??""; if(!keyPattern.test(key))return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try {
     const result=await executeIdempotent(loaded.value.db,{
@@ -55,10 +62,10 @@ async function post(request:NextRequest,workItemId:string) {
     },async tx=>{
       const [row]=await tx`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,
         tool_name,tool_version,source_uri,command_or_scenario,target_commit_sha,environment_id,exit_code,artifact_sha256,limitations)
-        VALUES (${workItemId},${loaded.value.principal.organizationId},${loaded.value.scope.productId},${b.evidenceType},
-          ${b.provenanceType},${loaded.value.principal.userId},${b.toolName??null},${b.toolVersion??null},${b.sourceUri??null},
-          ${b.commandOrScenario??null},${b.targetCommitSha??null},${b.environmentId??null},${b.exitCode??null},
-          ${b.artifactSha256??null},${tx.json(b.limitations??[])}::jsonb) RETURNING *`;
+        VALUES (${workItemId},${loaded.value.principal.organizationId},${loaded.value.scope.productId},${evidenceType},
+          ${provenanceType},${loaded.value.principal.userId},${toolName??null},${toolVersion??null},${sourceUri??null},
+          ${commandOrScenario??null},${targetCommitSha??null},${environmentId??null},${exitCode??null},
+          ${artifactSha256??null},${tx.json(limitations)}::jsonb) RETURNING *`;
       await tx`INSERT INTO hub_audit_event(org_id,product_id,actor_type,actor_id,action,target_type,target_id,after_digest,reason)
         VALUES (${row.org_id},${row.product_id},'USER',${loaded.value.principal.userId},'evidence.record','evidence',${row.id},${digest(row)},'')`;
       return {status:201,body:{evidence:row}};
