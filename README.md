@@ -13,7 +13,9 @@
 
 ## Текущий этап
 
-SP-02K — ограничение JSON-запросов и защита операторских CLI, Draft PR #14. CI #80 passed (68/68 tests, zero npm audit findings, HTTPS Chrome, restricted operator/retention roles, 12/12 restore and fresh MFA login). Production не затрагивается; независимая проверка и решение владельца ожидаются. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
+SP-02C–K — изолированный прототип локальной аутентификации, MFA, управления доступом, лимитов, retention и защиты операторских команд. SP-02K CI #80 прошёл: 68/68 тестов, npm audit 0, HTTPS Chrome, restricted operator/retention roles, 12/12 restore и MFA login после восстановления. PR #6–14 остаются Draft, без merge/deploy. Эксплуатационный пилот HOLD до реального trusted proxy, утверждённых operational policies, независимой внешней проверки и решения владельца.
+
+Следующий этап — SP-03: транзакционный workflow и audit. См. [SP-03 plan](docs/SP-03-PLAN.md). Production и main не затрагиваются.
 
 ## Требования
 

@@ -156,3 +156,11 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - CI #80 / run 53012886408 — SUCCESS: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build; HTTPS Chrome production proxy-required matrix; JSON 16 KiB limits on all three POST routes; database-backed operator and retention CLI preflight; retention/audit preservation; 12/12 restore tables; restored-cluster HTTPS MFA login, demotion and logout.
 - CI #76 was green before production proxy default was enforced. CI #77 exposed invalid-mode masking; CI #78 exposed a restored-login harness that bypassed the production proxy and a false-green assertion. Both are excluded from acceptance evidence. CI #79 passed signed-proxy restored login. CI #80 adds explicit catch/finally failure propagation and passes without assertion errors.
 - PR #14 remains Draft, stacked on PR #13. No merge, production migration or deployment. Independent security review and owner approval remain required.
+
+
+## SP-03 — transactional workflow and audit (draft PR #15)
+- Next isolated package after SP-02C–K. Scope and acceptance contract: `docs/SP-03-PLAN.md`.
+- Initial commit is plan-only; no schema or runtime changes yet.
+- Implementation will start with SP-03A schema/domain services, then SP-03B API/authorization, then SP-03C browser acceptance.
+- Mandatory invariants: immutable original feedback, immutable approved requirement versions, atomic state transition + audit, idempotency, optimistic concurrency, dependency cycle prevention, reviewer/implementer separation, separate owner acceptance.
+- All work remains on a dedicated branch with disposable PostgreSQL CI; no production/main/live integrations.
