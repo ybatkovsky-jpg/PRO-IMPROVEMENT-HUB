@@ -22,7 +22,7 @@ function validCriterion(value:unknown):value is {
   key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean;
 } {
   if(!isRecord(value)||!hasOnlyKeys(value,["key","scenario","expectedResult","verificationMethod","mandatory"])) return false;
-  return typeof value.key==="string" && /^[A-Za-z0-9._-]{2,64}$/.test(value.key) &&
+  return typeof value.key==="string" && /^[A-Z0-9][A-Z0-9._-]{1,39}$/.test(value.key) &&
     typeof value.scenario==="string" && value.scenario.trim().length>=3 && value.scenario.length<=4000 &&
     typeof value.expectedResult==="string" && value.expectedResult.trim().length>=3 && value.expectedResult.length<=4000 &&
     typeof value.verificationMethod==="string" && value.verificationMethod.trim().length>=3 && value.verificationMethod.length<=1000 &&
