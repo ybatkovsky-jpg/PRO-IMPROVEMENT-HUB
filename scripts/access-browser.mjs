@@ -41,7 +41,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -72,7 +72,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname];
+    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname]);
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;

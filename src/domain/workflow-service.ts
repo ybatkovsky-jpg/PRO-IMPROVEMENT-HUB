@@ -59,77 +59,90 @@ export async function createFeedback(db:Sql,input:ActorScope & {
   return db.begin(tx=>createFeedbackInTransaction(tx,input));
 }
 
+export async function createRequestInTransaction(tx:Sql,input:ActorScope & {
+  requestKey:string; title:string; problem:string; desiredOutcome:string;
+  priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
+}) {
+  const [row]=await tx`INSERT INTO hub_improvement_request(
+    org_id,product_id,request_key,title,problem,desired_outcome,priority,created_by
+  ) SELECT ${input.orgId},${input.productId},${input.requestKey},${input.title},${input.problem},
+    ${input.desiredOutcome},${input.priority??"NORMAL"},${input.actorId}
+    WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
+    RETURNING *`;
+  if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
+  await appendAudit(tx,{...input,action:"request.create",targetType:"request",targetId:row.id,after:row});
+  return row;
+}
 export async function createRequest(db:Sql,input:ActorScope & {
   requestKey:string; title:string; problem:string; desiredOutcome:string;
   priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
 }) {
-  return db.begin(async tx=>{
-    const [row]=await tx`INSERT INTO hub_improvement_request(
-      org_id,product_id,request_key,title,problem,desired_outcome,priority,created_by
-    ) SELECT ${input.orgId},${input.productId},${input.requestKey},${input.title},${input.problem},
-      ${input.desiredOutcome},${input.priority??"NORMAL"},${input.actorId}
-      WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
-      RETURNING *`;
-    if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
-    await appendAudit(tx,{...input,action:"request.create",targetType:"request",targetId:row.id,after:row});
-    return row;
-  });
+  return db.begin(tx=>createRequestInTransaction(tx,input));
 }
 
+export async function createRequirementVersionInTransaction(tx:Sql,input:ActorScope & {
+  requestId:string; rationale:string; scopeIn:unknown[]; scopeOut:unknown[];
+  assumptions?:unknown[]; openQuestions?:unknown[]; risk?:Record<string,unknown>;
+  criteria:Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>;
+}) {
+  const [request]=await tx`SELECT id,status FROM hub_improvement_request
+    WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+  if(!request) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
+  if(!["DRAFT","ANALYSIS","READY_FOR_SPECIFICATION","RETURNED_FOR_REWORK"].includes(request.status))
+    throw new WorkflowError("INVALID_TRANSITION","Requirement versions cannot be drafted in the current request state");
+  const [versionRow]=await tx`SELECT coalesce(max(version),0)::int+1 AS version
+    FROM hub_requirement_version WHERE request_id=${input.requestId}`;
+  const content={scopeIn:input.scopeIn,scopeOut:input.scopeOut,assumptions:input.assumptions??[],
+    openQuestions:input.openQuestions??[],risk:input.risk??{},rationale:input.rationale,criteria:input.criteria};
+  const [row]=await tx`INSERT INTO hub_requirement_version(
+    request_id,org_id,product_id,version,scope_in,scope_out,assumptions,open_questions,risk,rationale,content_sha256,created_by
+  ) VALUES (
+    ${input.requestId},${input.orgId},${input.productId},${versionRow.version},
+    ${tx.json(toJsonValue(input.scopeIn))}::jsonb,${tx.json(toJsonValue(input.scopeOut))}::jsonb,
+    ${tx.json(toJsonValue(input.assumptions??[]))}::jsonb,${tx.json(toJsonValue(input.openQuestions??[]))}::jsonb,
+    ${tx.json(toJsonValue(input.risk??{}))}::jsonb,${input.rationale},${digest(content)},${input.actorId}
+  ) RETURNING *`;
+  for(let i=0;i<input.criteria.length;i++){
+    const c=input.criteria[i];
+    await tx`INSERT INTO hub_acceptance_criterion(
+      requirement_version_id,request_id,org_id,product_id,criterion_key,scenario,expected_result,verification_method,mandatory,sort_order
+    ) VALUES (${row.id},${input.requestId},${input.orgId},${input.productId},${c.key},${c.scenario},
+      ${c.expectedResult},${c.verificationMethod},${c.mandatory??true},${i})`;
+  }
+  await appendAudit(tx,{...input,action:"requirement.version.create",targetType:"requirement_version",targetId:row.id,after:content});
+  return row;
+}
 export async function createRequirementVersion(db:Sql,input:ActorScope & {
   requestId:string; rationale:string; scopeIn:unknown[]; scopeOut:unknown[];
   assumptions?:unknown[]; openQuestions?:unknown[]; risk?:Record<string,unknown>;
   criteria:Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>;
 }) {
-  return db.begin(async tx=>{
-    const [request]=await tx`SELECT id,status FROM hub_improvement_request
-      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
-    if(!request) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
-    if(!["DRAFT","ANALYSIS","READY_FOR_SPECIFICATION","RETURNED_FOR_REWORK"].includes(request.status))
-      throw new WorkflowError("INVALID_TRANSITION","Requirement versions cannot be drafted in the current request state");
-    const [versionRow]=await tx`SELECT coalesce(max(version),0)::int+1 AS version
-      FROM hub_requirement_version WHERE request_id=${input.requestId}`;
-    const content={scopeIn:input.scopeIn,scopeOut:input.scopeOut,assumptions:input.assumptions??[],
-      openQuestions:input.openQuestions??[],risk:input.risk??{},rationale:input.rationale,criteria:input.criteria};
-    const [row]=await tx`INSERT INTO hub_requirement_version(
-      request_id,org_id,product_id,version,scope_in,scope_out,assumptions,open_questions,risk,rationale,content_sha256,created_by
-    ) VALUES (
-      ${input.requestId},${input.orgId},${input.productId},${versionRow.version},
-      ${tx.json(toJsonValue(input.scopeIn))}::jsonb,${tx.json(toJsonValue(input.scopeOut))}::jsonb,
-      ${tx.json(toJsonValue(input.assumptions??[]))}::jsonb,${tx.json(toJsonValue(input.openQuestions??[]))}::jsonb,
-      ${tx.json(toJsonValue(input.risk??{}))}::jsonb,${input.rationale},${digest(content)},${input.actorId}
-    ) RETURNING *`;
-    for(let i=0;i<input.criteria.length;i++){
-      const c=input.criteria[i];
-      await tx`INSERT INTO hub_acceptance_criterion(
-        requirement_version_id,request_id,org_id,product_id,criterion_key,scenario,expected_result,verification_method,mandatory,sort_order
-      ) VALUES (${row.id},${input.requestId},${input.orgId},${input.productId},${c.key},${c.scenario},
-        ${c.expectedResult},${c.verificationMethod},${c.mandatory??true},${i})`;
-    }
-    await appendAudit(tx,{...input,action:"requirement.version.create",targetType:"requirement_version",targetId:row.id,after:content});
-    return row;
-  });
+  return db.begin(tx=>createRequirementVersionInTransaction(tx,input));
 }
 
+export async function approveRequirementVersionInTransaction(tx:Sql,input:ActorScope & {requestId:string;requirementVersionId:string}) {
+  const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
+  assertOwner({isOwner:membership?.is_owner===true});
+  const [request]=await tx`SELECT id FROM hub_improvement_request
+    WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+  if(!request) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
+  // Request-row FOR UPDATE serializes approval with requirement-version creation.
+  // Requirement versions are immutable, so the web role does not need UPDATE/row-lock privileges on them.
+  const [version]=await tx`SELECT * FROM hub_requirement_version
+    WHERE id=${input.requirementVersionId} AND request_id=${input.requestId}
+      AND org_id=${input.orgId} AND product_id=${input.productId}`;
+  if(!version) throw new WorkflowError("INVALID_TRANSITION","Requirement version not found");
+  const [latest]=await tx`SELECT max(version)::int AS version FROM hub_requirement_version WHERE request_id=${input.requestId}`;
+  if(Number(latest.version)!==Number(version.version)) throw new WorkflowError("INVALID_TRANSITION","Only the latest requirement version can be approved");
+  const [approval]=await tx`INSERT INTO hub_requirement_approval(
+    requirement_version_id,request_id,org_id,product_id,approved_by
+  ) VALUES (${input.requirementVersionId},${input.requestId},${input.orgId},${input.productId},${input.actorId})
+  RETURNING *`;
+  await appendAudit(tx,{...input,action:"requirement.approve",targetType:"requirement_version",targetId:version.id,after:approval});
+  return approval;
+}
 export async function approveRequirementVersion(db:Sql,input:ActorScope & {requestId:string;requirementVersionId:string}) {
-  return db.begin(async tx=>{
-    const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
-    assertOwner({isOwner:membership?.is_owner===true});
-    await tx`SELECT id FROM hub_improvement_request
-      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
-    const [version]=await tx`SELECT * FROM hub_requirement_version
-      WHERE id=${input.requirementVersionId} AND request_id=${input.requestId}
-        AND org_id=${input.orgId} AND product_id=${input.productId} FOR SHARE`;
-    if(!version) throw new WorkflowError("INVALID_TRANSITION","Requirement version not found");
-    const [latest]=await tx`SELECT max(version)::int AS version FROM hub_requirement_version WHERE request_id=${input.requestId}`;
-    if(Number(latest.version)!==Number(version.version)) throw new WorkflowError("INVALID_TRANSITION","Only the latest requirement version can be approved");
-    const [approval]=await tx`INSERT INTO hub_requirement_approval(
-      requirement_version_id,request_id,org_id,product_id,approved_by
-    ) VALUES (${input.requirementVersionId},${input.requestId},${input.orgId},${input.productId},${input.actorId})
-    RETURNING *`;
-    await appendAudit(tx,{...input,action:"requirement.approve",targetType:"requirement_version",targetId:version.id,after:approval});
-    return approval;
-  });
+  return db.begin(tx=>approveRequirementVersionInTransaction(tx,input));
 }
 
 export async function createWorkItem(db:Sql,input:ActorScope & {
