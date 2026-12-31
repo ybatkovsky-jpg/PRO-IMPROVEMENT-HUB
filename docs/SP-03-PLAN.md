@@ -210,34 +210,18 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 
 ## SP-03B.5 independent review and owner decision API — exact-head acceptance — 2027-01-01
 
-**ACCEPTED WITH CONDITIONS — tested independent review API and non-final owner decision slice.** Implementation SHA `3334174607683bc8b59dc3101b8bc9f78a20e6fa`; Draft PR #29; CI #231 / run `53040896136` SUCCESS on exact HEAD.
+**ACCEPTED WITH CONDITIONS — tested independent review API and non-final owner decision slice.** Implementation SHA `3334174607683bc8b59dc3101b8bc9f78a20e6fa`; Draft PR #29; CI #231 / run `53040896136` SUCCESS on exact HEAD (verify job `164239816684`). Earlier exact-head candidate `9aee1d7e2f9e8f3b226fee1b404f390799b46654` / CI #225 also passed; this record supersedes it for the current PR head.
 
 - 0 dependency vulnerabilities; lint/typecheck/build PASS; 85/85 unit tests across 12 files.
 - HTTPS marker PASS: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`. Browser tests cover accepted review, evidence ID scope, evidence target-commit equality, self-review denial, DONE-before-review denial, DONE-after-review, owner decision DEFER create/list/replay, self-acceptance denial and ACCEPT-before-OWNER_ACCEPTANCE denial.
 - PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A workflow invariants PASS, workflow integration tests 3/3.
 - Reviewer != implementer; accepted evidence snapshots must be scoped to the reviewed work item and match reviewedCommitSha. Owner decision linked to exact requirement version; final acceptance requires owner/implementer separation across all work items.
-- **Closed by SP-03B.6:** positive end-to-end HTTP path through OWNER_ACCEPTANCE, ACCEPT_WITH_CONDITIONS and request ACCEPTED passed on exact PR #31 HEAD. Remaining OPEN: audit role/tenant negative HTTP coverage, broader concurrency/rollback coverage and external security review.
+- **Open condition:** positive end-to-end HTTP path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. DB/domain guards pass, but full owner-acceptance HTTP scenario is not yet accepted. Audit read APIs, broader concurrency/rollback/tenant-negative API coverage and external security review remain OPEN.
 - PR #29 remains Draft; no main merge, production deployment, live credentials or pilot. Owner operational gates remain OPEN.
-
-## SP-03B.6 audit read API and final owner acceptance — ACCEPTED WITH CONDITIONS — 2027-01-01
-
-Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; Draft PR #31; CI #241 / run `53042563539` SUCCESS on exact HEAD; verify job `164245386226`.
-
-- 0 dependency vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files.
-- HTTPS PASS: positive owner acceptance through DONE, OWNER_ACCEPTANCE, ACCEPT_WITH_CONDITIONS and request ACCEPTED; audit feed scope, filters, stable cursor and validation.
-- PostgreSQL restore 26/26; restored-cluster HTTPS MFA login/demotion/logout and SP-03A workflow invariants PASS.
-- Conditions OPEN: HTTP audit role matrix and cross-product negative tests, broader cursor tampering/concurrency coverage, external independent security review and owner operational gates.
-
-
-- Draft child PR #31, branch `spike/sp-03b-audit-final-acceptance`, stacked on PR #29.
-- Adds GET-only product-scoped audit feed with owner/reviewer authorization, validated cursor pagination, paired target filters and bounded page size. Audit table remains append-only; no write endpoint.
-- Adds full synthetic HTTP acceptance path: request approval → assigned implementation → machine evidence → independent review → DONE → OWNER_ACCEPTANCE → owner ACCEPT_WITH_CONDITIONS → request ACCEPTED.
-- Adds owner/reviewer vs analyst/implementer/contributor role matrix, stable cursor/filter validation, and migration `012-audit-product-cursor.sql`.
-- Exact-head CI and browser/PostgreSQL evidence pending. No acceptance yet; main/production/live pilot untouched.
 
 ## SP-03B.6 audit read and final owner acceptance — exact-head acceptance — 2027-01-01
 
-**ACCEPTED WITH CONDITIONS — synthetic audit read and final owner acceptance API slice.** Draft PR #31 exact HEAD `3aac564bd32f15cdf478f5573b05b46f3a01108e`; CI #241 / run `53042563539` SUCCESS on exact SHA.
+**ACCEPTED WITH CONDITIONS — synthetic audit read and final owner acceptance API slice.** Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; CI #241 / run `53042563539` SUCCESS. Documentation/base-sync follow-up is separately verified on the exact current PR head when its CI completes.
 
 - GET-only product-scoped audit feed; owner and reviewer read allowed, analyst/implementer/contributor denied by policy tests. Opaque cursor pagination (created_at/id), paired target filters, action filter, invalid cursor/filter denial. Metadata/digests only; no raw payloads.
 - Migration `012-audit-product-cursor.sql` adds bounded feed index. No audit mutation API; append-only table unchanged.
