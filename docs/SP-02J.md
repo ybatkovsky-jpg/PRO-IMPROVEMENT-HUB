@@ -42,7 +42,7 @@
 
 ## Доказательства CI
 
-Исправленный кандидат: `8e460e3eece84d1831548eb94f86037def189611`. [GitHub Actions CI #59](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53003393233) — SUCCESS.
+Первое исправление: `8e460e3eece84d1831548eb94f86037def189611`, CI #59. Финальный кандидат после усиления DB-role и CI harness: `e1d5876fcf77a5ced2e97b4b3bb196f3394c096f`. [GitHub Actions CI #64](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53005010300) — SUCCESS.
 
 - npm audit: 0 vulnerabilities.
 - Unit: 56/56, 6 test files.
@@ -59,4 +59,28 @@
 
 `scripts/provision-retention-role.sql` создаёт NOLOGIN-группу с SELECT/DELETE только на `hub_source_window`, `hub_request_window`, `hub_denial`. Отдельный операторский login должен быть создан DBA и включён в эту группу. CI создаёт временную роль-члена; проверяет, что web-role не может удалять telemetry, а retention-role не может удалять `hub_account`, `hub_owner_event` или `hub_operator_event`.
 
-В CI #62 обнаружена ложноположительная ситуация: GitHub Actions отметил job SUCCESS, хотя в логе был AssertionError из-за фиксированного ожидания 3 operator audit rows при фактических 6. Next.js зарегистрировал обработчик `uncaughtException`, из-за чего процесс не завершился с ненулевым кодом. Поэтому CI #62 не считается доказательством. В `21bc9d1` добавлены обработчики uncaughtException/unhandledRejection с `process.exitCode=1` и сравнение фактических счётчиков audit rows до/после очистки. Приёмка зависит от CI #63.
+В CI #62 обнаружена ложноположительная ситуация: GitHub Actions отметил job SUCCESS, хотя в логе был AssertionError из-за фиксированного ожидания 3 operator audit rows при фактических 6. Next.js зарегистрировал обработчик `uncaughtException`, из-за чего процесс не завершился с ненулевым кодом. Поэтому CI #62 не считается доказательством. В `21bc9d1` добавлены обработчики uncaughtException/unhandledRejection с `process.exitCode=1` и сравнение фактических счётчиков audit rows до/после очистки. CI #64 на финальном кандидате подтвердил успешное выполнение всех шагов, включая `Denial records, retention preview, bounded cleanup and audit preservation PASS`, 12/12 таблиц restore и свежий MFA login после восстановления. CI #62 исключён из evidence.
+
+
+## Внутреннее ревью финального кандидата e1d5876
+
+Проверены `request-window.ts`, все три POST route wrappers, миграция 007, retention CLI, provisioning SQL для ограниченной роли, CI harness и документация.
+
+**Подтверждено по коду и CI**
+- Все три POST-маршрута проходят через общий счётчик до вызова обработчика.
+- Подпись привязана к маршруту, timestamp и псевдонимному source tag; проверка HMAC использует constant-time compare.
+- Общий счётчик применяется также к некорректным proxy assertion; отказ закрывает запрос без unmetered fallback.
+- Записи denial не содержат IP, тела запросов, токены или секреты; повторные отказы агрегируются, остальные записи ограничены общим quota.
+- Retention preview является режимом по умолчанию; очистка ограничена 10 000 строками на таблицу за запуск и выполняется транзакционно.
+- Retention login получает права через отдельную NOLOGIN-группу только на три telemetry-таблицы; тесты подтверждают запрет удаления аккаунтов и обоих audit logs.
+- CI #64: 56/56 tests, npm audit 0, lint/typecheck/build, HTTPS Chrome, 12/12 table restore, MFA login после восстановления.
+
+**Остаточные риски / HOLD**
+1. `HUB_PROXY_KEY` не обязателен: без него включается direct mode с общим лимитом, но без source-level quotas. Для размещения за proxy необходим deployment gate, принудительно требующий proxy mode.
+2. Реальная reverse-proxy конфигурация, доверенная передача source tag и его псевдонимизация не реализованы/не проверены в live environment.
+3. Нет runbook ротации `HUB_PROXY_KEY`, безопасного распространения и аварийной смены ключа.
+4. Retention schedule, утверждённый срок, DBA-created login, секрет-хранилище и подтверждение резервного копирования до очистки не настроены.
+5. Нет WAF/network-level DDoS защиты; application quotas не заменяют сетевую защиту.
+6. Review выполнен в рамках текущей инженерной проверки; независимого внешнего security reviewer на PR #13 нет.
+
+**Вердикт:** SP-02J implementation + synthetic CI evidence ACCEPTED WITH CONDITIONS as an isolated prototype. Operational pilot, merge to main and production deployment remain HOLD pending independent review and closure of the above gates.
