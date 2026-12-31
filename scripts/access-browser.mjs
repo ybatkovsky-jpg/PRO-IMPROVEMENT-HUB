@@ -535,6 +535,16 @@ try {
   const reviewHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-review-browser-0001"};
   const prematureDone = await page.request.post(reviewTransitionUrl,{data:{expectedVersion:4,nextStatus:"DONE",reason:"Must require accepted review"},headers:{...reviewHeaders,"Idempotency-Key":"work-done-before-review-browser-0001"}});
   assert.equal(prematureDone.status(),409);
+  const foreignEvidenceReview = await page.request.post(reviewsUrl,{
+    data:{...reviewBody,evidenceSnapshot:[randomUUID()]},
+    headers:{...reviewHeaders,"Idempotency-Key":"work-review-foreign-evidence-browser-0001"},
+  });
+  assert.equal(foreignEvidenceReview.status(),404);
+  const wrongCommitReview = await page.request.post(reviewsUrl,{
+    data:{...reviewBody,reviewedCommitSha:"f".repeat(40)},
+    headers:{...reviewHeaders,"Idempotency-Key":"work-review-wrong-commit-browser-0001"},
+  });
+  assert.equal(wrongCommitReview.status(),409);
   const reviewCreate = await page.request.post(reviewsUrl,{data:reviewBody,headers:reviewHeaders});
   assert.equal(reviewCreate.status(),201);
   const reviewPayload = await reviewCreate.json();
@@ -551,6 +561,11 @@ try {
   const ownerDecisionsUrl = origin + "/api/v1/requests/" + requestId + "/owner-decisions?productId=" + apiProduct.id;
   const ownerDecisionBody = {workItemId:reviewWorkItemId,requirementVersionId,decisionType:"DEFER",rationale:"Defer final business acceptance pending owner review"};
   const ownerDecisionHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"owner-decision-browser-0001"};
+  const prematureAcceptance = await page.request.post(ownerDecisionsUrl,{
+    data:{...ownerDecisionBody,decisionType:"ACCEPT"},
+    headers:{...ownerDecisionHeaders,"Idempotency-Key":"owner-accept-before-owner-state-browser-0001"},
+  });
+  assert.equal(prematureAcceptance.status(),409);
   const ownerDecision = await page.request.post(ownerDecisionsUrl,{data:ownerDecisionBody,headers:ownerDecisionHeaders});
   assert.equal(ownerDecision.status(),201);
   const ownerDecisionPayload = await ownerDecision.json();
