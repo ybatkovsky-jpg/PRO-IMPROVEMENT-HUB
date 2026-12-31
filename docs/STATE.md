@@ -187,3 +187,8 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 ## SP-02K synchronized base evidence
 
 SP-02K base branch head `5249b974e3a712bd7b506e2e7417eaba0fd4b29b` includes the final SP-02K acceptance documentation in `docs/SP-02K.md` and `docs/STATE.md`. CI #80 / run 53012886408 and CI #81 / run 53013471288 are SUCCESS; 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention CLI preflight, retention/audit preservation, 12/12 restore and restored HTTPS MFA login/demotion/logout PASS. Independent external security review, real perimeter, hosting/data residency, key/backup custody, RPO/RTO and retention approval remain OPEN. No operational pilot or production release is authorized.
+
+
+## SP-03A synchronization status — 2027-01-01
+
+PR #17 is the child implementation branch. PR #19 is incorporated into its feature branch only. PR #20 is closed as superseded; its unique append-only probe against `hub_feedback_annotation` is present in PR #17. PR #17's previous CI #114 is green only on `8ff8fd0` and predates the final test correction. SP-03A is NOT ACCEPTED until exact-head CI and mergeability are confirmed. Parent PR #15 and child PR #17 remain Draft; no main merge, production migration, deployment or pilot.
