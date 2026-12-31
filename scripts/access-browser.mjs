@@ -206,7 +206,8 @@ try {
   assert.equal((await retention(db,7,true)).hub_denial,0);
   assert.ok((await db`SELECT 1 FROM hub_denial WHERE route='access' AND status=400 AND source_tag=${tag}`).length);
   assert.equal((await db`SELECT 1 FROM hub_owner_event`).length,3);
-  console.log("Denial records, retention preview, bounded cleanup and repeat PASS");
+  assert.equal((await db`SELECT 1 FROM hub_operator_event`).length,3);
+  console.log("Denial records, retention preview, bounded cleanup and audit preservation PASS");
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
     const childEnv = {...process.env};

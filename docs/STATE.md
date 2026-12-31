@@ -1,6 +1,6 @@
 # Project State
 
-**As of:** 2026-12-31  
+**As of:** 2027-01-01  
 **Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02J remain isolated prototypes/review pending.
 
 ## Repository
@@ -94,5 +94,6 @@
 - Source-aware POST quotas using short-lived HMAC assertions from a trusted reverse proxy; installation-wide fallback quotas remain active.
 - Denial telemetry records route, status, reason and pseudonymous source tag only; no IP address, credentials or request bodies.
 - Operator retention CLI supports dry-run preview and bounded deletion (10,000 rows per table per run) for request/source counters and denial telemetry. Audit histories are excluded.
-- Initial CI run 52998179423 passed on c727a4cae78eda10ab1ecc71b5814e3279f11909. Independent review identified that invalid proxy assertions could bypass the global quota and create unbounded per-request denial rows. A remediation is being added before SP-02J can be considered accepted.
-- No production migration, merge, or deployment. Source-tag derivation, trusted-proxy deployment, retention period and operational authorization remain owner decisions.
+- Initial CI run 52998179423 passed on c727a4cae78eda10ab1ecc71b5814e3279f11909. Independent review identified that invalid proxy assertions could bypass the global quota and create unbounded per-request denial rows.
+- Remediation 8e460e3eece84d1831548eb94f86037def189611 counts every POST before source validation and bounds denial-log writes. CI run 53003393233 — SUCCESS: npm audit 0 vulnerabilities; 56/56 tests across 6 files; lint, typecheck, production build, HTTPS Chrome lifecycle, database guards, retention preview/cleanup and restore to a separate PostgreSQL 16 cluster; 12/12 table content checks matched; fresh MFA login after restore passed.
+- PR #13 remains draft. No production migration, merge, or deployment. Source-tag derivation, trusted-proxy deployment, retention period and operational authorization remain owner decisions.
