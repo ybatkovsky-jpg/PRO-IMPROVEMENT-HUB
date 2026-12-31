@@ -185,3 +185,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 SP-02L implementation commit `06af5660249e8645101c3b65081d8bbd20532b80` adds the HTTPS proxy process, source pseudonym and signing-key overlap. Browser and restore harnesses are being moved behind that process; no SP-02L acceptance verdict yet.
+
+
+SP-02L implementation status: `proxy/trusted-proxy.mjs`, CLI `proxy/server.mjs`, current/previous key verification, source pseudonym unit tests and separate proxy browser/restore harness integration have been added. CI #86 is the first validation run; no SP-02L acceptance verdict is made yet.

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { proxyModeValid, sourceTag } from "./request-window";
 
@@ -9,7 +10,6 @@ const tag = "e".repeat(64);
 const timestamp = "1700000000";
 
 function signedHeaders(key: string, route = "login", time = timestamp) {
-  const { createHmac } = require("node:crypto") as typeof import("node:crypto");
   const signature = createHmac("sha256",Buffer.from(key,"hex"))
     .update([route,time,tag].join(".")).digest("hex");
   return new Headers({"x-hub-source":tag,"x-hub-time":time,"x-hub-signature":signature});

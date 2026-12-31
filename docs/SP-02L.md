@@ -37,3 +37,13 @@ SP-02K гарантирует fail-closed режим приложения, но 
 - No claim that a reference proxy is equivalent to a production WAF, DDoS protection or managed load balancer.
 - External security review of PR #6–15 remains a release gate, not a blocker to isolated engineering.
 - Hosting/data region, off-site encrypted backups/RPO/RTO, DBA retention schedule and operational ownership remain separate decisions.
+
+
+## Implementation notes
+
+- The edge proxy is a separate Node HTTPS process (`proxy/server.mjs`) with fixed loopback upstream. It is not an open proxy and refuses non-loopback upstream targets.
+- It does not trust `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or any client `X-Hub-*` header. The peer address is taken only from the TCP socket; IPv4-mapped IPv6 is normalized.
+- The proxy derives a one-way source pseudonym with a dedicated salt and signs route/time/tag with the separate signing key. Neither source address nor secrets are added to application headers/logs.
+- Protected POST bodies are bounded to 16 KiB at the edge as well as in the application. This is a hard cap, not a configurable soft limit.
+- Application accepts current signing key and optional previous key during overlap. Rotation order: deploy application with new current + old previous; switch edge to new current; wait longer than the 30-second assertion window plus rollout/clock-skew margin; remove previous key from all app instances. Never change source salt in the same rollout as signing-key rotation. Source-salt rotation intentionally resets source-window pseudonym continuity.
+- External TLS termination/load balancer must not be placed in front of this proxy unless its source-address trust contract is explicitly designed and separately reviewed. The reference process itself must be the first trusted network hop; arbitrary forwarded headers are never accepted.
