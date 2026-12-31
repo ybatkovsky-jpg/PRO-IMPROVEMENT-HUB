@@ -25,7 +25,9 @@ export default function RequestsPage(){
       const r=await fetch("/api/session",{cache:"no-store",signal:controller.signal});
       if(r.status===401){location.assign("/login");return;}if(!r.ok)throw Error("Сессия недоступна.");
       const session:Session=await r.json();const requested=new URLSearchParams(location.search).get("productId");
-      const grant=session.productGrants.find(x=>x.productId===requested)??session.productGrants[0];const id=grant?.productId;
+      let grants=session.productGrants;
+      if(session.organizationRole==="owner"){const owner=await fetch("/api/owner",{cache:"no-store",signal:controller.signal});if(owner.ok){const panel=await owner.json();grants=panel.products.filter((p:{is_active:boolean})=>p.is_active).map((p:{id:string})=>({productId:p.id,role:"owner"}));}}
+      const grant=grants.find(x=>x.productId===requested)??grants[0];const id=grant?.productId;
       if(!id)throw Error("Для вашей учётной записи не назначен продукт.");
       if(!controller.signal.aborted){setProductId(id);setCanDraft(session.organizationRole==="owner"||grant.role==="analyst");await load(id);}
     }catch(e){if(!controller.signal.aborted)setError((e as Error).message||"Сервис недоступен.");}
