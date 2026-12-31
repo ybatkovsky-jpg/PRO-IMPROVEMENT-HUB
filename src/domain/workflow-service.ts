@@ -300,44 +300,46 @@ export async function recordEvidence(db:Sql,input: Parameters<typeof recordEvide
   return db.begin(tx=>recordEvidenceInTransaction(tx,input));
 }
 
-export async function recordWorkReview(db:Sql,input:ActorScope & {
+export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; verdict:"ACCEPTED"|"CHANGES_REQUIRED"|"BLOCKED"|"NOT_VERIFIABLE";
   findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
 }) {
-  return db.begin(async tx=>{
-    const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
-      AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
-    if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
-    const [row]=await tx`INSERT INTO hub_work_review(
-      work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
-    ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
-      ${tx.json(toJsonValue(input.findings??[]))}::jsonb,${tx.json(toJsonValue(input.evidenceSnapshot))}::jsonb,${input.reviewedCommitSha??null})
-    RETURNING *`;
-    await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
-    return row;
-  });
+  const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
+    AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+  if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
+  const [row]=await tx`INSERT INTO hub_work_review(
+    work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
+  ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
+    ${tx.json(toJsonValue(input.findings??[]))}::jsonb,${tx.json(toJsonValue(input.evidenceSnapshot))}::jsonb,${input.reviewedCommitSha??null})
+  RETURNING *`;
+  await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
+  return row;
+}
+export async function recordWorkReview(db:Sql,input:Parameters<typeof recordWorkReviewInTransaction>[1]) {
+  return db.begin(tx=>recordWorkReviewInTransaction(tx,input));
 }
 
-export async function recordOwnerDecision(db:Sql,input:ActorScope & {
+export async function recordOwnerDecisionInTransaction(tx:Sql,input:ActorScope & {
   requestId:string; requirementVersionId:string;
   decisionType:"APPROVE_SCOPE"|"ACCEPT"|"ACCEPT_WITH_CONDITIONS"|"RETURN"|"REJECT"|"DEFER";
   rationale:string;
 }) {
-  return db.begin(async tx=>{
-    const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
-    assertOwner({isOwner:membership?.is_owner===true});
-    if(input.decisionType==="ACCEPT"||input.decisionType==="ACCEPT_WITH_CONDITIONS"){
-      const [request]=await tx`SELECT status FROM hub_improvement_request WHERE id=${input.requestId}
-        AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
-      if(request?.status!=="OWNER_ACCEPTANCE") throw new WorkflowError("OWNER_REQUIRED","Request must be in OWNER_ACCEPTANCE before owner decision");
-    }
-    const [row]=await tx`INSERT INTO hub_owner_decision(
-      request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id
-    ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
-      ${input.decisionType},${input.rationale},${input.actorId}) RETURNING *`;
-    await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
-    return row;
-  });
+  const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
+  assertOwner({isOwner:membership?.is_owner===true});
+  if(input.decisionType==="ACCEPT"||input.decisionType==="ACCEPT_WITH_CONDITIONS"){
+    const [request]=await tx`SELECT status FROM hub_improvement_request WHERE id=${input.requestId}
+      AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+    if(request?.status!=="OWNER_ACCEPTANCE") throw new WorkflowError("OWNER_REQUIRED","Request must be in OWNER_ACCEPTANCE before owner decision");
+  }
+  const [row]=await tx`INSERT INTO hub_owner_decision(
+    request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id
+  ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
+    ${input.decisionType},${input.rationale},${input.actorId}) RETURNING *`;
+  await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
+  return row;
+}
+export async function recordOwnerDecision(db:Sql,input:Parameters<typeof recordOwnerDecisionInTransaction>[1]) {
+  return db.begin(tx=>recordOwnerDecisionInTransaction(tx,input));
 }
 
 export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {
