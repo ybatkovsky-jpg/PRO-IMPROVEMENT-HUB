@@ -126,7 +126,7 @@ export async function approveRequirementVersionInTransaction(tx:Sql,input:ActorS
       WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     const [version]=await tx`SELECT * FROM hub_requirement_version
       WHERE id=${input.requirementVersionId} AND request_id=${input.requestId}
-        AND org_id=${input.orgId} AND product_id=${input.productId} FOR SHARE`;
+        AND org_id=${input.orgId} AND product_id=${input.productId}`;
     if(!version) throw new WorkflowError("INVALID_TRANSITION","Requirement version not found");
     const [latest]=await tx`SELECT max(version)::int AS version FROM hub_requirement_version WHERE request_id=${input.requestId}`;
     if(Number(latest.version)!==Number(version.version)) throw new WorkflowError("INVALID_TRANSITION","Only the latest requirement version can be approved");

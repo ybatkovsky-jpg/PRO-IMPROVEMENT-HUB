@@ -166,7 +166,11 @@ try {
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
   const [idempotencyUpdatePrivilege] = await db`SELECT has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') AS allowed`;
+  const [requirementUpdatePrivilege] = await db`SELECT has_table_privilege('hub_ci_web','hub_requirement_version','UPDATE') AS allowed`;
+  const [approvalUpdatePrivilege] = await db`SELECT has_table_privilege('hub_ci_web','hub_requirement_approval','UPDATE') AS allowed`;
   assert.equal(idempotencyUpdatePrivilege.allowed,false);
+  assert.equal(requirementUpdatePrivilege.allowed,false);
+  assert.equal(approvalUpdatePrivilege.allowed,false);
   const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
   const feedbackBody = {sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}};
   const feedbackIdempotencyKey = "feedback-create-browser-0001";
