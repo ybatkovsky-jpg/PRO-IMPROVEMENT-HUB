@@ -688,6 +688,7 @@ try {
 
   const auditBase=origin+"/api/v1/audit-events?productId="+apiProduct.id;
   const auditPage1=await page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1");
+  if(auditPage1.status()!==200) console.log("SP-03B.6 audit read diagnostic",auditPage1.status(),await auditPage1.text());
   assert.equal(auditPage1.status(),200);
   const auditPage1Body=(await auditPage1.json()).data;
   assert.equal(auditPage1Body.items.length,1);
