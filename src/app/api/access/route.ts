@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { activate } from "@/security/access";
+import { config } from "@/security/access-db";
+
+export async function POST(request: Request) {
+  const reply = (status: number, body: unknown = {}) =>
+    NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+  try {
+    const env = config();
+    if (!env) return reply(503);
+    if (request.headers.get("origin") !== process.env.HUB_ORIGIN) return reply(403);
+    if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return reply(415);
+    const body = await request.json().catch(() => null);
+    if (!body) return reply(400);
+    const result = await activate(env.db, env.key, body);
+    return result ? reply(200, result) : reply(400);
+  } catch {
+    return reply(503);
+  }
+}

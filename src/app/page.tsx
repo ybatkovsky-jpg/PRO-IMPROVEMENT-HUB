@@ -15,7 +15,7 @@ export default function HomePage() {
           <span className="brand-mark">P</span>
           <span>PRO <b>IMPROVEMENT HUB</b></span>
         </Link>
-        <span className="environment">FOUNDATION / SP-01</span>
+        <Link className="environment" href="/login">Войти →</Link>
       </header>
 
       <section className="hero">
