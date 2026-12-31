@@ -92,7 +92,7 @@ The synchronized branch's CI #128 passed dependency audit, lint, typecheck, unit
 
 The synchronized branch's CI #130 passed dependency audit, lint, typecheck, unit tests and production build. The HTTPS browser step failed on the first feedback POST: the existing `hub_request_window_route_check` rejected route `feedback`, so the shared quota middleware correctly failed closed with HTTP 503. This exposed a schema allowlist omission, not an API authorization defect.
 
-Added migration `db/009-feedback-api-quotas.sql` to extend the existing route allowlists on `hub_request_window`, `hub_source_window` and `hub_denial` with `feedback`. Existing global/per-source limits, counters, denial aggregation and retention behavior are unchanged. The browser harness now applies migration 009 and explicitly proves a missing trusted-proxy assertion is denied with 403; valid requests continue through the signed proxy and bounded quotas. Full CI rerun required.
+Added migration `db/009-feedback-rate-limit.sql` to extend the existing route allowlists on `hub_request_window`, `hub_source_window` and `hub_denial` with `feedback`. Existing global/per-source limits, counters, denial aggregation and retention behavior are unchanged. The browser harness now applies migration 009 and explicitly proves a missing trusted-proxy assertion is denied with 403; valid requests continue through the signed proxy and bounded quotas. Full CI rerun required.
 
 
 ## CI #130 failure analysis and migration correction — 2027-01-01
@@ -128,3 +128,14 @@ The API runtime role has SELECT/INSERT/DELETE on `hub_idempotency` but intention
 ## CI #139 failure analysis and transaction-boundary correction — 2027-01-01
 
 CI #139 passed audit, lint, typecheck, unit tests and production build but the first idempotent feedback POST returned 503. The route wrapped `executeIdempotent` in an outer transaction and called `createFeedback`, which itself opened another transaction. To make the transaction boundary explicit and avoid nested transaction semantics, the domain service now exposes `createFeedbackInTransaction(tx, input)`; the ordinary service wrapper still opens its own transaction, while the idempotent route writes feedback and audit directly through the caller's transaction. The idempotency record is inserted in that same outer transaction. The route maps typed WorkflowError values to 409 and emits only sanitized error name/code/message to CI logs for unexpected failures; production responses remain generic 503. Full CI rerun required.
+
+
+## API-level idempotency — verified with conditions — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback mutation idempotency only.**
+
+Exact PR #21 HEAD `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`; CI #140 / run `53029504099` SUCCESS. Unit 85/85, dedicated service integration 3/3, audit 0, lint/typecheck/build, HTTPS Chrome/security matrix, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+
+Verified: expired idempotency keys are reclaimed before digest comparison; same key/same payload replays the original response; same key/different payload returns 409; one feedback record and one audit event remain; `hub_ci_web` has no UPDATE privilege on `hub_idempotency`. Advisory transaction lock serializes the idempotency tuple and the unique constraint remains the final race guard. Feedback and audit writes plus idempotency response are atomic through `createFeedbackInTransaction`.
+
+The earlier CI #139 503 was resolved by removing nested transaction creation from the idempotent callback. CI #140 is the current evidence. API-level concurrent duplicate submission and all remaining SP-03B resource/command routes remain OPEN. No production exposure is authorized.

@@ -365,3 +365,19 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Exact PR #21 HEAD `ee6b1be478b3bf293559404da570aff4fd1a4008`; CI #139 / run `53029023860` — FAILURE at first feedback POST (HTTP 503). Audit/lint/typecheck/unit/build passed. The idempotency helper used an outer transaction and called `createFeedback`, which opened a nested transaction.
 - Refactored to expose `createFeedbackInTransaction(tx, input)`. The ordinary service wrapper retains its own transaction; the idempotent API passes its transaction directly, keeping feedback row, audit and idempotency response atomic without nested transaction boundaries.
 - Typed WorkflowError responses map to 409; unexpected failures remain generic 503. CI-only diagnostics emit sanitized error metadata, not request payloads/secrets. Full CI on the corrected exact HEAD is required.
+
+
+## SP-03B feedback API idempotency — verified candidate — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback create/list plus idempotency boundary only, isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`.
+- CI #140 / run `53029504099` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS.
+- Unit suite: 85/85 across 12 files.
+- PostgreSQL service integration suite: 3/3 PASS, including expired idempotency key reclamation and one-time execution.
+- HTTPS browser/security matrix PASS: feedback create/list; identical-key replay returns same item; changed payload with same key returns 409; one feedback row and one `feedback.create` audit event; missing production proxy key 503; invalid HMAC 403; global/source quota accounting; tenant scope/validation; 16 KiB limits; existing auth, MFA, operator and retention checks.
+- `hub_ci_web` has no UPDATE privilege on `hub_idempotency`. `executeIdempotent` uses transaction-scoped advisory lock, unique constraint and DB-protected expired-key deletion; no `SELECT FOR UPDATE`.
+- Restore: 26/26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS. PostgreSQL workflow invariants PASS.
+- This acceptance covers only feedback GET/POST and idempotency helper usage in feedback creation. Concurrent API duplicate submission, annotations/links, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
+- PR #21 remains Draft/mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
