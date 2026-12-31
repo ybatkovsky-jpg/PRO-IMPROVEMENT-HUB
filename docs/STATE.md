@@ -478,3 +478,31 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - PostgreSQL: restricted-role readiness; membership/history guards; owner revocation/audit/demotion; MFA rotation and wrong-key rollback; scoped history and denial counts; retention cleanup and audit preservation; all 26 tables restored; restored-cluster HTTPS MFA login/demotion/logout; SP-03A PostgreSQL workflow invariants PASS; domain integration tests 3/3.
 - Expected database guard rejections (invalid request transition, append-only evidence/history, owner-only, dependency cycle/incomplete dependency, independent reviewer, idempotency retention) are intentional negative tests; no unexpected CI errors.
 - Acceptance is limited to tested API slice and synthetic isolated environment. Work-item lifecycle, request decision/evidence/review/audit read APIs and full role/concurrency/rollback matrix remain OPEN. PR #21 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.3 work-item API — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — scoped work-item create/list and READY/IN_PROGRESS transition API slice. SP-03B remains IN PROGRESS.**
+
+- Implementation SHA tested: `c32f133e491e32fb21848d474609d8f80468d239` (PR #24, branch `spike/sp-03b-work-item-api`), based on accepted parent SHA `e8e2558a586942a9794c3cfb32c87397a5abfdbd`.
+- CI #181 / run `53035735890` — **SUCCESS** on the exact implementation SHA; verify job and all workflow steps completed successfully.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests (85/85 across 12 files), production build PASS.
+- HTTPS browser markers: request lifecycle reaches APPROVED before work-item creation; work-item create/list/replay/conflict; READY and IN_PROGRESS transitions; transition replay; stale expectedVersion 409; exact final status/version and one-create/two-transition audit events; expected dedicated workItems quota attempts=7/denied=2. Marker: `SP-03B work-item create/list/replay/conflict, guarded transitions, stale version and atomic audit PASS`.
+- Additional HTTPS markers: feedback mutation fail-closed without proxy key; global/source quota and invalid-proxy denial; concurrent idempotent feedback; feedback auth/scope/validation/audit; feedback annotations/request links/detail; request/requirements API and owner approval; request lifecycle transitions; body byte limits; operator/retention preflight; membership/history guards; owner revocation/audit/demotion; logout; MFA rotation and wrong-key rollback; scoped history and access denial counts; bounded retention cleanup and audit preservation.
+- PostgreSQL restore: all 26 tables PASS, including work item, dependency, evidence, review and owner-decision tables; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A PostgreSQL workflow invariants PASS; workflow integration tests 3/3.
+- Historical failures/cancellations remain in CI history; no checks, assertions, quotas, authorization rules or DB guards were weakened to obtain this result.
+- Acceptance is limited to tested create/list/replay/conflict and READY/IN_PROGRESS transition slice. Dependency API/management, evidence submission/read, independent review API, owner decision API, audit read APIs, full role matrix and broader concurrency/rollback/tenant-negative coverage remain OPEN. DONE must remain guarded by accepted independent review and cannot be self-reviewed.
+- PR #24 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.3 work-item API — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — work-item list/create and expected-version transition slice only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- Exact CI-tested implementation HEAD: `c32f133e491e32fb21848d474609d8f80468d239`.
+- Draft PR #24 CI #181 / run `53035735890` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS browser markers PASS: request lifecycle reaches APPROVED; work-item create 201, same-key replay 201 returns same ID, changed-payload conflict 409, scoped list 200; TODO→READY and READY→IN_PROGRESS transitions; transition replay; stale expectedVersion 409; final row status IN_PROGRESS/version 3; exactly one create audit and two transition audit events; workItems quota 7 attempts/2 denials; nested signed-proxy route maps to dedicated workItems quota.
+- All 26 restore tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS. Existing feedback annotations/links, request/requirements APIs and security markers also pass on this stack.
+- CI #178 / run `53035414552` exposed a genuine precondition in the synthetic scenario: work-item creation correctly failed closed while the request was still DRAFT. The browser test now drives the owner-authorized lifecycle DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED before creating work. No DB trigger, approval guard or API authorization was relaxed.
+- Acceptance scope limited to work-item list/create and READY/IN_PROGRESS transitions. Assigned-implementer negative/positive matrix, dependency APIs, evidence recording, independent review, DONE gate and owner decision APIs remain OPEN.
+- PR #24 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
