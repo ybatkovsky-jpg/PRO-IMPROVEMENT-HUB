@@ -1,0 +1,286 @@
+import { createHash } from "node:crypto";
+import postgres from "postgres";
+import {
+  assertCanStartWork, assertExpectedVersion, assertIndependentReview, assertOwner,
+  assertRequestTransition, assertWorkItemTransition, type RequestStatus, type WorkItemStatus,
+  WorkflowError,
+} from "./workflow";
+
+type Sql = ReturnType<typeof postgres>;
+type ActorScope = { orgId:string; productId:string; actorId:string };
+type AuditShape = ActorScope & {
+  action:string; targetType:string; targetId:string; before?:unknown; after?:unknown; reason?:string;
+};
+const canonical = (value:unknown):string => {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value==="object") {
+    const record=value as Record<string,unknown>;
+    return `{${Object.keys(record).sort().map(k=>JSON.stringify(k)+":"+canonical(record[k])).join(",")}}`;
+  }
+  return JSON.stringify(value);
+};
+export const digest = (value:unknown):string =>
+  createHash("sha256").update(canonical(value)).digest("hex");
+
+async function appendAudit(tx:Sql,input:AuditShape) {
+  await tx`INSERT INTO hub_audit_event(
+    org_id,product_id,actor_type,actor_id,action,target_type,target_id,before_digest,after_digest,reason
+  ) VALUES (
+    ${input.orgId},${input.productId},'USER',${input.actorId},${input.action},
+    ${input.targetType},${input.targetId},
+    ${input.before===undefined?null:digest(input.before)},
+    ${input.after===undefined?null:digest(input.after)},${input.reason??""}
+  )`;
+}
+
+export async function createFeedback(db:Sql,input:ActorScope & {
+  sourceType:"MANUAL"|"WEB"|"EMAIL"|"IMPORT"|"INTEGRATION";
+  originalText:string; sourceMetadata?:Record<string,unknown>;
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,source_metadata)
+      SELECT ${input.orgId},${input.productId},${input.sourceType},${input.originalText},${input.actorId},${JSON.stringify(input.sourceMetadata??{})}::jsonb
+      WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
+      RETURNING *`;
+    if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
+    await appendAudit(tx,{...input,action:"feedback.create",targetType:"feedback",targetId:row.id,after:row});
+    return row;
+  });
+}
+
+export async function createRequest(db:Sql,input:ActorScope & {
+  requestKey:string; title:string; problem:string; desiredOutcome:string;
+  priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_improvement_request(
+      org_id,product_id,request_key,title,problem,desired_outcome,priority,created_by
+    ) SELECT ${input.orgId},${input.productId},${input.requestKey},${input.title},${input.problem},
+      ${input.desiredOutcome},${input.priority??"NORMAL"},${input.actorId}
+      WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
+      RETURNING *`;
+    if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
+    await appendAudit(tx,{...input,action:"request.create",targetType:"request",targetId:row.id,after:row});
+    return row;
+  });
+}
+
+export async function createRequirementVersion(db:Sql,input:ActorScope & {
+  requestId:string; rationale:string; scopeIn:unknown[]; scopeOut:unknown[];
+  assumptions?:unknown[]; openQuestions?:unknown[]; risk?:Record<string,unknown>;
+  criteria:Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>;
+}) {
+  return db.begin(async tx=>{
+    const [request]=await tx`SELECT id,status FROM hub_improvement_request
+      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+    if(!request) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
+    if(!["DRAFT","ANALYSIS","READY_FOR_SPECIFICATION","RETURNED_FOR_REWORK"].includes(request.status))
+      throw new WorkflowError("INVALID_TRANSITION","Requirement versions cannot be drafted in the current request state");
+    const [versionRow]=await tx`SELECT coalesce(max(version),0)::int+1 AS version
+      FROM hub_requirement_version WHERE request_id=${input.requestId}`;
+    const content={scopeIn:input.scopeIn,scopeOut:input.scopeOut,assumptions:input.assumptions??[],
+      openQuestions:input.openQuestions??[],risk:input.risk??{},rationale:input.rationale,criteria:input.criteria};
+    const [row]=await tx`INSERT INTO hub_requirement_version(
+      request_id,org_id,product_id,version,scope_in,scope_out,assumptions,open_questions,risk,rationale,content_sha256,created_by
+    ) VALUES (
+      ${input.requestId},${input.orgId},${input.productId},${versionRow.version},
+      ${JSON.stringify(input.scopeIn)}::jsonb,${JSON.stringify(input.scopeOut)}::jsonb,
+      ${JSON.stringify(input.assumptions??[])}::jsonb,${JSON.stringify(input.openQuestions??[])}::jsonb,
+      ${JSON.stringify(input.risk??{})}::jsonb,${input.rationale},${digest(content)},${input.actorId}
+    ) RETURNING *`;
+    for(let i=0;i<input.criteria.length;i++){
+      const c=input.criteria[i];
+      await tx`INSERT INTO hub_acceptance_criterion(
+        requirement_version_id,request_id,org_id,product_id,criterion_key,scenario,expected_result,verification_method,mandatory,sort_order
+      ) VALUES (${row.id},${input.requestId},${input.orgId},${input.productId},${c.key},${c.scenario},
+        ${c.expectedResult},${c.verificationMethod},${c.mandatory??true},${i})`;
+    }
+    await appendAudit(tx,{...input,action:"requirement.version.create",targetType:"requirement_version",targetId:row.id,after:content});
+    return row;
+  });
+}
+
+export async function approveRequirementVersion(db:Sql,input:ActorScope & {requestId:string;requirementVersionId:string}) {
+  return db.begin(async tx=>{
+    const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
+    assertOwner({isOwner:membership?.is_owner===true});
+    const [version]=await tx`SELECT * FROM hub_requirement_version
+      WHERE id=${input.requirementVersionId} AND request_id=${input.requestId}
+        AND org_id=${input.orgId} AND product_id=${input.productId} FOR SHARE`;
+    if(!version) throw new WorkflowError("INVALID_TRANSITION","Requirement version not found");
+    const [latest]=await tx`SELECT max(version)::int AS version FROM hub_requirement_version WHERE request_id=${input.requestId}`;
+    if(Number(latest.version)!==Number(version.version)) throw new WorkflowError("INVALID_TRANSITION","Only the latest requirement version can be approved");
+    const [approval]=await tx`INSERT INTO hub_requirement_approval(
+      requirement_version_id,request_id,org_id,product_id,approved_by
+    ) VALUES (${input.requirementVersionId},${input.requestId},${input.orgId},${input.productId},${input.actorId})
+    RETURNING *`;
+    await appendAudit(tx,{...input,action:"requirement.approve",targetType:"requirement_version",targetId:version.id,after:approval});
+    return approval;
+  });
+}
+
+export async function createWorkItem(db:Sql,input:ActorScope & {
+  requestId:string; requirementVersionId:string; title:string; description?:string;
+  role:"ANALYST"|"IMPLEMENTER"|"REVIEWER"|"CONTRIBUTOR"; assigneeId?:string|null; implementerId?:string|null;
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_work_item(
+      org_id,product_id,request_id,requirement_version_id,title,description,role,assignee_id,implementer_id,created_by
+    ) VALUES (${input.orgId},${input.productId},${input.requestId},${input.requirementVersionId},
+      ${input.title},${input.description??""},${input.role},${input.assigneeId??null},${input.implementerId??null},${input.actorId})
+    RETURNING *`;
+    await appendAudit(tx,{...input,action:"work_item.create",targetType:"work_item",targetId:row.id,after:row});
+    return row;
+  });
+}
+
+export async function transitionRequest(db:Sql,input:ActorScope & {
+  requestId:string; expectedVersion:number; nextStatus:RequestStatus; reason:string;
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`SELECT * FROM hub_improvement_request
+      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+    if(!row) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
+    assertExpectedVersion(Number(row.version),input.expectedVersion);
+    assertRequestTransition(row.status as RequestStatus,input.nextStatus);
+    if(input.nextStatus==="APPROVED"){
+      const [approval]=await tx`SELECT 1 FROM hub_requirement_approval
+        WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
+      if(!approval) throw new WorkflowError("APPROVED_REQUIREMENT_REQUIRED","Owner-approved requirement is required");
+    }
+    if(input.nextStatus==="ACCEPTED"){
+      const [counts]=await tx`SELECT count(*)::int AS total,
+        count(*) FILTER(WHERE status='DONE')::int AS done
+        FROM hub_work_item WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
+      const [decision]=await tx`SELECT 1 FROM hub_owner_decision
+        WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}
+          AND decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS')`;
+      if(Number(counts.total)===0||Number(counts.total)!==Number(counts.done)||!decision)
+        throw new WorkflowError("OWNER_REQUIRED","All work must be reviewed and completed before owner acceptance");
+    }
+    const [updated]=await tx`UPDATE hub_improvement_request SET status=${input.nextStatus}
+      WHERE id=${row.id} AND version=${input.expectedVersion} RETURNING *`;
+    if(!updated) throw new WorkflowError("STALE_VERSION","The request changed during transition");
+    await appendAudit(tx,{...input,action:"request.transition",targetType:"request",targetId:row.id,before:row,after:updated,reason:input.reason});
+    return updated;
+  });
+}
+
+export async function transitionWorkItem(db:Sql,input:ActorScope & {
+  workItemId:string; expectedVersion:number; nextStatus:WorkItemStatus; reason:string;
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`SELECT * FROM hub_work_item
+      WHERE id=${input.workItemId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+    if(!row) throw new WorkflowError("INVALID_TRANSITION","Work item not found in this product scope");
+    assertExpectedVersion(Number(row.version),input.expectedVersion);
+    assertWorkItemTransition(row.status as WorkItemStatus,input.nextStatus);
+    if(input.nextStatus==="IN_PROGRESS"){
+      const [approval]=await tx`SELECT 1 FROM hub_requirement_approval
+        WHERE requirement_version_id=${row.requirement_version_id} AND request_id=${row.request_id}
+          AND org_id=${input.orgId} AND product_id=${input.productId}`;
+      const [blocking]=await tx`SELECT count(*)::int AS n FROM hub_work_item_dependency d
+        JOIN hub_work_item p ON p.id=d.predecessor_id AND p.org_id=d.org_id AND p.product_id=d.product_id
+        WHERE d.successor_id=${row.id} AND d.org_id=${input.orgId} AND d.product_id=${input.productId}
+          AND d.dependency_type='BLOCKS' AND p.status<>'DONE'`;
+      assertCanStartWork({approvedRequirement:!!approval,dependenciesComplete:Number(blocking.n)===0});
+    }
+    if(input.nextStatus==="DONE"){
+      const [review]=await tx`SELECT 1 FROM hub_work_review
+        WHERE work_item_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId} AND verdict='ACCEPTED'`;
+      if(!review) throw new WorkflowError("REVIEW_REQUIRED","An accepted independent review is required");
+    }
+    const [updated]=await tx`UPDATE hub_work_item SET status=${input.nextStatus}
+      WHERE id=${row.id} AND version=${input.expectedVersion} RETURNING *`;
+    if(!updated) throw new WorkflowError("STALE_VERSION","The work item changed during transition");
+    await appendAudit(tx,{...input,action:"work_item.transition",targetType:"work_item",targetId:row.id,before:row,after:updated,reason:input.reason});
+    return updated;
+  });
+}
+
+export async function addWorkItemDependency(db:Sql,input:ActorScope & {
+  predecessorId:string; successorId:string; dependencyType?:"BLOCKS"|"RELATES_TO";
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_work_item_dependency(
+      org_id,product_id,predecessor_id,successor_id,dependency_type,created_by
+    ) VALUES (${input.orgId},${input.productId},${input.predecessorId},${input.successorId},
+      ${input.dependencyType??"BLOCKS"},${input.actorId}) RETURNING *`;
+    await appendAudit(tx,{...input,action:"work_item.dependency.add",targetType:"work_item_dependency",targetId:row.id,after:row});
+    return row;
+  });
+}
+
+export async function recordEvidence(db:Sql,input:ActorScope & {
+  workItemId:string; evidenceType:"TEST"|"BUILD"|"LINT"|"TYPECHECK"|"BROWSER"|"MANUAL"|"DOCUMENT";
+  provenanceType:"MACHINE_VERIFIED"|"MANUAL_ASSERTION"; toolName?:string; toolVersion?:string;
+  sourceUri?:string; commandOrScenario?:string; targetCommitSha?:string; environmentId?:string;
+  exitCode?:number|null; artifactSha256?:string|null; limitations?:unknown[];
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_evidence_record(
+      work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,tool_name,tool_version,
+      source_uri,command_or_scenario,target_commit_sha,environment_id,exit_code,artifact_sha256,limitations
+    ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.evidenceType},${input.provenanceType},
+      ${input.actorId},${input.toolName??null},${input.toolVersion??null},${input.sourceUri??null},
+      ${input.commandOrScenario??null},${input.targetCommitSha??null},${input.environmentId??null},
+      ${input.exitCode??null},${input.artifactSha256??null},${JSON.stringify(input.limitations??[])}::jsonb) RETURNING *`;
+    await appendAudit(tx,{...input,action:"evidence.record",targetType:"evidence",targetId:row.id,after:row});
+    return row;
+  });
+}
+
+export async function recordWorkReview(db:Sql,input:ActorScope & {
+  workItemId:string; verdict:"ACCEPTED"|"CHANGES_REQUIRED"|"BLOCKED"|"NOT_VERIFIABLE";
+  findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
+}) {
+  return db.begin(async tx=>{
+    const [row]=await tx`INSERT INTO hub_work_review(
+      work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
+    ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
+      ${JSON.stringify(input.findings??[])}::jsonb,${JSON.stringify(input.evidenceSnapshot)}::jsonb,${input.reviewedCommitSha??null})
+    RETURNING *`;
+    await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
+    return row;
+  });
+}
+
+export async function recordOwnerDecision(db:Sql,input:ActorScope & {
+  requestId:string; requirementVersionId:string;
+  decisionType:"APPROVE_SCOPE"|"ACCEPT"|"ACCEPT_WITH_CONDITIONS"|"RETURN"|"REJECT"|"DEFER";
+  rationale:string;
+}) {
+  return db.begin(async tx=>{
+    const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
+    assertOwner({isOwner:membership?.is_owner===true});
+    const [row]=await tx`INSERT INTO hub_owner_decision(
+      request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id
+    ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
+      ${input.decisionType},${input.rationale},${input.actorId}) RETURNING *`;
+    await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
+    return row;
+  });
+}
+
+export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {
+  idempotencyKey:string; operation:string; payload:unknown;
+},run:(tx:Sql)=>Promise<{status:number;body:T}>) {
+  const requestSha=digest(input.payload);
+  const lockKey=[input.orgId,input.actorId,input.idempotencyKey,input.operation].join(":");
+  return db.begin(async tx=>{
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
+    const [existing]=await tx`SELECT request_sha256,response_status,response_body FROM hub_idempotency
+      WHERE org_id=${input.orgId} AND actor_id=${input.actorId}
+        AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation} FOR UPDATE`;
+    if(existing){
+      if(existing.request_sha256!==requestSha) throw new WorkflowError("IDEMPOTENCY_CONFLICT","Idempotency key was already used with a different payload");
+      return {status:Number(existing.response_status),body:existing.response_body as T,replayed:true};
+    }
+    const result=await run(tx);
+    await tx`INSERT INTO hub_idempotency(
+      org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,expires_at
+    ) VALUES (${input.orgId},${input.actorId},${input.idempotencyKey},${input.operation},
+      ${requestSha},${result.status},${JSON.stringify(result.body)}::jsonb,now()+interval '24 hours')`;
+    return {...result,replayed:false};
+  });
+}
