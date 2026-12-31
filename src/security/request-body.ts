@@ -14,8 +14,14 @@ export async function readJsonBody(
   if (length !== null) {
     if (!/^(0|[1-9]\d*)$/.test(length)) return { ok: false, status: 400 };
     const declared = Number(length);
-    if (!Number.isSafeInteger(declared)) return { ok: false, status: 413 };
-    if (declared > maxBytes) return { ok: false, status: 413 };
+    if (!Number.isSafeInteger(declared)) {
+      await request.body?.cancel().catch(() => undefined);
+      return { ok: false, status: 413 };
+    }
+    if (declared > maxBytes) {
+      await request.body?.cancel().catch(() => undefined);
+      return { ok: false, status: 413 };
+    }
   }
 
   if (!request.body) return { ok: false, status: 400 };

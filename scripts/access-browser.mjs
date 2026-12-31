@@ -11,6 +11,7 @@ import next from "next";
 import { exportHistory } from "./export-history.mjs";
 import { rotate } from "./rotate-mfa.mjs";
 import { issue } from "./issue-access.mjs";
+import { assertIssueAccessTarget, assertRotateMfaTarget } from "./operator-preflight.mjs";
 
 // Next.js may install an uncaught-exception listener; ensure assertion failures still fail CI.
 process.on("uncaughtException", error => { console.error("Fatal uncaught exception", error); process.exitCode = 1; });
@@ -46,6 +47,11 @@ try {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
   });
   await db.unsafe(await readFile("scripts/provision-retention-role.sql","utf8"));
+  await db`CREATE ROLE hub_ci_operator LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`;
+  await db`GRANT USAGE ON SCHEMA public TO hub_ci_operator`;
+  await db`GRANT SELECT,INSERT,UPDATE,DELETE ON hub_organization,hub_account,hub_membership,hub_activation,hub_operator_event TO hub_ci_operator`;
+  await db`GRANT DELETE ON hub_session TO hub_ci_operator`;
+  await db`GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO hub_ci_operator`;
   await db`CREATE ROLE hub_ci_retention LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT`;
   await db`GRANT hub_retention_operator TO hub_ci_retention`;
   const retentionRuntime = new URL(url);
@@ -158,6 +164,22 @@ try {
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
   const web = postgres(runtime.href,{max:1});
+  const operatorRuntime = new URL(url);
+  operatorRuntime.username = "hub_ci_operator";
+  operatorRuntime.password = "disposable";
+  const operatorDb = postgres(operatorRuntime.href,{max:1});
+  const operatorEnv = {
+    HUB_OPERATOR_CONFIRM_DB:"hub_test",
+    HUB_OPERATOR_CONFIRM:"PRO-IMPROVEMENT-HUB:hub_test",
+  };
+  try {
+    assert.equal(await assertIssueAccessTarget(operatorDb,operatorEnv),true);
+    assert.equal(await assertRotateMfaTarget(operatorDb,operatorEnv),true);
+    await assert.rejects(assertIssueAccessTarget(db,operatorEnv));
+    await assert.rejects(assertIssueAccessTarget(web,operatorEnv));
+    await assert.rejects(assertIssueAccessTarget(operatorDb,{...operatorEnv,HUB_OPERATOR_CONFIRM_DB:"wrong"}));
+    console.log("Operator CLI database identity, role and confirmation preflight PASS");
+  } finally { await operatorDb.end(); }
   const denied = promise => assert.rejects(Promise.resolve(promise),{code:"42501"});
   try {
     await denied(web`DELETE FROM hub_source_window`);
