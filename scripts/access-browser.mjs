@@ -396,7 +396,7 @@ try {
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
-  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
+  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:${"IMPLEMENTER"}};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
   const workItemCreate = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
   assert.equal(workItemCreate.status(),201);
@@ -460,16 +460,16 @@ try {
   const crossRequirementId=randomUUID();
   const crossWorkItemId=randomUUID();
   await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,created_by)
-    VALUES (${crossRequestId},${org},${apiProduct.id},${"REQ-CROSS-"+crossRequestId.slice(0,8)},"Separate request","Scope test","No cross-request dependency",${ownerId})`;
+    VALUES (${crossRequestId},${org},${apiProduct.id},${"REQ-CROSS-"+crossRequestId.slice(0,8)},${"Separate request"},${"Scope test"},${"No cross-request dependency"},${ownerId})`;
   await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
-    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},1,"Cross-request fixture",${"e".repeat(64)},${ownerId})`;
+    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},1,${"Cross-request fixture"},${"e".repeat(64)},${ownerId})`;
   await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
     VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},${ownerId})`;
   for(const status of ["TRIAGE","ANALYSIS","READY_FOR_SPECIFICATION","OWNER_REVIEW","APPROVED"])
     await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${crossRequestId}`;
   await db`INSERT INTO hub_work_item(id,org_id,product_id,request_id,requirement_version_id,title,role,implementer_id,created_by)
     VALUES (${crossWorkItemId},${org},${apiProduct.id},${crossRequestId},${crossRequirementId},
-      "Other request work item","IMPLEMENTER",${workItemImplementerId},${ownerId})`;
+      ${"Other request work item"},${"IMPLEMENTER"},${workItemImplementerId},${ownerId})`;
   const crossRequestDependency=await page.request.post(dependencyUrl,{
     data:{predecessorId:crossWorkItemId,dependencyType:"BLOCKS"},
     headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cross-request-browser-0001"},
