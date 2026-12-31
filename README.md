@@ -30,6 +30,9 @@ Product registry; feedback intake; AI-assisted classification and requirements; 
 - [Roadmap](docs/ROADMAP.md)
 - [Project state](docs/STATE.md)
 - [Architecture decisions](docs/adr/)
+- [PH-01 architecture review](docs/reviews/PH-01-ARCHITECTURE-REVIEW.md)
+- [MVP requirements and acceptance matrix](docs/MVP-01-REQUIREMENTS.md)
+- [MVP security threat model](docs/SECURITY-THREAT-MODEL.md)
 
 ## Status
 
