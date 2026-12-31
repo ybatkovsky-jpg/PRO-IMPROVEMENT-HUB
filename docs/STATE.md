@@ -19,6 +19,7 @@
 - SP-02C PR: #6 (draft; open; not merged)
 - SP-02D PR: #7 (draft; open; not merged)
 - SP-02E PR: #8 (draft; open; not merged)
+- SP-02F PR: #9 (draft; open; not merged)
 - SP-02F branch: spike/sp-02f-org-user-product-admin
 
 ## Completed design
@@ -65,10 +66,11 @@
 - Transactional latest-50 organization event list. Not tamper-proof.
 - Migration 003. CI 52911938659 passed on cce7740b54d4189d83d5b99e0e044f0eac8bb132: 39 tests, lint, typecheck, build and HTTPS Chrome.
 
-## SP-02F — in progress
-- Organization display-name management, product catalog lifecycle, member invitations/cancellation/removal.
-- Migration 004. Owner can only manage the active organization; platform organization creation and first-owner assignment remain operator-only.
-- No production migration/deployment.
+## SP-02F — implementation candidate; review pending
+- Organization display-name management; product create/rename/soft-archive/reactivate; scoped employee invitation/cancellation/removal.
+- Migration 004 backfills organization records and adds product lifecycle metadata and structured audit details.
+- CI 52941955929 passed on bfd639cb6f8036c7ae1b3ba792b80a821ac1d91b: 42/42 tests, lint, typecheck, production build, HTTPS Chrome invite/recovery/owner lifecycle, npm audit 0 vulnerabilities.
+- PR #9 remains draft and stacked on #8. No production migration/deployment.
 
 ## Next gate
 - Review SP-02C–F as a coherent stacked series before merging.
