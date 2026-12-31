@@ -63,11 +63,14 @@ export default function WorkspacePage(){
           <Link className="workspace-card" href={"/requests?productId="+encodeURIComponent(product.id)}>
             <span className="workspace-card-index">02</span><h2>Запросы</h2><p>Проблемы, ожидаемый результат, приоритет и жизненный цикл запроса.</p><span className="workspace-card-link">Открыть запросы →</span>
           </Link>
-          <Link className="workspace-card" href={"/audit?productId="+encodeURIComponent(product.id)}>
-            <span className="workspace-card-index">03</span><h2>История</h2><p>Журнал действий продукта. Только чтение, без изменения записей.</p><span className="workspace-card-link">Открыть журнал →</span>
+          <Link className="workspace-card" href={"/board?productId="+encodeURIComponent(product.id)}>
+            <span className="workspace-card-index">03</span><h2>Доска исполнения</h2><p>Рабочие задачи по запросам. Статус каждой задачи отделён от статуса запроса.</p><span className="workspace-card-link">Открыть доску →</span>
           </Link>
+          {(session?.organizationRole==="owner"||session?.productGrants.some(g=>g.productId===product.id&&g.role==="reviewer"))&&<Link className="workspace-card" href={"/audit?productId="+encodeURIComponent(product.id)}>
+            <span className="workspace-card-index">04</span><h2>История</h2><p>Журнал действий продукта. Только чтение, без изменения записей.</p><span className="workspace-card-link">Открыть журнал →</span>
+          </Link>}
           {session?.organizationRole==="owner"&&<Link className="workspace-card" href="/owner">
-            <span className="workspace-card-index">04</span><h2>Доступы и продукты</h2><p>Участники организации, роли, сессии и настройки продуктов.</p><span className="workspace-card-link">Управление →</span>
+            <span className="workspace-card-index">05</span><h2>Доступы и продукты</h2><p>Участники организации, роли, сессии и настройки продуктов.</p><span className="workspace-card-link">Управление →</span>
           </Link>}
         </div>}
       </section>}
