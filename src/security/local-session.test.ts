@@ -1,7 +1,7 @@
-import { counted } from "./request-window";
+import { sourceTag, counted } from "./request-window";
 import { ownerPanel } from "./owner";
 import { activate, unseal } from "./access";
-import { createHash } from "node:crypto";
+import { createHmac, createHash } from "node:crypto";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { hash } from "@node-rs/argon2";
@@ -28,7 +28,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   beforeAll(async () => {
     await db`CREATE SCHEMA ${db(schema)}`;
     await db`SET search_path TO ${db(schema)}`;
-    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards"])
+    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source"])
       await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
     await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Test organization')`;
     digest = await hash(password);
@@ -51,6 +51,32 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect((await counted(db,"login",run)).status).toBe(403);
     const [sum] = await db`SELECT sum(denied) AS total FROM hub_request_window WHERE route='access'`;
     expect(Number(sum.total)).toBe(2);
+  });
+
+  it("checks source signature, scope and age", () => {
+    const key = randomBytes(32).toString("hex");
+    const tag = "c".repeat(64);
+    const time = String(Math.floor(Date.now()/1000));
+    const signature = createHmac("sha256",Buffer.from(key,"hex")).update("login."+time+"."+tag).digest("hex");
+    const h = new Headers({"x-hub-source":tag,"x-hub-time":time,"x-hub-signature":signature});
+    expect(sourceTag(h,"login",key)).toBe(tag);
+    expect(sourceTag(h,"owner",key)).toBe(false);
+    expect(sourceTag(new Headers(),"login",key)).toBe(false);
+    vi.mocked(Date.now).mockReturnValue(Date.now()+31000);
+    expect(sourceTag(h,"login",key)).toBe(false);
+  });
+
+  it("isolates source limits and records refusals before application work", async () => {
+    const run = vi.fn(async () => new Response(null,{status:200}));
+    const tag = "d".repeat(64);
+    await db`INSERT INTO hub_source_window(minute,route,source_tag,attempts)
+      SELECT date_trunc('minute',now())+n*interval '1 minute','login',${tag},10 FROM generate_series(0,1) n`;
+    expect((await counted(db,"login",run,tag)).status).toBe(429);
+    expect((await counted(db,"login",run,false)).status).toBe(403);
+    expect((await counted(db,"login",run,"e".repeat(64))).status).toBe(200);
+    expect(run).toHaveBeenCalledTimes(1);
+    const rows = await db`SELECT reason,source_tag FROM hub_denial WHERE reason IN ('source_limit','proxy') ORDER BY id`;
+    expect([...rows]).toEqual([{reason:"source_limit",source_tag:tag},{reason:"proxy",source_tag:null}]);
   });
 
   it("protects recovery from membership deletion and cancellation across organizations", async () => {

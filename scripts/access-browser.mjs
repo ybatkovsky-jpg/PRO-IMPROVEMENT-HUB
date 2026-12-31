@@ -1,7 +1,8 @@
+import { retention } from "./retention.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:https";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { chromium } from "playwright-core";
 import postgres from "postgres";
@@ -19,7 +20,7 @@ const runtime = new URL(url);
 runtime.username = "hub_ci_web";
 runtime.password = "disposable";
 Object.assign(process.env, {
-  DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
+  HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
   HUB_MFA_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
@@ -35,7 +36,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -46,9 +47,21 @@ try {
   assert.equal((await db`SELECT id FROM hub_organization`).length,1);
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='bootstrap'`).length,1);
   await app.prepare();
+  const handler = app.getRequestHandler();
+  const tag = randomBytes(32).toString("hex");
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
-  }, app.getRequestHandler());
+  }, (req,res) => {
+    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner"}[req.url];
+    if (req.method === "POST" && route) {
+      const time = String(Math.floor(Date.now()/1000));
+      req.headers["x-hub-source"] = tag;
+      req.headers["x-hub-time"] = time;
+      req.headers["x-hub-signature"] = createHmac("sha256",Buffer.from(process.env.HUB_PROXY_KEY,"hex"))
+        .update([route,time,tag].join(".")).digest("hex");
+    }
+    return handler(req,res);
+  });
   await new Promise(resolve => server.listen(3443, "127.0.0.1", resolve));
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ ignoreHTTPSErrors: true });
@@ -181,11 +194,26 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
+  await assert.rejects(retention(db,0,true));
+  await db`INSERT INTO hub_denial(happened_at,route,status,reason)
+    VALUES(now()-interval '10 days','owner',403,'handler')`;
+  await db`INSERT INTO hub_source_window(minute,route,source_tag)
+    VALUES(now()-interval '10 days','login',${"a".repeat(64)}),(now(),'login',${"b".repeat(64)})`;
+  await db`INSERT INTO hub_request_window(minute,route) VALUES(now()-interval '10 days','login')`;
+  const preview = await retention(db,7);
+  assert.deepEqual(preview,{days:7,apply:false,hub_denial:1,hub_source_window:1,hub_request_window:1});
+  assert.deepEqual(await retention(db,7,true),{...preview,apply:true});
+  assert.equal((await retention(db,7,true)).hub_denial,0);
+  assert.ok((await db`SELECT 1 FROM hub_denial WHERE route='access' AND status=400 AND source_tag=${tag}`).length);
+  assert.equal((await db`SELECT 1 FROM hub_owner_event`).length,3);
+  console.log("Denial records, retention preview, bounded cleanup and repeat PASS");
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
+    const childEnv = {...process.env};
+    delete childEnv.HUB_PROXY_KEY;
     execFileSync(process.execPath,["scripts/ci-restored-login.mjs"],{
       stdio:"inherit",timeout:90000,
-      env:{...process.env,...restoreCredentials,CI_RESTORE_ORG:org,HUB_SESSION_KEY:randomBytes(32).toString("hex")},
+      env:{...childEnv,...restoreCredentials,CI_RESTORE_ORG:org,HUB_SESSION_KEY:randomBytes(32).toString("hex")},
     });
   }
 } finally {

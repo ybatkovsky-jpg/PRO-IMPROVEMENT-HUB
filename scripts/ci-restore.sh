@@ -7,7 +7,7 @@ test "$PG_CONTAINER" != "$RESTORE_CONTAINER"
 restore() { docker exec -i "$RESTORE_CONTAINER" "$@"; }
 restore psql -U postgres -d hub_restore -v ON_ERROR_STOP=1 -c "CREATE ROLE hub_ci_web LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; ALTER ROLE hub_ci_web SET statement_timeout = '5s'"
 pg pg_dump -U postgres -Fc hub_test | restore pg_restore -U postgres --exit-on-error --single-transaction -d hub_restore
-for table in hub_account hub_membership hub_grant hub_session hub_activation hub_product hub_organization hub_owner_event hub_operator_event hub_request_window; do
+for table in hub_account hub_membership hub_grant hub_session hub_activation hub_product hub_organization hub_owner_event hub_operator_event hub_request_window hub_source_window hub_denial; do
   sql="SELECT count(*), md5(coalesce(string_agg(record, ',' ORDER BY record), '')) FROM (SELECT row_to_json(t)::text AS record FROM $table t) AS rows_to_check"
   source_result=$(pg psql -XAt -U postgres -d hub_test -v ON_ERROR_STOP=1 -c "$sql")
   restored_result=$(restore psql -XAt -U postgres -d hub_restore -v ON_ERROR_STOP=1 -c "$sql")

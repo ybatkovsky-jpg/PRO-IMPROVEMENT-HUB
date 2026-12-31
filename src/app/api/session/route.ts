@@ -8,7 +8,7 @@ function handle(request: NextRequest) {
 }
 
 function post(request: NextRequest) {
-  return guarded("login", () => handle(request));
+  return guarded("login", request, () => handle(request));
 }
 
 export { handle as GET, post as POST, handle as DELETE };

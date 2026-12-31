@@ -4,7 +4,7 @@ import { activate } from "@/security/access";
 import { config } from "@/security/access-db";
 
 export function POST(request: Request) {
-  return guarded("access", () => handle(request));
+  return guarded("access", request, () => handle(request));
 }
 
 async function handle(request: Request) {

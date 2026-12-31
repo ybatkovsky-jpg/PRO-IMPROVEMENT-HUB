@@ -26,7 +26,7 @@ async function handle(request: NextRequest) {
   } catch { return reply(503); }
 }
 function post(request: NextRequest) {
-  return guarded("owner", () => handle(request));
+  return guarded("owner", request, () => handle(request));
 }
 
 export { handle as GET, post as POST };
