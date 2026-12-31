@@ -456,3 +456,12 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - Feedback concurrent idempotency, request/requirements APIs, owner approval, proxy fail-closed, quota, tenant scope, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
 - Remaining SP-03B APIs OPEN: request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs. Full SP-03B is not accepted.
 - PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B request lifecycle transitions — current candidate — 2027-01-01
+
+- Added POST `/api/v1/requests/[requestId]/transition`; all state changes are named commands, not arbitrary PATCH.
+- Requires positive expectedVersion, valid RequestStatus, non-empty reason and Idempotency-Key.
+- Uses transaction-scoped service command with state-machine validation, optimistic concurrency and atomic audit append.
+- Owner-only status targets (APPROVED, REJECTED, OWNER_ACCEPTANCE, ACCEPTED, CLOSED) require `request:approve`; analyst/owner legal workflow transitions require `request:draft`.
+- Browser tests cover five legal transitions, same-key replay, stale-version 409 and no extra audit on rejected stale write. Exact quota expectations updated. Current exact-head CI required; not yet accepted.

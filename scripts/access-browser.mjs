@@ -369,13 +369,59 @@ try {
   const [approvalAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
     WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='requirement.approve'`;
   assert.equal(Number(approvalAudit.total),1);
+  const transitionOrigin = origin + "/api/v1/requests/" + requestId + "/transition";
+  const triageBody = {expectedVersion:1,nextStatus:"TRIAGE",reason:"Owner begins request triage."};
+  const triageHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-triage-0001"};
+  const triage = await page.request.post(transitionOrigin,{data:triageBody,headers:triageHeaders});
+  assert.equal(triage.status(),200);
+  const triagePayload = await triage.json();
+  assert.equal(triagePayload.data.item.status,"TRIAGE");
+  assert.equal(Number(triagePayload.data.item.version),2);
+  const triageReplay = await page.request.post(transitionOrigin,{data:triageBody,headers:triageHeaders});
+  assert.equal(triageReplay.status(),200);
+  assert.equal((await triageReplay.json()).data.item.id,triagePayload.data.item.id);
+  const staleTransition = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:1,nextStatus:"ANALYSIS",reason:"Stale version must be rejected."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-stale-0001"},
+  });
+  assert.equal(staleTransition.status(),409);
+  const analysis = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:2,nextStatus:"ANALYSIS",reason:"Triage is complete."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-analysis-0001"},
+  });
+  assert.equal(analysis.status(),200);
+  assert.equal((await analysis.json()).data.item.status,"ANALYSIS");
+  const ready = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:3,nextStatus:"READY_FOR_SPECIFICATION",reason:"Analysis is complete."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-ready-0001"},
+  });
+  assert.equal(ready.status(),200);
+  const ownerReview = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:4,nextStatus:"OWNER_REVIEW",reason:"Specification is ready for owner review."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-review-0001"},
+  });
+  assert.equal(ownerReview.status(),200);
+  const approved = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:5,nextStatus:"APPROVED",reason:"Latest requirement version has owner approval."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-approved-0001"},
+  });
+  assert.equal(approved.status(),200);
+  assert.equal((await approved.json()).data.item.status,"APPROVED");
+  const finalRequestDetail = await page.request.get(origin + "/api/v1/requests/" + requestId);
+  assert.equal(finalRequestDetail.status(),200);
+  const finalRequestPayload = await finalRequestDetail.json();
+  assert.equal(finalRequestPayload.data.item.status,"APPROVED");
+  assert.equal(Number(finalRequestPayload.data.item.version),6);
+  const [transitionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.transition'`;
+  assert.equal(Number(transitionAudit.total),5);
   const [requestQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied
     FROM hub_request_window WHERE route='requests'`;
   const [requestSourceQuota] = await db`SELECT sum(attempts)::int AS attempts
     FROM hub_source_window WHERE route='requests'`;
-  assert.equal(Number(requestQuota.attempts),7);
-  assert.equal(Number(requestQuota.denied),1);
-  assert.equal(Number(requestSourceQuota.attempts),7);
+  assert.equal(Number(requestQuota.attempts),14);
+  assert.equal(Number(requestQuota.denied),2);
+  assert.equal(Number(requestSourceQuota.attempts),14);
   console.log("SP-03B request/requirements API, owner approval and idempotency PASS");
 
   const oversizedStatuses = await page.evaluate(async () => {

@@ -195,3 +195,8 @@ Exact PR #21 candidate `93deb809e5cc07b3f25d06ea22790643ad69ad26`; CI #165 / run
 Verified: feedback detail GET with tenant/product-scoped annotations and linked request summaries; append-only annotation POST authorized by `feedback:annotate`; link POST authorized by `request:draft` with same-org/product target lookup; idempotent replay; one annotation/link row and one audit event per command. Composite foreign keys and append-only triggers remain active. No new DB grants or migrations were needed.
 
 Overall SP-03B remains IN PROGRESS. Request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs remain OPEN.
+
+
+## Request lifecycle transition API — implementation in progress — 2027-01-01
+
+Added `POST /api/v1/requests/{requestId}/transition`. The command requires expectedVersion, a named RequestStatus, a reason and Idempotency-Key. It delegates to a transaction-scoped domain command, checks the current state and optimistic version, writes the transition and audit atomically, and never exposes arbitrary status PATCH. Transitions into APPROVED, REJECTED, OWNER_ACCEPTANCE, ACCEPTED and CLOSED require the owner-only `request:approve` action; other legal transitions use `request:draft`. Browser acceptance covers DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED, same-key replay and stale-version 409 with no state/audit mutation. Full exact-head CI required.
