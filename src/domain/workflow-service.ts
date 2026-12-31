@@ -325,10 +325,12 @@ export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
     const validEvidenceIds=evidenceIds.filter((id):id is string=>typeof id==="string"&&id.length>0);
     if(validEvidenceIds.length!==evidenceIds.length||new Set(validEvidenceIds).size!==validEvidenceIds.length)
       throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot must contain unique evidence IDs");
-    const rows=await tx`SELECT id FROM hub_evidence_record WHERE work_item_id=${input.workItemId}
+    const rows=await tx`SELECT id,target_commit_sha FROM hub_evidence_record WHERE work_item_id=${input.workItemId}
       AND org_id=${input.orgId} AND product_id=${input.productId} AND id=ANY(${validEvidenceIds})`;
     if(rows.length!==validEvidenceIds.length)
       throw new WorkflowError("EVIDENCE_SCOPE","Every evidence snapshot entry must belong to this work item");
+    if(input.reviewedCommitSha&&rows.some(row=>row.target_commit_sha!==input.reviewedCommitSha))
+      throw new WorkflowError("REVIEW_COMMIT_MISMATCH","Evidence must target the exact commit being reviewed");
   }
   const [row]=await tx`INSERT INTO hub_work_review(
     work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
