@@ -1,0 +1,209 @@
+-- SP-03A transactional workflow domain. All tenant-owned references are scoped.
+CREATE TABLE hub_feedback (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, product_id uuid NOT NULL,
+ source_type text NOT NULL CHECK(source_type IN ('MANUAL','WEB','EMAIL','IMPORT','INTEGRATION')),
+ original_text text NOT NULL CHECK(length(trim(original_text)) BETWEEN 1 AND 50000),
+ reporter_id uuid NOT NULL, source_metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(source_metadata)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE(id,org_id,product_id),
+ FOREIGN KEY(org_id,product_id) REFERENCES hub_product(org_id,id) ON DELETE RESTRICT,
+ FOREIGN KEY(reporter_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+CREATE INDEX hub_feedback_product_created ON hub_feedback(org_id,product_id,created_at DESC);
+
+CREATE TABLE hub_feedback_annotation (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), feedback_id uuid NOT NULL, org_id uuid NOT NULL,
+ product_id uuid NOT NULL, author_id uuid NOT NULL, body text NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 10000),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ FOREIGN KEY(feedback_id,org_id,product_id) REFERENCES hub_feedback(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(author_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_improvement_request (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, product_id uuid NOT NULL,
+ request_key text NOT NULL CHECK(request_key ~ '^[A-Z0-9][A-Z0-9._-]{1,39}$'),
+ title text NOT NULL CHECK(length(trim(title)) BETWEEN 2 AND 200),
+ problem text NOT NULL CHECK(length(trim(problem)) BETWEEN 1 AND 20000),
+ desired_outcome text NOT NULL CHECK(length(trim(desired_outcome)) BETWEEN 1 AND 20000),
+ priority text NOT NULL DEFAULT 'NORMAL' CHECK(priority IN ('LOW','NORMAL','HIGH','CRITICAL')),
+ status text NOT NULL DEFAULT 'DRAFT' CHECK(status IN (
+ 'DRAFT','TRIAGE','ANALYSIS','NEEDS_CLARIFICATION','READY_FOR_SPECIFICATION','OWNER_REVIEW',
+ 'APPROVED','PLANNED','IMPLEMENTING','TECHNICAL_VERIFICATION','INDEPENDENT_REVIEW','OWNER_ACCEPTANCE',
+ 'ACCEPTED','CLOSED','REJECTED','DUPLICATE','DEFERRED','BLOCKED','RETURNED_FOR_REWORK','CANCELLED')),
+ version integer NOT NULL DEFAULT 1 CHECK(version>0), created_by uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(id,org_id,product_id), UNIQUE(org_id,product_id,request_key),
+ FOREIGN KEY(org_id,product_id) REFERENCES hub_product(org_id,id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+CREATE INDEX hub_request_product_status ON hub_improvement_request(org_id,product_id,status,updated_at DESC);
+
+CREATE TABLE hub_feedback_request_link (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, product_id uuid NOT NULL,
+ feedback_id uuid NOT NULL, request_id uuid NOT NULL,
+ link_type text NOT NULL CHECK(link_type IN ('ORIGINATES','SUPPORTS','DUPLICATE_OF','CONTRADICTS','SPLIT_FROM')),
+ created_by uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(feedback_id,request_id,link_type),
+ FOREIGN KEY(feedback_id,org_id,product_id) REFERENCES hub_feedback(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(request_id,org_id,product_id) REFERENCES hub_improvement_request(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_requirement_version (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_id uuid NOT NULL, org_id uuid NOT NULL, product_id uuid NOT NULL,
+ version integer NOT NULL CHECK(version>0), scope_in jsonb NOT NULL DEFAULT '[]'::jsonb,
+ scope_out jsonb NOT NULL DEFAULT '[]'::jsonb, assumptions jsonb NOT NULL DEFAULT '[]'::jsonb,
+ open_questions jsonb NOT NULL DEFAULT '[]'::jsonb, risk jsonb NOT NULL DEFAULT '{}'::jsonb,
+ rationale text NOT NULL CHECK(length(trim(rationale)) BETWEEN 1 AND 20000),
+ content_sha256 text NOT NULL CHECK(content_sha256 ~ '^[0-9a-f]{64}$'),
+ created_by uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(id,request_id,org_id,product_id), UNIQUE(request_id,version),
+ FOREIGN KEY(request_id,org_id,product_id) REFERENCES hub_improvement_request(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT,
+ CHECK(jsonb_typeof(scope_in)='array' AND jsonb_typeof(scope_out)='array'
+ AND jsonb_typeof(assumptions)='array' AND jsonb_typeof(open_questions)='array' AND jsonb_typeof(risk)='object')
+);
+
+CREATE TABLE hub_acceptance_criterion (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requirement_version_id uuid NOT NULL, request_id uuid NOT NULL,
+ org_id uuid NOT NULL, product_id uuid NOT NULL,
+ criterion_key text NOT NULL CHECK(criterion_key ~ '^[A-Z0-9][A-Z0-9._-]{1,39}$'),
+ scenario text NOT NULL CHECK(length(trim(scenario)) BETWEEN 1 AND 10000),
+ expected_result text NOT NULL CHECK(length(trim(expected_result)) BETWEEN 1 AND 10000),
+ verification_method text NOT NULL CHECK(length(trim(verification_method)) BETWEEN 1 AND 2000),
+ mandatory boolean NOT NULL DEFAULT true, sort_order integer NOT NULL DEFAULT 0,
+ UNIQUE(requirement_version_id,criterion_key),
+ FOREIGN KEY(requirement_version_id,request_id,org_id,product_id)
+ REFERENCES hub_requirement_version(id,request_id,org_id,product_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_requirement_approval (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requirement_version_id uuid NOT NULL, request_id uuid NOT NULL,
+ org_id uuid NOT NULL, product_id uuid NOT NULL, approved_by uuid NOT NULL,
+ approved_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE(requirement_version_id),
+ FOREIGN KEY(requirement_version_id,request_id,org_id,product_id)
+ REFERENCES hub_requirement_version(id,request_id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(approved_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_work_item (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, product_id uuid NOT NULL,
+ request_id uuid NOT NULL, requirement_version_id uuid NOT NULL,
+ title text NOT NULL CHECK(length(trim(title)) BETWEEN 2 AND 200), description text NOT NULL DEFAULT '',
+ role text NOT NULL CHECK(role IN ('ANALYST','IMPLEMENTER','REVIEWER','CONTRIBUTOR')),
+ assignee_id uuid, implementer_id uuid,
+ status text NOT NULL DEFAULT 'TODO' CHECK(status IN ('TODO','READY','IN_PROGRESS','REVIEW','DONE','BLOCKED','CANCELLED')),
+ version integer NOT NULL DEFAULT 1 CHECK(version>0), created_by uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(id,org_id,product_id),
+ FOREIGN KEY(request_id,org_id,product_id) REFERENCES hub_improvement_request(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(requirement_version_id,request_id,org_id,product_id)
+ REFERENCES hub_requirement_version(id,request_id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(assignee_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT,
+ FOREIGN KEY(implementer_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+CREATE INDEX hub_work_item_request_status ON hub_work_item(org_id,product_id,request_id,status);
+
+CREATE TABLE hub_work_item_dependency (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, product_id uuid NOT NULL,
+ predecessor_id uuid NOT NULL, successor_id uuid NOT NULL,
+ dependency_type text NOT NULL DEFAULT 'BLOCKS' CHECK(dependency_type IN ('BLOCKS','RELATES_TO')),
+ created_by uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ CHECK(predecessor_id<>successor_id), UNIQUE(predecessor_id,successor_id),
+ FOREIGN KEY(predecessor_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(successor_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+CREATE FUNCTION hub_guard_dependency_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF NEW.dependency_type='BLOCKS' AND EXISTS (
+  WITH RECURSIVE reachable(id) AS (
+   SELECT d.successor_id FROM public.hub_work_item_dependency d
+    WHERE d.org_id=NEW.org_id AND d.product_id=NEW.product_id AND d.dependency_type='BLOCKS' AND d.predecessor_id=NEW.successor_id
+   UNION
+   SELECT d.successor_id FROM public.hub_work_item_dependency d JOIN reachable r ON d.predecessor_id=r.id
+    WHERE d.org_id=NEW.org_id AND d.product_id=NEW.product_id AND d.dependency_type='BLOCKS'
+  ) SELECT 1 FROM reachable WHERE id=NEW.predecessor_id
+ ) THEN RAISE EXCEPTION 'Dependency cycle' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_work_item_dependency_cycle BEFORE INSERT ON hub_work_item_dependency
+ FOR EACH ROW EXECUTE FUNCTION hub_guard_dependency_cycle();
+
+CREATE TABLE hub_evidence_record (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), work_item_id uuid NOT NULL, org_id uuid NOT NULL, product_id uuid NOT NULL,
+ evidence_type text NOT NULL CHECK(evidence_type IN ('TEST','BUILD','LINT','TYPECHECK','BROWSER','MANUAL','DOCUMENT')),
+ provenance_type text NOT NULL CHECK(provenance_type IN ('MACHINE_VERIFIED','MANUAL_ASSERTION')),
+ actor_id uuid NOT NULL, tool_name text, tool_version text, source_uri text, command_or_scenario text,
+ target_commit_sha text, environment_id text, exit_code integer,
+ artifact_sha256 text CHECK(artifact_sha256 IS NULL OR artifact_sha256 ~ '^[0-9a-f]{64}$'),
+ limitations jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(limitations)='array'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ FOREIGN KEY(work_item_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(actor_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_work_review (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), work_item_id uuid NOT NULL, org_id uuid NOT NULL, product_id uuid NOT NULL,
+ reviewer_id uuid NOT NULL, verdict text NOT NULL CHECK(verdict IN ('ACCEPTED','CHANGES_REQUIRED','BLOCKED','NOT_VERIFIABLE')),
+ findings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(findings)='array'),
+ evidence_snapshot jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(evidence_snapshot)='array'),
+ reviewed_commit_sha text, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ FOREIGN KEY(work_item_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(reviewer_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_owner_decision (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), request_id uuid NOT NULL, requirement_version_id uuid NOT NULL,
+ org_id uuid NOT NULL, product_id uuid NOT NULL,
+ decision_type text NOT NULL CHECK(decision_type IN ('APPROVE_SCOPE','ACCEPT','ACCEPT_WITH_CONDITIONS','RETURN','REJECT','DEFER')),
+ rationale text NOT NULL CHECK(length(trim(rationale)) BETWEEN 1 AND 10000),
+ actor_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ FOREIGN KEY(request_id,org_id,product_id) REFERENCES hub_improvement_request(id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(requirement_version_id,request_id,org_id,product_id)
+ REFERENCES hub_requirement_version(id,request_id,org_id,product_id) ON DELETE RESTRICT,
+ FOREIGN KEY(actor_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE hub_audit_event (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, org_id uuid NOT NULL, product_id uuid NOT NULL,
+ actor_type text NOT NULL CHECK(actor_type IN ('USER','SYSTEM')), actor_id uuid,
+ action text NOT NULL CHECK(length(trim(action)) BETWEEN 1 AND 120),
+ target_type text NOT NULL CHECK(length(trim(target_type)) BETWEEN 1 AND 80), target_id uuid NOT NULL,
+ before_digest text CHECK(before_digest IS NULL OR before_digest ~ '^[0-9a-f]{64}$'),
+ after_digest text CHECK(after_digest IS NULL OR after_digest ~ '^[0-9a-f]{64}$'),
+ reason text NOT NULL DEFAULT '', correlation_id uuid NOT NULL DEFAULT gen_random_uuid(),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ CHECK((actor_type='USER' AND actor_id IS NOT NULL) OR (actor_type='SYSTEM' AND actor_id IS NULL)),
+ FOREIGN KEY(org_id,product_id) REFERENCES hub_product(org_id,id) ON DELETE RESTRICT,
+ FOREIGN KEY(actor_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
+);
+CREATE INDEX hub_audit_target ON hub_audit_event(org_id,product_id,target_type,target_id,id DESC);
+
+CREATE TABLE hub_idempotency (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, actor_id uuid NOT NULL,
+ idempotency_key text NOT NULL CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+ operation text NOT NULL CHECK(length(trim(operation)) BETWEEN 1 AND 120),
+ request_sha256 text NOT NULL CHECK(request_sha256 ~ '^[0-9a-f]{64}$'),
+ response_status integer NOT NULL CHECK(response_status BETWEEN 100 AND 599),
+ response_body jsonb NOT NULL CHECK(jsonb_typeof(response_body)='object'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), expires_at timestamptz NOT NULL,
+ UNIQUE(org_id,actor_id,idempotency_key,operation),
+ FOREIGN KEY(actor_id,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT,
+ CHECK(expires_at>created_at)
+);
+
+CREATE FUNCTION hub_domain_append_only() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN RAISE EXCEPTION 'Domain evidence is append-only' USING ERRCODE='42501'; END $$;
+CREATE TRIGGER hub_feedback_immutable BEFORE UPDATE OR DELETE ON hub_feedback FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_feedback_annotation_immutable BEFORE UPDATE OR DELETE ON hub_feedback_annotation FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_feedback_link_immutable BEFORE UPDATE OR DELETE ON hub_feedback_request_link FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_requirement_version_immutable BEFORE UPDATE OR DELETE ON hub_requirement_version FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_acceptance_criterion_immutable BEFORE UPDATE OR DELETE ON hub_acceptance_criterion FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_requirement_approval_immutable BEFORE UPDATE OR DELETE ON hub_requirement_approval FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_work_item_dependency_immutable BEFORE UPDATE OR DELETE ON hub_work_item_dependency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_evidence_record_immutable BEFORE UPDATE OR DELETE ON hub_evidence_record FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_work_review_immutable BEFORE UPDATE OR DELETE ON hub_work_review FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_owner_decision_immutable BEFORE UPDATE OR DELETE ON hub_owner_decision FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_audit_event_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_audit_event FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_idempotency_immutable BEFORE UPDATE OR DELETE ON hub_idempotency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
