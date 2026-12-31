@@ -28,7 +28,7 @@ const app = next({ dev: false, hostname: "127.0.0.1", port: 3443 });
 const login = "tester";
 let org, restoreCredentials;
 const dir = process.env.RUNNER_TEMP;
-let browser, server;
+let browser, server, cleanupDb;
 async function freshCode(otp) {
   const ms = Date.now() % 30000;
   if (ms > 25000) await new Promise(resolve => setTimeout(resolve, 30100 - ms));
@@ -41,6 +41,13 @@ try {
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
   });
+  await db.unsafe(await readFile("scripts/provision-retention-role.sql","utf8"));
+  await db`CREATE ROLE hub_ci_retention LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`;
+  await db`GRANT hub_retention_operator TO hub_ci_retention`;
+  const retentionRuntime = new URL(url);
+  retentionRuntime.username = "hub_ci_retention";
+  retentionRuntime.password = "disposable";
+  cleanupDb = postgres(retentionRuntime.href,{max:1});
   const first = await issue(db,"bootstrap",login,"Browser test organization");
   org = first.organizationId;
   await assert.rejects(issue(db,"bootstrap",login,"Duplicate owner"));
@@ -126,6 +133,8 @@ try {
   const web = postgres(runtime.href,{max:1});
   const denied = promise => assert.rejects(Promise.resolve(promise),{code:"42501"});
   try {
+    await denied(web`DELETE FROM hub_source_window`);
+    await denied(web`DELETE FROM hub_denial`);
     await denied(web`UPDATE hub_membership SET is_owner=true WHERE account_id=${target}`);
     await denied(web`DELETE FROM hub_membership WHERE org_id=${org} AND is_owner`);
     await denied(web`UPDATE hub_account SET disabled=true WHERE id=${target}`);
@@ -194,16 +203,19 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
-  await assert.rejects(retention(db,0,true));
+  await denied(cleanupDb`DELETE FROM hub_owner_event`);
+  await denied(cleanupDb`DELETE FROM hub_operator_event`);
+  await denied(cleanupDb`DELETE FROM hub_account`);
+  await assert.rejects(retention(cleanupDb,0,true));
   await db`INSERT INTO hub_denial(happened_at,route,status,reason)
     VALUES(now()-interval '10 days','owner',403,'handler')`;
   await db`INSERT INTO hub_source_window(minute,route,source_tag)
     VALUES(now()-interval '10 days','login',${"a".repeat(64)}),(now(),'login',${"b".repeat(64)})`;
   await db`INSERT INTO hub_request_window(minute,route) VALUES(now()-interval '10 days','login')`;
-  const preview = await retention(db,7);
+  const preview = await retention(cleanupDb,7);
   assert.deepEqual(preview,{days:7,apply:false,hub_denial:1,hub_source_window:1,hub_request_window:1});
-  assert.deepEqual(await retention(db,7,true),{...preview,apply:true});
-  assert.equal((await retention(db,7,true)).hub_denial,0);
+  assert.deepEqual(await retention(cleanupDb,7,true),{...preview,apply:true});
+  assert.equal((await retention(cleanupDb,7,true)).hub_denial,0);
   assert.ok((await db`SELECT 1 FROM hub_denial WHERE route='access' AND status=400 AND source_tag=${tag}`).length);
   assert.equal((await db`SELECT 1 FROM hub_owner_event`).length,3);
   assert.equal((await db`SELECT 1 FROM hub_operator_event`).length,3);
@@ -220,6 +232,7 @@ try {
 } finally {
   await browser?.close();
   server?.close();
+  await cleanupDb?.end();
   await app.close();
   await db.end();
 }
