@@ -114,10 +114,10 @@ CREATE TABLE hub_work_item_dependency (
  FOREIGN KEY(successor_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
  FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
 );
-CREATE FUNCTION hub_guard_dependency_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $
+CREATE FUNCTION hub_guard_dependency_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
  -- Serialize edge creation so two concurrent opposite edges cannot both pass the cycle check.
- LOCK TABLE public.hub_work_item_dependency IN SHARE ROW EXCLUSIVE MODE;
+ PERFORM pg_advisory_xact_lock(hashtextextended(NEW.org_id::text || ':' || NEW.product_id::text,0));
  IF NEW.dependency_type='BLOCKS' AND EXISTS (
   WITH RECURSIVE reachable(id) AS (
    SELECT d.successor_id FROM public.hub_work_item_dependency d
@@ -208,7 +208,7 @@ CREATE TRIGGER hub_evidence_record_immutable BEFORE UPDATE OR DELETE OR TRUNCATE
 CREATE TRIGGER hub_work_review_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_work_review FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 CREATE TRIGGER hub_owner_decision_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_owner_decision FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 CREATE TRIGGER hub_audit_event_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_audit_event FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE FUNCTION hub_idempotency_guard() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION hub_idempotency_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='UPDATE' OR TG_OP='TRUNCATE' THEN
   RAISE EXCEPTION 'Idempotency record is immutable' USING ERRCODE='42501';
@@ -217,7 +217,7 @@ BEGIN
   RAISE EXCEPTION 'Unexpired idempotency record cannot be deleted' USING ERRCODE='42501';
  END IF;
  RETURN OLD;
-END $;
+END $$;
 CREATE TRIGGER hub_idempotency_guard BEFORE UPDATE OR DELETE ON hub_idempotency
  FOR EACH ROW EXECUTE FUNCTION hub_idempotency_guard();
 CREATE TRIGGER hub_idempotency_no_truncate BEFORE TRUNCATE ON hub_idempotency
