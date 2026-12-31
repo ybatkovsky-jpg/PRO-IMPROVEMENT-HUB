@@ -183,9 +183,9 @@ try {
     data:{sourceType:"MANUAL",originalText:"must fail closed"},
     headers:{Origin:origin,"Content-Type":"application/json"},
   });
-  assert.equal(feedbackWithoutProxyAssertion.status(),403);
+  assert.equal(feedbackWithoutProxyAssertion.status(),503);
   process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
-  console.log("SP-03B feedback mutation without trusted proxy assertion denied PASS");
+  console.log("SP-03B feedback mutation without proxy key fails closed 503 PASS");
   const invalidProxyFeedback = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"invalid proxy must be denied"},
     headers:{Origin:origin,"Content-Type":"application/json","X-Hub-Source":"a".repeat(64),
