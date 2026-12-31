@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import "./owner.css";
 
-type User = {id:string;login:string;is_owner:boolean;pending:boolean;disabled:boolean};
+type User = {id:string;login:string;is_owner:boolean;pending:boolean;protected_access:boolean;disabled:boolean};
 type Product = {id:string;name:string;is_active:boolean;updated_at:string};
 type Panel = {
   org:string; organization:{id:string;name:string};
@@ -84,7 +84,7 @@ export default function Owner(){
           </form>
           <p className="hint">Ссылка/код активации действует 15 минут. Передайте его сотруднику по защищённому каналу.</p>
           {data.users.map(u=><button className="member" key={u.id} aria-pressed={user?.id===u.id} disabled={busy} onClick={()=>{select(u.id);setIssued(null);}}>
-            {u.login}<small>{u.is_owner?"Владелец":u.disabled?"Заблокирован":u.pending?"Ожидает активации":"Сотрудник"}</small>
+            {u.login}<small>{u.is_owner?"Владелец":u.disabled?"Заблокирован":u.protected_access?"Настройка доступа":u.pending?"Ожидает активации":"Сотрудник"}</small>
           </button>)}
         </section>
         <section>
@@ -99,7 +99,7 @@ export default function Owner(){
             })}
             <h3>Активные сессии · {sessions.length}</h3>
             {sessions.map(s=><div className="device" key={s.public_ref}><span>№ {s.public_ref.slice(0,8)} · до {date(s.expires_at)}</span><button disabled={busy} onClick={()=>{if(confirm("Завершить сессию "+user.login+"?"))void change({action:"revoke",target:user.id,ref:s.public_ref});}}>Завершить</button></div>)}
-            {user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id});}}>Отменить приглашение</button>
+            {user.protected_access?<p>До завершения настройки доступа удаление участника заблокировано.</p>:user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id});}}>Отменить приглашение</button>
               :<button disabled={busy} onClick={()=>{if(confirm("Удалить участника "+user.login+" из этой организации? Его сессии и права в этой организации будут отозваны."))void change({action:"member_remove",target:user.id});}}>Удалить из организации</button>}
           </>}
         </section>

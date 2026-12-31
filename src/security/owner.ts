@@ -134,7 +134,8 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
 
     const [organization] = await tx`SELECT id,name FROM hub_organization WHERE id=${org}`;
     const users = await tx`SELECT a.id,a.login,m.is_owner,a.disabled,
-      EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id AND b.purpose='invite') AS pending
+      EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id AND b.purpose='invite') AS pending,
+      EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id AND b.purpose<>'invite') AS protected_access
       FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
       WHERE m.org_id=${org} ORDER BY a.login`;
     const products = await tx`SELECT id,name,is_active,updated_at FROM hub_product
