@@ -252,6 +252,95 @@ try {
     (await fetch(url,{credentials:"omit"})).status,apiOrigin);
   assert.equal(noSessionStatus,401);
   console.log("SP-03B feedback API auth, scope, validation and audit path PASS");
+  const requestsApiOrigin = origin + "/api/v1/requests?productId=" + apiProduct.id;
+  const requestBody = {
+    requestKey:"API-REQ-001",
+    title:"API request intake",
+    problem:"The feedback intake needs a traceable improvement request.",
+    desiredOutcome:"Create a tenant-scoped request with immutable requirement versions.",
+    priority:"NORMAL",
+  };
+  const requestHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-create-browser-0001"};
+  const requestCreate = await page.request.post(requestsApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestCreate.status(),201);
+  const requestPayload = await requestCreate.json();
+  const requestId = requestPayload.data.item.id;
+  const requestReplay = await page.request.post(requestsApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestReplay.status(),201);
+  assert.equal((await requestReplay.json()).data.item.id,requestId);
+  const requestConflict = await page.request.post(requestsApiOrigin,{
+    data:{...requestBody,title:"Changed title"},
+    headers:requestHeaders,
+  });
+  assert.equal(requestConflict.status(),409);
+  const requestList = await page.request.get(requestsApiOrigin);
+  assert.equal(requestList.status(),200);
+  assert.equal((await requestList.json()).data.items.length,1);
+  const requestDetail = await page.request.get(origin + "/api/v1/requests/" + requestId);
+  assert.equal(requestDetail.status(),200);
+  assert.equal((await requestDetail.json()).data.item.status,"DRAFT");
+  const [requestRows] = await db`SELECT count(*)::int AS total FROM hub_improvement_request
+    WHERE org_id=${org} AND product_id=${apiProduct.id}`;
+  assert.equal(Number(requestRows.total),1);
+  const [requestAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.create'`;
+  assert.equal(Number(requestAudit.total),1);
+
+  const requirementsApiOrigin = origin + "/api/v1/requests/" + requestId + "/requirements";
+  const requirementBody = {
+    rationale:"Make the request's scope and verification criteria explicit.",
+    scopeIn:["Tenant-scoped request creation","Immutable requirement version"],
+    scopeOut:["Frontend workflow UI"],
+    assumptions:[],
+    openQuestions:[],
+    risk:{level:"LOW",note:"Synthetic CI scenario"},
+    criteria:[{
+      key:"API-001",
+      scenario:"An owner creates a request and drafts its requirement version.",
+      expectedResult:"The version is stored with one mandatory acceptance criterion.",
+      verificationMethod:"PostgreSQL integration and HTTPS browser API",
+      mandatory:true,
+    }],
+  };
+  const requirementHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"requirement-version-browser-0001"};
+  const requirementCreate = await page.request.post(requirementsApiOrigin,{data:requirementBody,headers:requirementHeaders});
+  assert.equal(requirementCreate.status(),201);
+  const requirementPayload = await requirementCreate.json();
+  const requirementVersionId = requirementPayload.data.item.id;
+  const requirementReplay = await page.request.post(requirementsApiOrigin,{data:requirementBody,headers:requirementHeaders});
+  assert.equal(requirementReplay.status(),201);
+  assert.equal((await requirementReplay.json()).data.item.id,requirementVersionId);
+  const requirementsList = await page.request.get(requirementsApiOrigin);
+  assert.equal(requirementsList.status(),200);
+  const requirementsPayload = await requirementsList.json();
+  assert.equal(requirementsPayload.data.versions.length,1);
+  assert.equal(requirementsPayload.data.criteria.length,1);
+  const approveOrigin = origin + "/api/v1/requests/" + requestId + "/requirements/" + requirementVersionId + "/approve";
+  const approveHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"requirement-approve-browser-0001"};
+  const approval = await page.request.post(approveOrigin,{data:{},headers:approveHeaders});
+  assert.equal(approval.status(),201);
+  const approvalPayload = await approval.json();
+  const approvalReplay = await page.request.post(approveOrigin,{data:{},headers:approveHeaders});
+  assert.equal(approvalReplay.status(),201);
+  assert.equal((await approvalReplay.json()).data.approval.id,approvalPayload.data.approval.id);
+  const [approvalRows] = await db`SELECT count(*)::int AS total FROM hub_requirement_approval
+    WHERE request_id=${requestId} AND org_id=${org}`;
+  assert.equal(Number(approvalRows.total),1);
+  const [versionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='requirement.version.create'`;
+  assert.equal(Number(versionAudit.total),1);
+  const [approvalAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='requirement.approve'`;
+  assert.equal(Number(approvalAudit.total),1);
+  const [requestQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied
+    FROM hub_request_window WHERE route='requests'`;
+  const [requestSourceQuota] = await db`SELECT sum(attempts)::int AS attempts
+    FROM hub_source_window WHERE route='requests'`;
+  assert.equal(Number(requestQuota.attempts),7);
+  assert.equal(Number(requestQuota.denied),1);
+  assert.equal(Number(requestSourceQuota.attempts),7);
+  console.log("SP-03B request/requirements API, owner approval and idempotency PASS");
+
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
     const statuses = [];

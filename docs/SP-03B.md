@@ -162,3 +162,8 @@ The concurrent browser scenario sent two simultaneous POSTs with identical actor
 CI #144 failed only because the browser fixture had not loaded `ownerId` for its final idempotency-row count assertion; the fixture was corrected and the full exact-head CI #146 passed. No product or security checks were weakened.
 
 Remaining SP-03B resource and command routes are still OPEN; this acceptance does not imply overall SP-03B completion or production authorization.
+
+
+## SP-03B requests and requirements API — implementation in progress — 2027-01-01
+
+Added versioned API routes for request create/list/detail and requirement-version list/create/owner-approve. All mutations require Idempotency-Key, execute through transaction-scoped service functions, and use the shared fail-closed trusted-proxy/global/source quota middleware. The request route receives its own `requests` quota label through migration `db/010-requests-api-rate-limit.sql`; existing limits are unchanged. Browser tests cover request create/replay/conflict/list/detail, requirement version create/replay/list, owner approval/replay, one row/one audit invariants and exact quota counters. Full CI on the current exact HEAD is required.

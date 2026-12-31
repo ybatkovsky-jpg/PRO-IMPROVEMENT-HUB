@@ -408,3 +408,12 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #144's missing `ownerId` was a test-fixture error; corrected by resolving the synthetic owner membership. CI #146 verifies the unchanged assertions. CI #144 remains historical failure.
 - Scope remains limited to feedback GET/POST and idempotency. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
 - PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot; independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B request and requirement API — current candidate — 2027-01-01
+
+- Implemented `/api/v1/requests` GET/POST and `/api/v1/requests/[requestId]` GET.
+- Implemented `/api/v1/requests/[requestId]/requirements` GET/POST and `/api/v1/requests/[requestId]/requirements/[versionId]/approve` POST.
+- Mutations use required Idempotency-Key and the shared transaction-scoped executeIdempotent helper; transaction-scoped domain functions preserve atomic audit writes. Owner approval is checked both in API authorization and DB/domain service.
+- Migration `db/010-requests-api-rate-limit.sql` adds the `requests` label to existing request/source/denial quota constraints. No quota thresholds or retention behavior changed.
+- Browser tests cover create/list/detail, replay, changed-payload 409, requirement version/criteria, owner approval, audit counts and exact global/source quota counters. Current exact-head CI is required; this package is not accepted yet.
