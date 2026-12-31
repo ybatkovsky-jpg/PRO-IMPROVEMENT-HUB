@@ -273,15 +273,26 @@ Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepte
 - HTTPS marker PASS: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`. Browser tests cover accepted review, evidence ID scope, evidence target-commit equality, self-review denial, DONE-before-review denial, DONE-after-review, owner decision DEFER create/list/replay, self-acceptance denial and ACCEPT-before-OWNER_ACCEPTANCE denial.
 - PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A workflow invariants PASS, workflow integration tests 3/3.
 - Reviewer != implementer; accepted evidence snapshots must be scoped to the reviewed work item and match reviewedCommitSha. Owner decision linked to exact requirement version; final acceptance requires owner/implementer separation across all work items.
-- **Open condition:** positive end-to-end HTTP path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. DB/domain guards pass, but full owner-acceptance HTTP scenario is not yet accepted. Audit read APIs, broader concurrency/rollback/tenant-negative API coverage and external security review remain OPEN.
+- **Closed by SP-03B.6:** positive end-to-end HTTPS path through OWNER_ACCEPTANCE, ACCEPT_WITH_CONDITIONS and request ACCEPTED passed. Audit HTTP role/tenant hardening is subsequently accepted with conditions by SP-03B.7. External independent security review and broader cursor/high-volume pagination remain OPEN.
 - PR #29 remains Draft; no main merge, production deployment, live credentials or pilot. Owner operational gates remain OPEN.
 
 ## SP-03B.6 audit read and final owner acceptance — exact-head acceptance — 2027-01-01
 
-**ACCEPTED WITH CONDITIONS — synthetic audit read and final owner acceptance API slice.** Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; CI #241 / run `53042563539` SUCCESS. Documentation/base-sync follow-up is separately verified on the exact current PR head when its CI completes.
+**ACCEPTED WITH CONDITIONS — synthetic audit read and final owner acceptance API slice.** Implementation SHA `3aac564bd32f15cdf478f5573b05b46f3a01108e`; CI #241 / run `53042563539` SUCCESS. Documentation/base-sync follow-up verified on PR #32 exact HEAD `7554381c0b84768f833cbf81966a1a922a2ae7a2`; CI #259 / run `53046187956` SUCCESS.
 
 - GET-only product-scoped audit feed; owner and reviewer read allowed, analyst/implementer/contributor denied by policy tests. Opaque cursor pagination (created_at/id), paired target filters, action filter, invalid cursor/filter denial. Metadata/digests only; no raw payloads.
 - Migration `012-audit-product-cursor.sql` adds bounded feed index. No audit mutation API; append-only table unchanged.
 - Full HTTPS owner acceptance path PASS: request approved, distinct implementer assigned, machine evidence attached, independent review accepted, work item DONE, request OWNER_ACCEPTANCE, owner ACCEPT_WITH_CONDITIONS decision, request ACCEPTED.
 - Dependency audit 0 vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files; PostgreSQL restore 26/26; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A invariants PASS; workflow integration tests 3/3.
 - Remaining gates: audit export/advanced retention, external independent security review and production operational gates remain OPEN. PR #31 remains Draft; no main merge, production deployment, live credentials or pilot.
+
+
+## SP-03B.7 audit API HTTP role and tenant hardening — ACCEPTED WITH CONDITIONS — 2027-01-01
+
+Implementation SHA `7554381c0b84768f833cbf81966a1a922a2ae7a2`; Draft PR #32; CI #259 / run `53046187956` SUCCESS on exact HEAD; verify job `164257307853`.
+
+- Dependency audit: 0 vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files.
+- HTTPS PASS: reviewer product-grant read, analyst/implementer/contributor denial, cross-organization non-disclosing 404, metadata-only projection, filter/limit validation and stable repeated page; SP-03B.6 positive owner-acceptance path remains PASS.
+- PostgreSQL restore 26/26; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A PostgreSQL workflow invariants PASS; workflow integration tests 1/1.
+- History fixture count is explicitly 7: three baseline operator events plus four synthetic role-invite events from the HTTP role matrix.
+- Conditions OPEN: independent external security review; broader cursor-tampering and high-volume/concurrent pagination; audit export/advanced retention; owner operational gates. PR #32 remains Draft. No main merge, production deployment, live credentials or pilot.

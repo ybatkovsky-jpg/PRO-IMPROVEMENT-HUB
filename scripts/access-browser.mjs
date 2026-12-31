@@ -705,6 +705,63 @@ try {
   assert.equal(invalidAuditCursor.status(),400);
   const invalidAuditFilter=await page.request.get(auditBase+"&targetId="+finalRequestId);
   assert.equal(invalidAuditFilter.status(),400);
+  assert.equal((await page.request.get(auditBase+"&limit=0")).status(),400);
+  assert.equal((await page.request.get(auditBase+"&limit=101")).status(),400);
+  assert.equal((await page.request.get(auditBase+"&action=bad%20action")).status(),400);
+  const auditCursorProbe=await page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1");
+  const auditCursorProbeBody=(await auditCursorProbe.json()).data;
+  const [samePageA,samePageB]=await Promise.all([
+    page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1"),
+    page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1"),
+  ]);
+  assert.equal((await samePageA.json()).data.items[0].id,(await samePageB.json()).data.items[0].id);
+  assert.equal(typeof auditCursorProbeBody.items[0].before_digest,"string");
+  assert.equal("evidence_snapshot" in auditCursorProbeBody.items[0],false);
+  assert.equal("request_body" in auditCursorProbeBody.items[0],false);
+  assert.equal("raw_payload" in auditCursorProbeBody.items[0],false);
+
+  async function signedInRole(loginName,role){
+    const token=await issue(db,"invite",loginName,org);
+    const [account]=await db`SELECT id FROM hub_account WHERE login=${loginName}`;
+    await db`INSERT INTO hub_grant(account_id,org_id,product_id,role)
+      VALUES (${account.id},${org},${apiProduct.id},${role})`;
+    const rolePage=await browser.newPage({ignoreHTTPSErrors:true});
+    rolePage.setDefaultTimeout(10000);
+    await rolePage.goto(origin+"/login");
+    await rolePage.getByRole("button",{name:"Первый вход или восстановление",exact:true}).click();
+    await rolePage.locator('input[name="token"]').fill(token);
+    await rolePage.getByRole("button",{name:"Продолжить",exact:true}).click();
+    const secret=await rolePage.getByTestId("seed").innerText();
+    const password=randomBytes(22).toString("hex");
+    const otp=new TOTP({secret});
+    await rolePage.locator('input[name="password"]').fill(password);
+    await rolePage.locator('input[name="code"]').fill(await freshCode(otp));
+    await rolePage.getByRole("button",{name:"Сохранить доступ",exact:true}).click();
+    await rolePage.getByText(/Доступ настроен/).waitFor();
+    const selectedOrg=await rolePage.locator('[name="organizationId"]').inputValue();
+    if(selectedOrg!==org) console.log("SP-03B.7 role login organization diagnostic",loginName,selectedOrg,org);
+    assert.equal(selectedOrg,org);
+    // Activation consumes the current TOTP step; login must use the next step.
+    await new Promise(resolve=>setTimeout(resolve,30100-Date.now()%30000));
+    await rolePage.locator('input[name="password"]').fill(password);
+    await rolePage.locator('input[name="code"]').fill(otp.generate());
+    await rolePage.getByRole("button",{name:"Войти",exact:true}).click();
+    await rolePage.waitForTimeout(150);
+    const roleSessionStatus=await rolePage.evaluate(async()=> (await fetch("/api/session")).status);
+    if(roleSessionStatus!==200) console.log("SP-03B.7 role login failure diagnostic",loginName,roleSessionStatus,await rolePage.locator("body").innerText());
+    assert.equal(roleSessionStatus,200);
+    return rolePage;
+  }
+  const reviewerPage=await signedInRole("audit.reviewer","reviewer");
+  assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
+  assert.equal((await reviewerPage.request.get(origin+"/api/v1/audit-events?productId="+foreignProduct.id)).status(),404);
+  await reviewerPage.close();
+  for(const [loginName,role] of [["audit.analyst","analyst"],["audit.implementer","implementer"],["audit.contributor","contributor"]]){
+    const rolePage=await signedInRole(loginName,role);
+    assert.equal((await rolePage.request.get(auditBase)).status(),403);
+    await rolePage.close();
+  }
+  console.log("SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS");
   console.log("SP-03B.6 scoped audit read, filter, stable cursor and validation PASS");
   const [reviewAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.review' AND target_id=${reviewWorkItemId}`;
   const [ownerDecisionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.owner_decision' AND target_id=${requestId}`;
@@ -767,16 +824,18 @@ try {
   await page.reload();
   await page.getByText("Управление доступом →").click();
   page.on("dialog", dialog => dialog.accept());
+  // Role-matrix fixtures add several users; select the original worker explicitly.
+  await page.getByRole("button",{name:/worker/}).click();
   await page.locator("select").selectOption("analyst");
   await click("Применить");
-  await page.getByText("Мебель · Без доступа → Аналитик").waitFor();
+  await page.getByText(/Без доступа → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator("select").selectOption("none");
   await click("Применить");
-  await page.getByText("Мебель · Аналитик → Без доступа").waitFor();
+  await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
   await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
@@ -810,7 +869,8 @@ try {
   assert.equal(history.every(row => row.org_id === org),true);
   const [operatorEventCount] = await db`SELECT count(*)::int AS total FROM hub_operator_event WHERE org_id=${org}`;
   assert.equal(history.filter(row => row.source === "operator").length,Number(operatorEventCount.total));
-  assert.equal(Number(operatorEventCount.total),3);
+  // Four synthetic role-invite fixtures add four operator events to the three baseline events.
+  assert.equal(Number(operatorEventCount.total),7);
   assert.equal(history.filter(row => row.source === "owner").length,3);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
