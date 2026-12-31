@@ -34,10 +34,10 @@ async function post(request:NextRequest,requestId:string) {
   if(!isRecord(parsed.value)||!hasOnlyKeys(parsed.value,["expectedVersion","nextStatus","reason"]))
     return invalidInput(auth.value,"Transition body contains unsupported fields");
   const body=parsed.value;
-  const reason=body.reason;
+  const reason=typeof body.reason==="string"?body.reason.trim():"";
   if(!Number.isSafeInteger(body.expectedVersion) || Number(body.expectedVersion)<1 ||
     typeof body.nextStatus!=="string" || !statuses.includes(body.nextStatus as RequestStatus) ||
-    typeof reason!=="string" || reason.trim().length<3 || reason.length>2000)
+    reason.length<3 || reason.length>2000)
     return invalidInput(auth.value,"Expected version, next status or reason is invalid");
   const nextStatus=body.nextStatus as RequestStatus;
   const [item]=await auth.value.db`SELECT id,org_id,product_id,status,version FROM hub_improvement_request
@@ -52,7 +52,7 @@ async function post(request:NextRequest,requestId:string) {
     const result=await executeIdempotent(auth.value.db,{
       orgId:auth.value.principal.organizationId,productId:item.product_id,
       actorId:auth.value.principal.userId,idempotencyKey,operation:"request.transition",
-      payload:{requestId,expectedVersion:Number(body.expectedVersion),nextStatus,reason:reason.trim()},
+      payload:{requestId,expectedVersion:Number(body.expectedVersion),nextStatus,reason},
     },async tx=>{
       const updated=await transitionRequestInTransaction(tx,{
         orgId:auth.value.principal.organizationId,productId:item.product_id,
