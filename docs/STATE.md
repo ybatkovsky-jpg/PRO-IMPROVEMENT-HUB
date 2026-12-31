@@ -1,7 +1,7 @@
 # Project State
 
 **As of:** 2026-12-31  
-**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED.
+**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02F remain isolated prototypes/review pending.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
@@ -16,6 +16,11 @@
 - SP-02A PR: #4 (draft; open; not merged)
 - SP-02B implementation branch: spike/sp-02b-auth-boundary
 - SP-02B PR: #5 (draft; open; not merged)
+- SP-02C PR: #6 (draft; open; not merged)
+- SP-02D PR: #7 (draft; open; not merged)
+- SP-02E PR: #8 (draft; open; not merged)
+- SP-02F PR: #9 (draft; open; not merged)
+- SP-02F branch: spike/sp-02f-org-user-product-admin
 
 ## Completed design
 - Product vision, standalone control-plane architecture, delivery protocol and phased roadmap.
@@ -41,32 +46,33 @@
 - Evidence: docs/PH-02-SP-02-AUTHZ-REPORT.md.
 
 ## SP-02B — accepted (provider-neutral boundary only)
-- Provider adapter contract for verified external identity.
-- Issuer/subject-to-internal-user identity link abstraction.
-- Server-side membership repository contract.
+- Verified external identity and server-side membership boundary.
 - HubPrincipal created only from verified identity and server-side membership data.
 - GitHub Actions run 52904596899 — SUCCESS.
 - npm audit: 0 vulnerabilities; tests 20/20; lint/typecheck/build PASS.
 - Evidence: docs/PH-02-SP-02B-AUTH-BOUNDARY.md.
 
 ## SP-02C — isolated prototype, review pending
+- Local credentials and revocable PostgreSQL sessions; 24 tests in follow-up e362e1a.
+- See docs/SP-02C.md.
 
-- SP-02B follow-up e362e1a, run 52907064212 passed 24 tests. Unknown actions and self-acceptance are denied. Review and acceptance require a server-supplied implementer.
-- Draft #6 tests local credentials and revocable PostgreSQL sessions. See docs/SP-02C.md.
-- Public deployment, application-wide route enforcement, attachment storage, AI and agent runtime, live GitHub write integration and production security review remain open.
+## SP-02D — draft PR #7
+- Operator-issued invites/recovery, encrypted MFA setup, sign-in and logout at /login.
+- Migration 002 and independent HUB_MFA_KEY. See docs/SP-02D.md.
+- Synthetic PostgreSQL and HTTPS Chrome verification only.
 
-## SP-02D — draft #7
+## SP-02E — draft PR #8
+- Owner panel, product role assignment/removal, targeted session revocation.
+- Transactional latest-50 organization event list. Not tamper-proof.
+- Migration 003. CI 52911938659 passed on cce7740b54d4189d83d5b99e0e044f0eac8bb132: 39 tests, lint, typecheck, build and HTTPS Chrome.
 
-- Operator-issued invites and recovery, encrypted MFA setup, sign-in and logout at /login.
-- New database migration 002 and independent HUB_MFA_KEY required. See docs/SP-02D.md.
-- Pilot approval remains open.
-
-## SP-02E — owner panel prototype
-
-Apply db/003-owner.sql after 002. Existing grants seed hub_product. Operators must populate names and new (org_id,id,name) rows in the test catalog. Open /owner from /login with a fixture owner. The panel lists members and active sessions, assigns or removes individual product roles and revokes a selected employee session. Owner accounts are read-only. Invitation and recovery remain operator-only per SP-02D.
-
-The latest 50 successful panel changes are shown per organization. Events share a transaction with the change. This is not a tamper-proof system-wide audit log. Add retention, export, denied-action logging and catalog management before wider rollout.
+## SP-02F — implementation candidate; review pending
+- Organization display-name management; product create/rename/soft-archive/reactivate; scoped employee invitation/cancellation/removal.
+- Migration 004 backfills organization records and adds product lifecycle metadata and structured audit details.
+- CI 52941955929 passed on bfd639cb6f8036c7ae1b3ba792b80a821ac1d91b: 42/42 tests, lint, typecheck, production build, HTTPS Chrome invite/recovery/owner lifecycle, npm audit 0 vulnerabilities.
+- PR #9 remains draft and stacked on #8. No production migration/deployment.
 
 ## Next gate
-
-Confirm hosting/data region, identity sources, recovery, session policy and pilot membership before live use. Commit a verified dependency lock and switch to npm ci before pilot.
+- Review SP-02C–F as a coherent stacked series before merging.
+- Establish hosting/data region, identity sources, recovery, session policy and pilot membership before live use.
+- Commit a verified dependency lock and switch to npm ci before pilot.
