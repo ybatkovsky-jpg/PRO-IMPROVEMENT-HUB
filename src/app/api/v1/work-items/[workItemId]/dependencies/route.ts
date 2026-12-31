@@ -47,6 +47,8 @@ async function post(request:NextRequest,workItemId:string) {
     if(error instanceof WorkflowError) return apiError(auth.value.requestId,409,error.code,error.message);
     if(error&&typeof error==="object"&&"code" in error&&String(error.code)==="23505")
       return apiError(auth.value.requestId,409,"DEPENDENCY_EXISTS","Dependency already exists");
+    if(error&&typeof error==="object"&&"code" in error&&String(error.code)==="23514")
+      return apiError(auth.value.requestId,409,"DEPENDENCY_CYCLE","Dependency would create a cycle");
     if(process.env.CI) console.error("Dependency mutation failed",{
       name:error&&typeof error==="object"&&"name" in error?String(error.name):"Error",
       code:error&&typeof error==="object"&&"code" in error?String(error.code):"unknown",
