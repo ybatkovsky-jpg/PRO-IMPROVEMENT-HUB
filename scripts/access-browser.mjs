@@ -29,8 +29,9 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
+  await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Browser test organization')`;
   await app.prepare();
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
@@ -80,7 +81,7 @@ try {
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
-  await db`INSERT INTO hub_product VALUES (${org},gen_random_uuid(),'Мебель')`;
+  await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Мебель')`;
   await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
     VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
   await page.reload();
@@ -92,11 +93,11 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await click("Завершить");
-  await page.getByText(/Завершена сессия/).waitFor();
+  await page.getByText(/Отзыв сессии/).waitFor();
   await page.locator("select").selectOption("none");
   await click("Применить");
   await page.getByText("Мебель · Аналитик → Без доступа").waitFor();
-  assert.equal((await db`SELECT id FROM hub_owner_event`).length,3);
+  assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
   await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
   assert.equal(await ownerStatus(),403);
@@ -104,7 +105,7 @@ try {
   console.log("Owner roles, revocation, audit and demotion PASS");
   await click("Выйти");
   await page.getByText("Первый вход или восстановление").waitFor();
-  assert.equal(await status(), 401);
+  assert.equal(await status(),401);
   console.log("Logout PASS");
 } finally {
   await browser?.close();

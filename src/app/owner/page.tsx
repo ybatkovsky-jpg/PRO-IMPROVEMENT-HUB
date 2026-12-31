@@ -3,95 +3,118 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import "./owner.css";
 
+type User = {id:string;login:string;is_owner:boolean;pending:boolean;disabled:boolean};
+type Product = {id:string;name:string;is_active:boolean;updated_at:string};
 type Panel = {
-  org: string;
-  users: {id:string; login:string; is_owner:boolean; pending:boolean; disabled:boolean}[];
-  products: {id:string; name:string}[];
-  grants: {account_id:string; product_id:string; role:string}[];
-  sessions: {account_id:string; public_ref:string; expires_at:string}[];
-  events: {id:string; actor:string; target:string; action:string; happened_at:string;
-    previous_role:string; next_role:string; product_id:string; session_ref:string}[];
+  org:string; organization:{id:string;name:string};
+  users:User[]; products:Product[];
+  grants:{account_id:string;product_id:string;role:string}[];
+  sessions:{account_id:string;public_ref:string;expires_at:string}[];
+  events:{id:string;actor:string;target:string;actor_login:string|null;target_login:string|null;
+    action:string;happened_at:string;previous_role:string|null;next_role:string|null;
+    product_id:string|null;session_ref:string|null;details:Record<string,string>}[];
+  invite:{login:string;token:string}|null;
 };
-const roles: Record<string,string> = {none:"Без доступа",contributor:"Участник",analyst:"Аналитик",implementer:"Исполнитель",reviewer:"Проверяющий"};
-const date = (s:string) => new Date(s).toLocaleString("ru-RU");
+const roles:Record<string,string>={none:"Без доступа",contributor:"Участник",analyst:"Аналитик",implementer:"Исполнитель",reviewer:"Проверяющий"};
+const labels:Record<string,string>={role:"Изменение роли",revoke:"Отзыв сессии",org_update:"Изменение организации",
+  product_create:"Создание продукта",product_update:"Изменение продукта",product_archive:"Архивация продукта",
+  product_activate:"Восстановление продукта",invite:"Приглашение",invite_cancel:"Отмена приглашения",member_remove:"Удаление участника"};
+const date=(s:string)=>new Date(s).toLocaleString("ru-RU");
 
-async function load(command?: object, signal?: AbortSignal): Promise<Panel> {
-  const r = await fetch("/api/owner", { method:command ? "POST":"GET", signal, cache:"no-store",
-    headers:{"Content-Type":"application/json"}, body:JSON.stringify(command) });
-  if (!r.ok) throw Error(r.status === 401 || r.status === 403 ?
-    "Проверьте права владельца и актуальность данных." : "Сервис недоступен.");
+async function load(command?:object,signal?:AbortSignal):Promise<Panel>{
+  const r=await fetch("/api/owner",{method:command?"POST":"GET",signal,cache:"no-store",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
+  if(!r.ok)throw Error(r.status===401||r.status===403?"Нет прав владельца или сессия завершена.":"Сервис недоступен.");
   return r.json();
 }
 
-export default function Owner() {
-  const [data,setData] = useState<Panel>();
-  const [selected,select] = useState("");
-  const [busy,setBusy] = useState(false);
-  const [message,notify] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    load(undefined,controller.signal).then(setData).catch(e => {
-      if (!controller.signal.aborted) notify(e.message);
-    });
-    return () => controller.abort();
+export default function Owner(){
+  const [data,setData]=useState<Panel>();
+  const [selected,select]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,notify]=useState("");
+  const [issued,setIssued]=useState<Panel["invite"]>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    load(undefined,controller.signal).then(setData).catch(e=>{if(!controller.signal.aborted)notify(e.message);});
+    return ()=>controller.abort();
   },[]);
-  const user = data?.users.find(u=>u.id===selected) ?? data?.users.find(u=>!u.is_owner) ?? data?.users[0];
-  const sessions = data?.sessions.filter(s=>s.account_id===user?.id) ?? [];
-  const login = (id:string) => data?.users.find(u=>u.id===id)?.login ?? id;
-  async function change(command?:object) {
-    setBusy(true);
-    notify("");
-    try {
-      setData(await load(command));
-      notify(command ? "Изменения сохранены" : "Данные обновлены");
-    } catch (e) {
-      setData(undefined);
-      notify((e as Error).message);
-    } finally { setBusy(false); }
+  const user=data?.users.find(u=>u.id===selected)??data?.users.find(u=>!u.is_owner)??data?.users[0];
+  const sessions=data?.sessions.filter(s=>s.account_id===user?.id)??[];
+  async function change(command?:object){
+    setBusy(true);notify("");
+    try{
+      const result=await load(command);
+      setData(result);
+      if(result.invite)setIssued(result.invite);
+      notify(command?"Изменения сохранены":"Данные обновлены");
+    }catch(e){notify((e as Error).message);}
+    finally{setBusy(false);}
   }
   return <main className="shell owner">
-    <header className="topbar"><Link href="/login">← Личный кабинет</Link>
-      <button disabled={busy} onClick={()=>change()}>Обновить</button></header>
-    <h1>Управление доступом</h1>
-    <p role="status">{message || (!data ? "Загрузка…" : "Организация · "+data.org)}</p>
-    {data && user && <>
-      <div className="panels">
-        <section><h2>Пользователи · {data.users.length}</h2>
-          {data.users.map(u=><button key={u.id} aria-pressed={user.id===u.id} disabled={busy}
-            onClick={()=>{ select(u.id); notify(""); }}>{u.login}
-            <small>{u.disabled?"Заблокирован":u.pending?"Ожидает активации":u.is_owner?"Владелец":"Сотрудник"}</small></button>)}
+    <header className="topbar"><Link href="/login">← Личный кабинет</Link><button disabled={busy} onClick={()=>change()}>Обновить</button></header>
+    <h1>Управление организацией</h1>
+    <p role="status">{message||(!data?"Загрузка…":"Настройки и участники организации")}</p>
+    {data&&<>
+      <section>
+        <h2>Организация</h2>
+        <form onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==data.organization.name)void change({action:"org_update",name});}}>
+          <label>Название<input name="name" defaultValue={data.organization.name} maxLength={120} minLength={2} required disabled={busy}/></label>
+          <button disabled={busy}>Сохранить</button>
+        </form>
+      </section>
+      <section>
+        <h2>Продукты · {data.products.length}</h2>
+        <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const name=new FormData(form).get("name");void change({action:"product_create",name});form.reset();}}>
+          <label>Новый продукт<input name="name" minLength={2} maxLength={80} required disabled={busy} placeholder="Например, PRO Мебель"/></label>
+          <button disabled={busy}>Добавить продукт</button>
+        </form>
+        {data.products.map(p=><form className="admin-row" key={p.id} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
+          <label>{p.is_active?"Активен":"Архив"}<input name="name" defaultValue={p.name} maxLength={80} minLength={2} required disabled={busy||!p.is_active}/></label>
+          {p.is_active&&<button disabled={busy}>Переименовать</button>}
+          <button type="button" disabled={busy} onClick={()=>void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}>{p.is_active?"В архив":"Восстановить"}</button>
+        </form>)}
+      </section>
+      <div className="admin-grid">
+        <section>
+          <h2>Участники · {data.users.length}</h2>
+          <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const login=new FormData(form).get("login");void change({action:"invite",login});form.reset();}}>
+            <label>Логин нового сотрудника<input name="login" autoComplete="off" minLength={2} maxLength={100} pattern="[a-zA-Z0-9._@+-]+" required disabled={busy} placeholder="employee@example.com"/></label>
+            <button disabled={busy}>Создать приглашение</button>
+          </form>
+          <p className="hint">Ссылка/код активации действует 15 минут. Передайте его сотруднику по защищённому каналу.</p>
+          {data.users.map(u=><button className="member" key={u.id} aria-pressed={user?.id===u.id} disabled={busy} onClick={()=>{select(u.id);setIssued(null);}}>
+            {u.login}<small>{u.is_owner?"Владелец":u.disabled?"Заблокирован":u.pending?"Ожидает активации":"Сотрудник"}</small>
+          </button>)}
         </section>
-        <section key={user.id}><h2>{user.login}</h2>
-          {user.is_owner ? <p>Права владельца защищены от изменений.</p> :
-          <><h3>Роли по продуктам</h3>
-            {!data.products.length && <p>В организации пока нет продуктов.</p>}
-            {data.products.map(p=>{
-              const role = data.grants.find(g=>g.product_id===p.id && g.account_id===user.id)?.role ?? "none";
-              return <form key={p.id+role} onSubmit={event=>{
-                event.preventDefault();
-                const value = new FormData(event.currentTarget).get("role");
-                if (value !== role && confirm("Изменить доступ для "+user.login+" к продукту «"+p.name+"»?"))
-                  void change({action:"role",target:user.id,product:p.id,role:value});
-              }}>
-                <label>{p.name}<select name="role" defaultValue={role} disabled={busy}>
-                  {Object.entries(roles).map(([v,label])=><option key={v} value={v}>{label}</option>)}
-                </select></label><button disabled={busy}>Применить</button>
+        <section>
+          <h2>{user?.login??"Участник"}</h2>
+          {user?.is_owner?<p>Права владельца защищены от изменений.</p>:user&&<>
+            <h3>Роли по продуктам</h3>
+            {data.products.filter(p=>p.is_active).map(p=>{
+              const role=data.grants.find(g=>g.product_id===p.id&&g.account_id===user.id)?.role??"none";
+              return <form className="admin-row" key={p.id+role} onSubmit={e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("role");if(value!==role&&confirm("Изменить доступ для "+user.login+" к "+p.name+"?"))void change({action:"role",target:user.id,product:p.id,role:value});}}>
+                <label>{p.name}<select name="role" defaultValue={role} disabled={busy}>{Object.entries(roles).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><button disabled={busy}>Применить</button>
               </form>;
-            })}</>}
-          <h3>Активные сессии · {sessions.length}</h3>
-          {sessions.map(s=><div className="device" key={s.public_ref}>
-            <span>№ {s.public_ref.slice(0,8)} · до {date(s.expires_at)}</span>
-            {!user.is_owner && <button disabled={busy} onClick={()=>{
-              if (confirm("Завершить сессию "+user.login+"?")) void change({action:"revoke",target:user.id,ref:s.public_ref});
-            }}>Завершить</button>}</div>)}
+            })}
+            <h3>Активные сессии · {sessions.length}</h3>
+            {sessions.map(s=><div className="device" key={s.public_ref}><span>№ {s.public_ref.slice(0,8)} · до {date(s.expires_at)}</span><button disabled={busy} onClick={()=>{if(confirm("Завершить сессию "+user.login+"?"))void change({action:"revoke",target:user.id,ref:s.public_ref});}}>Завершить</button></div>)}
+            {user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id);}}>Отменить приглашение</button>
+              :<button disabled={busy} onClick={()=>{if(confirm("Удалить участника "+user.login+" из этой организации? Его сессии и права в этой организации будут отозваны."))void change({action:"member_remove",target:user.id});}}>Удалить из организации</button>}
+          </>}
         </section>
       </div>
-      <section><h2>Журнал действий</h2>
-        {!data.events.length && <p>Изменений пока нет.</p>}
+      {issued&&<section className="invite-result">
+        <h2>Приглашение создано</h2><p>Логин: {issued.login}. Передайте токен сотруднику по защищённому каналу. После обновления страницы он больше не будет показан.</p>
+        <code>{issued.token}</code><button onClick={()=>navigator.clipboard.writeText(issued.token)}>Скопировать токен</button>
+        <button type="button" onClick={()=>setIssued(null)}>Скрыть токен</button>
+      </section>}
+      <section><h2>Журнал действий · последние {data.events.length}</h2>
         {data.events.map(e=><article key={e.id}>
-          <small>{date(e.happened_at)} · {login(e.actor)} → {login(e.target)}</small>
-          {e.action==="role" ? (data.products.find(p=>p.id===e.product_id)?.name ?? e.product_id)+" · "+
-            roles[e.previous_role ?? "none"]+" → "+roles[e.next_role ?? "none"] : "Завершена сессия № "+e.session_ref.slice(0,8)}
+          <small>{date(e.happened_at)} · {e.actor_login??e.actor} → {e.target_login??e.details?.login??e.target}</small>
+          <strong>{labels[e.action]??e.action}</strong>
+          {e.action==="role"?<p>{data.products.find(p=>p.id===e.product_id)?.name??e.product_id} · {roles[e.previous_role??"none"]} → {roles[e.next_role??"none"]}</p>
+            :e.details&&<p>{e.details.before?e.details.before+" → "+e.details.after:e.details.name??e.details.login??""}</p>}
         </article>)}
       </section>
     </>}

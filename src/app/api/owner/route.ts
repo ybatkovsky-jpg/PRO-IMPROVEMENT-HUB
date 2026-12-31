@@ -16,8 +16,9 @@ async function handle(request: NextRequest) {
     if (request.method === "POST") {
       if (request.headers.get("origin") !== process.env.HUB_ORIGIN) return reply(403);
       if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return reply(415);
-      command = await request.json().catch(() => null);
-      if (!command || typeof command !== "object" || Array.isArray(command)) return reply(400);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== "object" || Array.isArray(body)) return reply(400);
+      command = body as Record<string, unknown>;
     }
     const result = await ownerPanel(env.db, sid, command);
     return result ? reply(200, result) : reply(403);

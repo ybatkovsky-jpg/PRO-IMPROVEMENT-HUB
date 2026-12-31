@@ -1,9 +1,15 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { hash } from "@node-rs/argon2";
 import type { Sql } from "postgres";
 
 const id = (v: unknown): v is string => typeof v === "string" &&
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
+const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0,max) : "";
+const tokenDigest = (v: string) => createHash("sha256").update(v).digest("hex");
 
 export async function ownerPanel(db: Sql, sid: string, command?: Record<string, unknown>) {
+  const inviteToken = command?.action === "invite" ? randomBytes(32).toString("base64url") : null;
+  const placeholderHash = inviteToken ? await hash(randomBytes(32)) : null;
   return db.begin(async tx => {
     const [actor] = await tx`SELECT s.account_id, s.org_id FROM hub_session s
       JOIN hub_account a ON a.id=s.account_id
@@ -13,48 +19,132 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
       FOR SHARE OF s,a,m`;
     if (!actor) return null;
     const org = actor.org_id;
+    let invite: { login: string; token: string } | null = null;
+
     if (command) {
-      const { action, target, product, role, ref } = command;
-      if (!id(target) || target === actor.account_id) return null;
-      const [member] = await tx`SELECT account_id FROM hub_membership
-        WHERE org_id=${org} AND account_id=${target} AND NOT is_owner FOR UPDATE`;
-      if (!member) return null;
-      if (action === "role" && id(product) && typeof role === "string" &&
-          ["analyst","implementer","reviewer","contributor","none"].includes(role)) {
-        const [item] = await tx`SELECT id FROM hub_product WHERE org_id=${org} AND id=${product} FOR SHARE`;
-        if (!item) return null;
-        const [old] = await tx`SELECT role FROM hub_grant WHERE org_id=${org}
-          AND account_id=${target} AND product_id=${product} FOR UPDATE`;
-        if ((old?.role ?? "none") === role) return null;
-        if (role === "none") {
-          await tx`DELETE FROM hub_grant WHERE org_id=${org} AND account_id=${target} AND product_id=${product}`;
+      const { action } = command;
+      if (action === "role" || action === "revoke") {
+        const { target, product, role, ref } = command;
+        if (!id(target) || target === actor.account_id) return null;
+        const [member] = await tx`SELECT account_id FROM hub_membership
+          WHERE org_id=${org} AND account_id=${target} AND NOT is_owner FOR UPDATE`;
+        if (!member) return null;
+        if (action === "role" && id(product) && typeof role === "string" &&
+            ["analyst","implementer","reviewer","contributor","none"].includes(role)) {
+          const [item] = await tx`SELECT id FROM hub_product WHERE org_id=${org}
+            AND id=${product} AND is_active FOR SHARE`;
+          if (!item) return null;
+          const [old] = await tx`SELECT role FROM hub_grant WHERE org_id=${org}
+            AND account_id=${target} AND product_id=${product} FOR UPDATE`;
+          if ((old?.role ?? "none") === role) return null;
+          if (role === "none") {
+            await tx`DELETE FROM hub_grant WHERE org_id=${org} AND account_id=${target} AND product_id=${product}`;
+          } else {
+            await tx`INSERT INTO hub_grant(account_id,org_id,product_id,role)
+              VALUES (${target},${org},${product},${role})
+              ON CONFLICT(account_id,org_id,product_id) DO UPDATE SET role=excluded.role`;
+          }
+          await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,previous_role,next_role)
+            VALUES (${org},${actor.account_id},${target},'role',${product},${old?.role ?? null},${role === "none" ? null : role})`;
+        } else if (action === "revoke" && id(ref)) {
+          const deleted = await tx`DELETE FROM hub_session WHERE org_id=${org} AND account_id=${target}
+            AND public_ref=${ref} AND expires_at>clock_timestamp() RETURNING public_ref`;
+          if (!deleted.length) return null;
+          await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,session_ref)
+            VALUES (${org},${actor.account_id},${target},'revoke',${ref})`;
+        } else return null;
+      } else if (action === "org_update") {
+        const name = clean(command.name,120);
+        if (name.length < 2) return null;
+        const [old] = await tx`SELECT name FROM hub_organization WHERE id=${org} FOR UPDATE`;
+        if (!old || old.name === name) return null;
+        await tx`UPDATE hub_organization SET name=${name},updated_at=clock_timestamp() WHERE id=${org}`;
+        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
+          VALUES (${org},${actor.account_id},${actor.account_id},'org_update',
+            jsonb_build_object('before',${old.name},'after',${name}))`;
+      } else if (action === "product_create") {
+        const name = clean(command.name,80);
+        if (name.length < 2) return null;
+        const product = randomUUID();
+        const [created] = await tx`INSERT INTO hub_product(org_id,id,name)
+          VALUES (${org},${product},${name}) ON CONFLICT DO NOTHING RETURNING id`;
+        if (!created) return null;
+        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
+          VALUES (${org},${actor.account_id},${actor.account_id},'product_create',${product},
+            jsonb_build_object('name',${name}))`;
+      } else if (action === "product_update" || action === "product_archive" || action === "product_activate") {
+        const product = command.product;
+        if (!id(product)) return null;
+        const [old] = await tx`SELECT name,is_active FROM hub_product
+          WHERE org_id=${org} AND id=${product} FOR UPDATE`;
+        if (!old) return null;
+        if (action === "product_update") {
+          const name = clean(command.name,80);
+          if (name.length < 2 || name === old.name) return null;
+          const [duplicate] = await tx`SELECT id FROM hub_product WHERE org_id=${org}
+            AND lower(trim(name))=lower(trim(${name})) AND id<>${product}`;
+          if (duplicate) return null;
+          await tx`UPDATE hub_product SET name=${name},updated_at=clock_timestamp()
+            WHERE org_id=${org} AND id=${product}`;
+          await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
+            VALUES (${org},${actor.account_id},${actor.account_id},'product_update',${product},
+              jsonb_build_object('before',${old.name},'after',${name}))`;
         } else {
-          await tx`INSERT INTO hub_grant(account_id,org_id,product_id,role)
-            VALUES (${target},${org},${product},${role})
-            ON CONFLICT(account_id,org_id,product_id) DO UPDATE SET role=excluded.role`;
+          const active = action === "product_activate";
+          if (old.is_active === active) return null;
+          await tx`UPDATE hub_product SET is_active=${active},updated_at=clock_timestamp()
+            WHERE org_id=${org} AND id=${product}`;
+          await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
+            VALUES (${org},${actor.account_id},${actor.account_id},${action},${product},
+              jsonb_build_object('name',${old.name}))`;
         }
-        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,previous_role,next_role)
-          VALUES (${org},${actor.account_id},${target},'role',${product},${old?.role ?? null},${role === "none" ? null : role})`;
-      } else if (action === "revoke" && id(ref)) {
-        const deleted = await tx`DELETE FROM hub_session WHERE org_id=${org} AND account_id=${target}
-          AND public_ref=${ref} AND expires_at>clock_timestamp() RETURNING public_ref`;
-        if (!deleted.length) return null;
-        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,session_ref)
-          VALUES (${org},${actor.account_id},${target},'revoke',${ref})`;
+      } else if (action === "invite") {
+        const login = clean(command.login,100).toLowerCase();
+        if (!/^[a-z0-9._@+-]{2,100}$/.test(login) || !inviteToken || !placeholderHash) return null;
+        const [created] = await tx`INSERT INTO hub_account(login,password_hash)
+          VALUES (${login},${placeholderHash}) ON CONFLICT(login) DO NOTHING RETURNING id,auth_version`;
+        if (!created) return null;
+        await tx`INSERT INTO hub_membership(account_id,org_id,is_owner)
+          VALUES (${created.id},${org},false)`;
+        await tx`INSERT INTO hub_activation(account_id,org_id,version,digest,expires_at)
+          VALUES (${created.id},${org},${created.auth_version},${tokenDigest(inviteToken)},clock_timestamp()+interval '15 minutes')`;
+        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
+          VALUES (${org},${actor.account_id},${created.id},'invite',jsonb_build_object('login',${login}))`;
+        invite = { login, token: inviteToken };
+      } else if (action === "invite_cancel" || action === "member_remove") {
+        const target = command.target;
+        if (!id(target) || target === actor.account_id) return null;
+        const [member] = await tx`SELECT m.account_id,m.is_owner,a.login,
+          EXISTS(SELECT 1 FROM hub_activation x WHERE x.account_id=m.account_id AND x.org_id=m.org_id) AS pending
+          FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
+          WHERE m.org_id=${org} AND m.account_id=${target} FOR UPDATE OF m,a`;
+        if (!member || member.is_owner || (action === "invite_cancel" && !member.pending)) return null;
+        await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
+          VALUES (${org},${actor.account_id},${target},${action},
+            jsonb_build_object('login',${member.login}))`;
+        await tx`DELETE FROM hub_membership WHERE org_id=${org} AND account_id=${target}`;
+        await tx`DELETE FROM hub_account WHERE id=${target}
+          AND NOT EXISTS (SELECT 1 FROM hub_membership WHERE account_id=${target})`;
       } else return null;
     }
 
+    const [organization] = await tx`SELECT id,name FROM hub_organization WHERE id=${org}`;
     const users = await tx`SELECT a.id,a.login,m.is_owner,a.disabled,
       EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id) AS pending
       FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
       WHERE m.org_id=${org} ORDER BY a.login`;
-    const products = await tx`SELECT id,name FROM hub_product WHERE org_id=${org} ORDER BY name`;
+    const products = await tx`SELECT id,name,is_active,updated_at FROM hub_product
+      WHERE org_id=${org} ORDER BY name`;
     const grants = await tx`SELECT account_id,product_id,role FROM hub_grant WHERE org_id=${org}`;
     const sessions = await tx`SELECT s.account_id,s.public_ref,s.expires_at FROM hub_session s
       JOIN hub_account a ON a.id=s.account_id WHERE s.org_id=${org} AND s.mfa
       AND s.version=a.auth_version AND NOT a.disabled AND s.expires_at>clock_timestamp() ORDER BY s.expires_at DESC`;
-    const events = await tx`SELECT id,happened_at,actor,target,action,product_id,previous_role,next_role,session_ref
-      FROM hub_owner_event WHERE org_id=${org} ORDER BY id DESC LIMIT 50`;
-    return { org, users, products, grants, sessions, events };
+    const events = await tx`SELECT e.id,e.happened_at,e.actor,e.target,e.action,e.product_id,
+      e.previous_role,e.next_role,e.session_ref,e.details,
+      aa.login AS actor_login,ta.login AS target_login
+      FROM hub_owner_event e LEFT JOIN hub_account aa ON aa.id=e.actor
+      LEFT JOIN hub_account ta ON ta.id=e.target
+      WHERE e.org_id=${org} ORDER BY e.id DESC LIMIT 100`;
+    return { org, organization, users, products, grants, sessions, events, invite };
   });
 }
