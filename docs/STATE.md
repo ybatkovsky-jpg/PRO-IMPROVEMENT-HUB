@@ -49,6 +49,15 @@
 - npm audit: 0 vulnerabilities; tests 20/20; lint/typecheck/build PASS.
 - Evidence: docs/PH-02-SP-02B-AUTH-BOUNDARY.md.
 
+## SP-02B — accepted (provider-neutral boundary only)
+- Provider adapter contract for verified external identity.
+- Issuer/subject-to-internal-user identity link abstraction.
+- Server-side membership repository contract.
+- HubPrincipal created only from verified identity and server-side membership data.
+- GitHub Actions run 52904596899 — SUCCESS.
+- npm audit: 0 vulnerabilities; tests 20/20; lint/typecheck/build PASS.
+- Evidence: docs/PH-02-SP-02B-AUTH-BOUNDARY.md.
+
 ## Not implemented
 No concrete identity provider, login/MFA/session implementation, database-backed memberships, route-level authorization integration, database adapter/migrations, attachment storage, AI provider, agent runtime, live GitHub write integration, production deployment, or production security audit exists.
 
