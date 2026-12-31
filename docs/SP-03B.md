@@ -139,3 +139,8 @@ Exact PR #21 HEAD `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`; CI #140 / run `530
 Verified: expired idempotency keys are reclaimed before digest comparison; same key/same payload replays the original response; same key/different payload returns 409; one feedback record and one audit event remain; `hub_ci_web` has no UPDATE privilege on `hub_idempotency`. Advisory transaction lock serializes the idempotency tuple and the unique constraint remains the final race guard. Feedback and audit writes plus idempotency response are atomic through `createFeedbackInTransaction`.
 
 The earlier CI #139 503 was resolved by removing nested transaction creation from the idempotent callback. CI #140 is the current evidence. API-level concurrent duplicate submission and all remaining SP-03B resource/command routes remain OPEN. No production exposure is authorized.
+
+
+## Concurrent API idempotency — implementation in progress — 2027-01-01
+
+The next browser scenario submits two identical feedback mutations concurrently with the same idempotency key through separate HTTP requests. It asserts both receive 201 and the same resource ID, while the database contains exactly one feedback row, one audit event and one idempotency record for that key. This verifies that PostgreSQL transaction-scoped advisory locks serialize independent requests, not merely sequential retries. Full CI is required.
