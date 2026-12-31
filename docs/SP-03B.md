@@ -213,3 +213,17 @@ Added `POST /api/v1/requests/{requestId}/transition`. The command requires expec
 - PostgreSQL: restricted-role readiness; membership/history guards; owner revocation/audit/demotion; MFA rotation and wrong-key rollback; scoped history and denial counts; retention cleanup and audit preservation; all 26 tables restored; restored-cluster HTTPS MFA login/demotion/logout; SP-03A PostgreSQL workflow invariants PASS; domain integration tests 3/3.
 - Expected database guard rejections (invalid request transition, append-only evidence/history, owner-only, dependency cycle/incomplete dependency, independent reviewer, idempotency retention) are intentional negative tests; no unexpected CI errors.
 - Acceptance is limited to tested API slice and synthetic isolated environment. Work-item lifecycle, request decision/evidence/review/audit read APIs and full role/concurrency/rollback matrix remain OPEN. PR #21 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.3 work-item API — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — scoped work-item create/list and READY/IN_PROGRESS transition API slice. SP-03B remains IN PROGRESS.**
+
+- Implementation SHA: `c32f133e491e32fb21848d474609d8f80468d239`; PR #24; base/accepted SP-03B parent: `e8e2558a586942a9794c3cfb32c87397a5abfdbd`.
+- CI #181 / run `53035735890` — SUCCESS on exact SHA; all job steps completed.
+- 0 dependency vulnerabilities; lint, TypeScript, 85/85 unit tests (12 files), production build PASS.
+- HTTPS: approved request lifecycle before work-item creation; create/list/replay/conflict; READY and IN_PROGRESS transitions; replay; stale-version 409; final row/version and atomic audit counts; dedicated quota attempts=7/denied=2. Full marker: `SP-03B work-item create/list/replay/conflict, guarded transitions, stale version and atomic audit PASS`.
+- HTTPS security/operations markers also PASS: proxy fail-closed, quota/invalid proxy, feedback scope/idempotency/annotations/links, request/requirements/approval/lifecycle, body limits, operator and retention preflight, membership/history guards, owner revocation/demotion, logout, MFA rotation/rollback, scoped history, bounded retention and audit preservation.
+- PostgreSQL: 26/26 table restore PASS (including work item, dependency, evidence, review and owner-decision tables); restored HTTPS MFA login/demotion/logout PASS; SP-03A workflow invariants PASS; workflow integration tests 3/3.
+- No test, assertion, authorization, quota or database guard was weakened. Historical failed/cancelled runs remain preserved.
+- Conditional scope: dependencies API, evidence submission/read, independent review API, owner decision API, audit read APIs, full role matrix and broader concurrency/rollback/tenant-negative coverage remain OPEN. DONE remains guarded by accepted independent review; no self-review.
+- PR #24 remains Draft. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
