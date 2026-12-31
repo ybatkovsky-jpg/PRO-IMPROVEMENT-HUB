@@ -260,3 +260,22 @@ CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 u
 - PR #17 still reports `mergeable=false` after synchronization; do not treat stack as clean until GitHub recalculates and reports mergeable, and inspect any conflict if it remains false.
 - SP-03A verdict: NOT ACCEPTED / HOLD pending exact-HEAD full CI and mergeability confirmation. Earlier unconditional acceptance text above is superseded by this checkpoint and the final-append-only gate below.
 - No SP-03B implementation starts until SP-03A exit criteria pass. No main changes, merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03A technical acceptance — exact candidate 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Exact candidate SHA: `aab650ef3e96447ded5cd0e6a145aa831436b4d7` (PR #17).
+- CI #121 / run `53024284875` — SUCCESS on that exact SHA.
+- Dependency audit, lint, TypeScript, unit tests and production build: PASS.
+- Unit tests: 78/78 across 10 files.
+- PostgreSQL workflow harness: `SP-03A PostgreSQL workflow invariants PASS`.
+- Dedicated service integration: 2/2 passed.
+- HTTPS Chrome: proxy-required/no-direct-fallback, restricted DB role/readiness, bootstrap/recovery, 16 KiB POST limits, operator/retention preflight, membership/history guards, role grant/revocation, session revocation, MFA rotation/rollback, scoped history and retention/audit preservation all emitted PASS markers.
+- Restore: 26/26 tables emitted `Restore <table> PASS`; restored-cluster HTTPS MFA login, demotion and logout emitted PASS.
+- PR #15 CI #119 / run `53024215585` FAILED after the 26-table restore and restored MFA flow due to an older `scripts/workflow-db.mjs` fixture that quoted the literal `fixture` as an SQL identifier. This was a real test-harness defect, not a product invariant failure. The parent branch was updated with the stronger corrected SP-03A DB harness from PR #17; CI #122 / run `53024796700` is validating the corrected parent HEAD `550d7da3fd3fc23725ebf69f2b83d9f6e1034724`.
+- SP-03A acceptance is limited to schema/domain services. API/auth routes and browser workflow UI are not accepted by this package.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain separate OPEN gates. No main merge, production migration, deployment, live credentials or pilot.
+
+This acceptance applies to exact candidate `aab650e` and CI #121. The stacked branch is being synchronized with the corrected parent; a full CI on the resulting exact child HEAD is mandatory before SP-03B implementation continues.
