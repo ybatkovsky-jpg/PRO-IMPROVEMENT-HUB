@@ -196,3 +196,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #107 / run 53020218483: approval trigger fix, stale v1 rejection, latest v2 approval, owner-only approval, 26-table restore and restored MFA login all passed. Workflow DB test then exposed `jsonb_array_length` receiving a scalar snapshot value from the driver parameter encoding. Test now constructs the evidence snapshot with PostgreSQL `jsonb_build_array(jsonb_build_object(...))` using the actual inserted evidence ID. CI #107 excluded; full rerun required.
+
+
+- CI #109 / run 53020695063: all 26-table restore, restored MFA login, SP-03A PostgreSQL DB invariants and all 78 unit tests passed. The final explicit service-integration command found no test files because the filename `workflow-service.integration.ts` does not match Vitest's default `*.test.ts|*.spec.ts` discovery pattern. Added a dedicated `vitest.workflow.config.mts` that explicitly includes this integration file and changed the CI command to use it. CI #109 excluded; full rerun required.

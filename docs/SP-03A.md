@@ -60,3 +60,8 @@ CI #105 progressed past the latest-version approval trigger and confirmed stale-
 
 
 CI #107 passed the migration approval-version guard and restore path but failed the accepted-review fixture because the test driver encoded the supplied evidence snapshot as a JSON scalar. The DB fixture now constructs a JSONB array/object directly in SQL with the exact returned evidence ID; the production trigger remains unchanged and continues to require a non-empty evidence array.
+
+
+## CI #109 failure and test-discovery correction
+
+The database-level workflow harness passed, including latest-version approval, owner/reviewer separation, evidence snapshots, dependency gates, idempotency and rollback. CI then ran `npx vitest run src/domain/workflow-service.integration.ts`, but Vitest 5 did not treat the file as a test because its name does not match the default `*.test.ts` or `*.spec.ts` convention. This was a test-discovery/configuration failure, not a domain assertion. A dedicated config now explicitly includes the integration file; the full pipeline will rerun it after the DB migration harness.
