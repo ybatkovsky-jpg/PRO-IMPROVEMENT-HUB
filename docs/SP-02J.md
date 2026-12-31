@@ -118,3 +118,8 @@ CI #67 is the current evidence for the SP-02J branch head. CI #62 remains explic
 - Для внешнего периметра всё равно требуется такой же или меньший body-size cap на reverse proxy/WAF: приложение не заменяет ingress limit.
 - `issue-access.mjs` и `rotate-mfa.mjs` требуют точного имени БД и подтверждения `PRO-IMPROVEMENT-HUB:<db>`; дополнительно проверяют primary, non-superuser и необходимые права текущей роли.
 - Тесты должны покрывать три HTTP маршрута, declared/streamed oversized body, malformed JSON, invalid UTF-8 и отказ CLI на неправильной БД/роли/подтверждении.
+
+
+## SP-02K CI remediation note
+
+CI #73 validated the DB-backed operator preflight, including that the authorized non-superuser role can lock the target tables and that superuser/web roles or a mismatched DB confirmation are rejected. The run failed later during restore because the dump included ACL entries for the new disposable `hub_ci_operator` role, which the restore target had not created. The restore setup now provisions that role before `pg_restore`. CI #73 is not a pass; the corrected run is required.
