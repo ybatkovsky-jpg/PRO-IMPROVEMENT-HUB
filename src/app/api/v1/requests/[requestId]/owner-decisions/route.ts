@@ -1,19 +1,23 @@
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { executeIdempotent,recordOwnerDecisionInTransaction } from "@/domain/workflow-service";
-import { apiError,apiSuccess,authenticateApi,authorizeRequest,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,isUuid,mutationHeadersAllowed,readApiBody } from "@/security/api";
+import { apiError,apiSuccess,authenticateApi,authorizeProduct,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,isUuid,mutationHeadersAllowed,readApiBody } from "@/security/api";
 import { guarded } from "@/security/request-window";
 type RouteContext={params:Promise<{requestId:string}>};
 const decisions=["APPROVE_SCOPE","ACCEPT","ACCEPT_WITH_CONDITIONS","RETURN","REJECT","DEFER"] as const;
 async function get(request:NextRequest,requestId:string) {
   const auth=await authenticateApi(request); if(!auth.ok) return auth.response;
   if(auth.value.principal.organizationRole!=="owner") return apiError(auth.value.requestId,403,"OWNER_REQUIRED","Owner access is required");
-  const url=new URL(request.url);
-  const scope=await authorizeRequest(auth.value,url.searchParams.get("productId"),requestId,"product:read");
+  const url=new URL(request.url),productId=url.searchParams.get("productId");
+  if(!productId||!isUuid(productId)) return invalidInput(auth.value,"A valid productId query parameter is required");
+  const [requestRow]=await auth.value.db`SELECT id FROM hub_improvement_request
+    WHERE id=${requestId} AND org_id=${auth.value.principal.organizationId} AND product_id=${productId}`;
+  if(!requestRow) return apiError(auth.value.requestId,404,"NOT_FOUND","Resource not found");
+  const scope=await authorizeProduct(auth.value,productId,"product:read");
   if(!scope.ok) return scope.response;
   try {
     const items=await auth.value.db`SELECT id,request_id,requirement_version_id,decision_type,rationale,actor_id,created_at
-      FROM hub_owner_decision WHERE request_id=${scope.value.requestId}
+      FROM hub_owner_decision WHERE request_id=${requestId}
         AND org_id=${auth.value.principal.organizationId} AND product_id=${scope.value.productId}
       ORDER BY created_at,id LIMIT 100`;
     return apiSuccess(auth.value,200,{items});
@@ -28,11 +32,14 @@ async function post(request:NextRequest,requestId:string) {
     typeof parsed.value.requirementVersionId!=="string"||!isUuid(parsed.value.requirementVersionId))
     return invalidInput(auth.value,"workItemId and requirementVersionId are required");
   const body=parsed.value;
-  const decisionType=body.decisionType,rationale=body.rationale;
-  if(typeof decisionType!=="string"||!decisions.includes(decisionType as typeof decisions[number])||
+  const workItemId=body.workItemId as string;
+  const requirementVersionId=body.requirementVersionId as string;
+  const decisionType=body.decisionType as typeof decisions[number];
+  const rationale=body.rationale as string;
+  if(typeof decisionType!=="string"||!decisions.includes(decisionType)||
     typeof rationale!=="string"||rationale.trim().length<1||rationale.length>10000)
     return invalidInput(auth.value,"Owner decision fields are invalid");
-  const scope=await authorizeWorkItem(auth.value,body.workItemId,"owner:accept");
+  const scope=await authorizeWorkItem(auth.value,workItemId,"owner:accept");
   if(!scope.ok) return scope.response;
   if(scope.value.requestId!==requestId) return apiError(auth.value.requestId,404,"NOT_FOUND","Resource not found");
   if(decisionType==="ACCEPT"||decisionType==="ACCEPT_WITH_CONDITIONS"){
@@ -42,14 +49,14 @@ async function post(request:NextRequest,requestId:string) {
     if(!implementers.length||implementers.some(item=>!item.implementer_id||item.implementer_id===auth.value.principal.userId))
       return apiError(auth.value.requestId,403,"OWNER_IMPLEMENTER_SEPARATION","Owner acceptance requires every work item to have a different implementer");
   }
-  const [version]=await auth.value.db`SELECT id FROM hub_requirement_version WHERE id=${body.requirementVersionId}
+  const [version]=await auth.value.db`SELECT id FROM hub_requirement_version WHERE id=${requirementVersionId}
     AND request_id=${requestId} AND org_id=${auth.value.principal.organizationId}
     AND product_id=${scope.value.productId}`;
   if(!version) return apiError(auth.value.requestId,404,"NOT_FOUND","Resource not found");
   const key=request.headers.get("idempotency-key")??"";
   if(!/^[A-Za-z0-9._:-]{16,128}$/.test(key)) return invalidInput(auth.value,"A valid Idempotency-Key header is required");
   const input={orgId:auth.value.principal.organizationId,productId:scope.value.productId,
-    actorId:auth.value.principal.userId,requestId,requirementVersionId:body.requirementVersionId,
+    actorId:auth.value.principal.userId,requestId,requirementVersionId,
     decisionType:decisionType as typeof decisions[number],rationale:rationale.trim()};
   try {
     const result=await executeIdempotent(auth.value.db,{
