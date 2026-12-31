@@ -195,15 +195,157 @@ CREATE TABLE hub_idempotency (
 
 CREATE FUNCTION hub_domain_append_only() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN RAISE EXCEPTION 'Domain evidence is append-only' USING ERRCODE='42501'; END $$;
-CREATE TRIGGER hub_feedback_immutable BEFORE UPDATE OR DELETE ON hub_feedback FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_feedback_annotation_immutable BEFORE UPDATE OR DELETE ON hub_feedback_annotation FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_feedback_link_immutable BEFORE UPDATE OR DELETE ON hub_feedback_request_link FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_requirement_version_immutable BEFORE UPDATE OR DELETE ON hub_requirement_version FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_acceptance_criterion_immutable BEFORE UPDATE OR DELETE ON hub_acceptance_criterion FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_requirement_approval_immutable BEFORE UPDATE OR DELETE ON hub_requirement_approval FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_work_item_dependency_immutable BEFORE UPDATE OR DELETE ON hub_work_item_dependency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_evidence_record_immutable BEFORE UPDATE OR DELETE ON hub_evidence_record FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_work_review_immutable BEFORE UPDATE OR DELETE ON hub_work_review FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_owner_decision_immutable BEFORE UPDATE OR DELETE ON hub_owner_decision FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_feedback_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_feedback FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_feedback_annotation_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_feedback_annotation FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_feedback_link_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_feedback_request_link FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_requirement_version_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_requirement_version FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_acceptance_criterion_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_acceptance_criterion FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_requirement_approval_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_requirement_approval FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_work_item_dependency_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_work_item_dependency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_evidence_record_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_evidence_record FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_work_review_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_work_review FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_owner_decision_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_owner_decision FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 CREATE TRIGGER hub_audit_event_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_audit_event FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_idempotency_immutable BEFORE UPDATE OR DELETE ON hub_idempotency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE TRIGGER hub_idempotency_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_idempotency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+
+-- Database-level authority and lifecycle guards complement the service layer.
+CREATE FUNCTION hub_require_owner_actor() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.hub_membership m
+    WHERE m.account_id=NEW.approved_by AND m.org_id=NEW.org_id AND m.is_owner
+ ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_requirement_approval_owner BEFORE INSERT ON hub_requirement_approval
+ FOR EACH ROW EXECUTE FUNCTION hub_require_owner_actor();
+
+CREATE FUNCTION hub_owner_decision_actor() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.hub_membership m
+    WHERE m.account_id=NEW.actor_id AND m.org_id=NEW.org_id AND m.is_owner
+ ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_owner_decision_owner BEFORE INSERT ON hub_owner_decision
+ FOR EACH ROW EXECUTE FUNCTION hub_owner_decision_actor();
+
+CREATE FUNCTION hub_work_item_approval_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.hub_requirement_approval a
+    WHERE a.requirement_version_id=NEW.requirement_version_id
+      AND a.request_id=NEW.request_id AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id
+ ) THEN RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_work_item_approval_required BEFORE INSERT ON hub_work_item
+ FOR EACH ROW EXECUTE FUNCTION hub_work_item_approval_guard();
+
+CREATE FUNCTION hub_work_review_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+DECLARE implementer uuid;
+DECLARE is_reviewer boolean;
+BEGIN
+ SELECT w.implementer_id INTO implementer FROM public.hub_work_item w
+  WHERE w.id=NEW.work_item_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id;
+ IF implementer IS NULL OR implementer=NEW.reviewer_id THEN
+  RAISE EXCEPTION 'Independent reviewer required' USING ERRCODE='42501';
+ END IF;
+ SELECT EXISTS (
+   SELECT 1 FROM public.hub_membership m WHERE m.account_id=NEW.reviewer_id AND m.org_id=NEW.org_id AND m.is_owner
+   UNION ALL
+   SELECT 1 FROM public.hub_grant g WHERE g.account_id=NEW.reviewer_id
+     AND g.org_id=NEW.org_id AND g.product_id=NEW.product_id AND g.role='reviewer'
+ ) INTO is_reviewer;
+ IF NOT is_reviewer THEN RAISE EXCEPTION 'Reviewer role required' USING ERRCODE='42501'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_work_review_authority BEFORE INSERT ON hub_work_review
+ FOR EACH ROW EXECUTE FUNCTION hub_work_review_guard();
+
+CREATE FUNCTION hub_work_item_transition_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+DECLARE allowed text[];
+BEGIN
+ IF NEW.status=OLD.status THEN RETURN NEW; END IF;
+ allowed := CASE OLD.status
+  WHEN 'TODO' THEN ARRAY['READY','CANCELLED']
+  WHEN 'READY' THEN ARRAY['IN_PROGRESS','BLOCKED','CANCELLED']
+  WHEN 'IN_PROGRESS' THEN ARRAY['REVIEW','BLOCKED','CANCELLED']
+  WHEN 'REVIEW' THEN ARRAY['DONE','IN_PROGRESS','BLOCKED']
+  WHEN 'BLOCKED' THEN ARRAY['READY','IN_PROGRESS','CANCELLED']
+  ELSE ARRAY[]::text[] END;
+ IF NOT NEW.status=ANY(allowed) THEN
+  RAISE EXCEPTION 'Invalid work item transition' USING ERRCODE='23514';
+ END IF;
+ IF NEW.status='IN_PROGRESS' THEN
+  IF NOT EXISTS (SELECT 1 FROM public.hub_requirement_approval a
+    WHERE a.requirement_version_id=NEW.requirement_version_id AND a.request_id=NEW.request_id
+      AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id) THEN
+   RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.hub_work_item_dependency d
+    JOIN public.hub_work_item p ON p.id=d.predecessor_id AND p.org_id=d.org_id AND p.product_id=d.product_id
+    WHERE d.successor_id=NEW.id AND d.org_id=NEW.org_id AND d.product_id=NEW.product_id
+      AND d.dependency_type='BLOCKS' AND p.status<>'DONE') THEN
+   RAISE EXCEPTION 'Blocking dependencies incomplete' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF NEW.status='DONE' AND NOT EXISTS (
+   SELECT 1 FROM public.hub_work_review r WHERE r.work_item_id=NEW.id
+     AND r.org_id=NEW.org_id AND r.product_id=NEW.product_id AND r.verdict='ACCEPTED'
+ ) THEN RAISE EXCEPTION 'Accepted review required before DONE' USING ERRCODE='23514'; END IF;
+ NEW.version := OLD.version + 1;
+ NEW.updated_at := clock_timestamp();
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_work_item_transition BEFORE UPDATE OF status ON hub_work_item
+ FOR EACH ROW EXECUTE FUNCTION hub_work_item_transition_guard();
+
+CREATE FUNCTION hub_request_transition_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog AS $$
+DECLARE allowed text[];
+BEGIN
+ IF NEW.status=OLD.status THEN RETURN NEW; END IF;
+ allowed := CASE OLD.status
+  WHEN 'DRAFT' THEN ARRAY['TRIAGE','CANCELLED']
+  WHEN 'TRIAGE' THEN ARRAY['ANALYSIS','DUPLICATE','DEFERRED','CANCELLED']
+  WHEN 'ANALYSIS' THEN ARRAY['NEEDS_CLARIFICATION','READY_FOR_SPECIFICATION','BLOCKED','DEFERRED','CANCELLED']
+  WHEN 'NEEDS_CLARIFICATION' THEN ARRAY['ANALYSIS','CANCELLED']
+  WHEN 'READY_FOR_SPECIFICATION' THEN ARRAY['OWNER_REVIEW','RETURNED_FOR_REWORK','CANCELLED']
+  WHEN 'OWNER_REVIEW' THEN ARRAY['APPROVED','RETURNED_FOR_REWORK','REJECTED','DEFERRED']
+  WHEN 'APPROVED' THEN ARRAY['PLANNED','RETURNED_FOR_REWORK']
+  WHEN 'PLANNED' THEN ARRAY['IMPLEMENTING','BLOCKED','CANCELLED']
+  WHEN 'IMPLEMENTING' THEN ARRAY['TECHNICAL_VERIFICATION','BLOCKED','CANCELLED']
+  WHEN 'TECHNICAL_VERIFICATION' THEN ARRAY['INDEPENDENT_REVIEW','RETURNED_FOR_REWORK','BLOCKED']
+  WHEN 'INDEPENDENT_REVIEW' THEN ARRAY['OWNER_ACCEPTANCE','RETURNED_FOR_REWORK','BLOCKED']
+  WHEN 'OWNER_ACCEPTANCE' THEN ARRAY['ACCEPTED','RETURNED_FOR_REWORK','DEFERRED']
+  WHEN 'ACCEPTED' THEN ARRAY['CLOSED']
+  WHEN 'DEFERRED' THEN ARRAY['TRIAGE','ANALYSIS','CANCELLED']
+  WHEN 'BLOCKED' THEN ARRAY['ANALYSIS','PLANNED','IMPLEMENTING','CANCELLED']
+  WHEN 'RETURNED_FOR_REWORK' THEN ARRAY['ANALYSIS','READY_FOR_SPECIFICATION','IMPLEMENTING','CANCELLED']
+  ELSE ARRAY[]::text[] END;
+ IF NOT NEW.status=ANY(allowed) THEN
+  RAISE EXCEPTION 'Invalid request transition' USING ERRCODE='23514';
+ END IF;
+ IF NEW.status='APPROVED' AND NOT EXISTS (
+   SELECT 1 FROM public.hub_requirement_approval a
+    WHERE a.request_id=NEW.id AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id
+ ) THEN RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514'; END IF;
+ IF NEW.status='ACCEPTED' AND (
+   EXISTS (SELECT 1 FROM public.hub_work_item w WHERE w.request_id=NEW.id AND w.status<>'DONE')
+   OR NOT EXISTS (SELECT 1 FROM public.hub_owner_decision d
+     WHERE d.request_id=NEW.id AND d.org_id=NEW.org_id AND d.product_id=NEW.product_id
+       AND d.decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS'))
+ ) THEN RAISE EXCEPTION 'Owner decision and completed work required' USING ERRCODE='23514'; END IF;
+ NEW.version := OLD.version + 1;
+ NEW.updated_at := clock_timestamp();
+ RETURN NEW;
+END $$;
+CREATE TRIGGER hub_request_transition BEFORE UPDATE OF status ON hub_improvement_request
+ FOR EACH ROW EXECUTE FUNCTION hub_request_transition_guard();
