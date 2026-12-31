@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import postgres from "postgres";
 import {
-  assertCanStartWork, assertExpectedVersion, assertIndependentReview, assertOwner,
+  assertCanStartWork, assertExpectedVersion, assertOwner,
   assertRequestTransition, assertWorkItemTransition, type RequestStatus, type WorkItemStatus,
   WorkflowError,
 } from "./workflow";
@@ -17,7 +17,7 @@ const canonical = (value:unknown):string => {
     const record=value as Record<string,unknown>;
     return `{${Object.keys(record).sort().map(k=>JSON.stringify(k)+":"+canonical(record[k])).join(",")}}`;
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 };
 export const digest = (value:unknown):string =>
   createHash("sha256").update(canonical(value)).digest("hex");
@@ -272,7 +272,9 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
     const [existing]=await tx`SELECT request_sha256,response_status,response_body FROM hub_idempotency
       WHERE org_id=${input.orgId} AND actor_id=${input.actorId}
         AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation} FOR UPDATE`;
-    if(existing){
+    if(existing && new Date(existing.expires_at).getTime() <= Date.now()) {
+      await tx`DELETE FROM hub_idempotency WHERE id=${existing.id}`;
+    } else if(existing) {
       if(existing.request_sha256!==requestSha) throw new WorkflowError("IDEMPOTENCY_CONFLICT","Idempotency key was already used with a different payload");
       return {status:Number(existing.response_status),body:existing.response_body as T,replayed:true};
     }
