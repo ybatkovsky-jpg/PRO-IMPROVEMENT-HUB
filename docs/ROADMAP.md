@@ -5,10 +5,10 @@ This roadmap is a proposal. Each phase requires discovery, acceptance criteria, 
 ## Phase 0 — Foundation
 - [x] Repository and product baseline.
 - [x] Product vision, architecture direction, delivery protocol.
-- [ ] Independent architecture review.
-- [ ] Threat model and data classification.
-- [ ] Technology/deployment ADR.
-- [ ] MVP requirements and acceptance matrix.
+- [x] Independent architecture review (ACCEPT WITH REQUIRED CLARIFICATIONS; see review report).
+- [x] Draft MVP threat model (hosting, identity, AI-provider, and retention decisions remain open).
+- [x] Provisional technology ADR; implementation spike and owner approval still required.
+- [x] MVP requirements and acceptance matrix drafted; owner approval still required.
 
 ## Phase 1 — Product registry and feedback
 - Product registry and versioned product profiles.
