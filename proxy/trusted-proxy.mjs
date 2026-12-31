@@ -9,7 +9,7 @@ const protectedRoutes = new Map([
   ["/api/owner","owner"],
 ]);
 const bodyLimit = 16 * 1024;
-const blockedHeaders = /^(?:x-hub-|x-forwarded-|forwarded$|x-real-ip$|x-original-url$|x-rewrite-url$|connection$|keep-alive$|proxy-connection$|transfer-encoding$|upgrade$|te$|trailer$)$/i;
+const blockedHeaders = /^(?:x-hub-.*|x-forwarded-.*|forwarded$|x-real-ip$|x-original-url$|x-rewrite-url$|connection$|keep-alive$|proxy-connection$|transfer-encoding$|upgrade$|te$|trailer$)$/i;
 
 export function normalizePeerAddress(address) {
   if (typeof address !== "string") return null;
