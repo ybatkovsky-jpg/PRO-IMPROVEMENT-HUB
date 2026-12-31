@@ -164,3 +164,12 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - Implementation will start with SP-03A schema/domain services, then SP-03B API/authorization, then SP-03C browser acceptance.
 - Mandatory invariants: immutable original feedback, immutable approved requirement versions, atomic state transition + audit, idempotency, optimistic concurrency, dependency cycle prevention, reviewer/implementer separation, separate owner acceptance.
 - All work remains on a dedicated branch with disposable PostgreSQL CI; no production/main/live integrations.
+
+
+## SP-02C–K — VERA second-pass review checkpoint
+- Internal focused security review recorded in `docs/SP-02C-J-STACK-REVIEW.md`. This is separate from the implementation pass, but is not an external penetration test or third-party certification.
+- PR #6–14 remain Draft; a fresh GitHub check found no formal review submissions or inline review threads on the stack.
+- SP-02J code candidate `513cfd7`: CI #67 / 53008422480 SUCCESS; docs head `e5dd5bc2b5ca61b71f7ab184beb3d0c2e1b8f18f`: CI #68 / 53008974844 SUCCESS.
+- SP-02K code candidate `416d15b3db0158309006468dc12ae076133f37f3`: CI #80 / 53012886408 SUCCESS; docs head `77c188d1bf81478167f574816a68fc0bd6aee106`: CI #81 / 53013471288 SUCCESS.
+- CI #80/#81: 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention role preflight, retention/audit checks, 12/12 restore and restored HTTPS MFA login.
+- Verdict: ACCEPTED WITH CONDITIONS for isolated prototype only. Operational pilot remains HOLD pending real reverse proxy, hosting/data residency, key/backup custody, approved retention and external security review.
