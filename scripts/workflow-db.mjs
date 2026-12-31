@@ -13,11 +13,11 @@ async function denied(promise, codes=["42501","23514","23503","23505"]) {
 try {
   const org = randomUUID(), product = randomUUID();
   const [owner] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"owner_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"owner_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   const [worker] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"worker_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"worker_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   const [reviewer] = await db`INSERT INTO hub_account(login,password_hash) VALUES
-    (${"reviewer_"+org.slice(0,8)},"fixture") RETURNING id`;
+    (${"reviewer_"+org.slice(0,8)},${"fixture"}) RETURNING id`;
   await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Workflow integration')`;
   await db`INSERT INTO hub_membership(account_id,org_id,is_owner) VALUES
     (${owner.id},${org},true),(${worker.id},${org},false),(${reviewer.id},${org},false)`;
@@ -69,6 +69,7 @@ try {
     VALUES (${org},${product},${w1.id},${w2.id},${owner.id})`;
   await denied(db`INSERT INTO hub_work_item_dependency(org_id,product_id,predecessor_id,successor_id,created_by)
     VALUES (${org},${product},${w2.id},${w1.id},${owner.id})`);
+  await db`UPDATE hub_work_item SET status='READY' WHERE id=${w2.id}`;
   await denied(db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w2.id}`);
 
   await db`UPDATE hub_work_item SET status='READY' WHERE id=${w1.id}`;
