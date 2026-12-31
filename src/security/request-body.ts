@@ -12,7 +12,10 @@ export async function readJsonBody(
 
   const length = request.headers.get("content-length");
   if (length !== null) {
-    if (!/^(0|[1-9]\d*)$/.test(length)) return { ok: false, status: 400 };
+    if (!/^\d+$/.test(length)) {
+      await request.body?.cancel().catch(() => undefined);
+      return { ok: false, status: 400 };
+    }
     const declared = Number(length);
     if (!Number.isSafeInteger(declared)) {
       await request.body?.cancel().catch(() => undefined);
