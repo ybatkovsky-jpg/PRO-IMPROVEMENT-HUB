@@ -7,7 +7,7 @@ export interface RuntimeConfig {
 }
 
 export function readRuntimeConfig(
-  source: NodeJS.ProcessEnv = process.env,
+  source: Readonly<Record<string, string | undefined>> = process.env,
 ): RuntimeConfig {
   const rawEnv = source.NODE_ENV ?? "development";
   if (!["development", "test", "production"].includes(rawEnv)) {
