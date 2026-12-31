@@ -145,7 +145,7 @@ describe("SP-03A transactional workflow service",()=>{
     const expiredKey="sp03a-idempotency-expired-001";
     await db`INSERT INTO hub_idempotency(
       org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,created_at,expires_at
-    ) VALUES (${scope.orgId},${scope.actorId},${expiredKey},"test.expired",${"a".repeat(64)},201,
+    ) VALUES (${scope.orgId},${scope.actorId},${expiredKey},${"test.expired"},${"a".repeat(64)},201,
       ${db.json({expired:true})}::jsonb,now()-interval '2 days',now()-interval '1 day')`;
     let calls=0;
     const result=await executeIdempotent(db,{...scope,idempotencyKey:expiredKey,
