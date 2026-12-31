@@ -51,3 +51,6 @@ CI #98 completed all prior checks, 26-table restore and restored MFA login, then
 ## CI #103 failure analysis and correction
 
 CI #103 passed the 26-table restore and restored MFA login, then the workflow DB invariant script exposed a migration trigger defect: `hub_require_owner_actor()` referenced `NEW.version`, but the trigger is attached to `hub_requirement_approval`, which has `requirement_version_id` and no `version` column. The trigger now resolves the selected requirement version by its FK and verifies that its version number is the latest for the same tenant/request. The DB harness now explicitly creates v1 and v2, rejects owner approval of stale v1, approves v2, and rejects non-owner approval. Work items and owner decision use the latest approved version. CI #103 is excluded; full rerun required.
+
+
+The database integration fixture now creates two immutable requirement versions, gives each its own acceptance criterion, proves the older version cannot be approved, approves only the latest version, and rejects approval by a non-owner. The work items and final owner decision are pinned to the latest approved version.

@@ -55,6 +55,9 @@ try {
   const [latestVersion] = await db`INSERT INTO hub_requirement_version(
     request_id,org_id,product_id,version,rationale,content_sha256,created_by
   ) VALUES (${request.id},${org},${product},2,'Latest requirement version',${hash('req-v2')},${owner.id}) RETURNING id`;
+  await db`INSERT INTO hub_acceptance_criterion(
+    requirement_version_id,request_id,org_id,product_id,criterion_key,scenario,expected_result,verification_method
+  ) VALUES (${latestVersion.id},${request.id},${org},${product},'AC-02','Given the latest requirement','Only latest version is approved','PostgreSQL trigger')`;
   await denied(db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
     VALUES (${reqVersion.id},${request.id},${org},${product},${owner.id})`);
   await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)

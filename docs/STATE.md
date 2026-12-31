@@ -187,3 +187,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #103 / run 53018914792 on `4f9f85b`: migration/restore 26/26 and restored MFA login passed; workflow DB test exposed `NEW.version` reference on approval row (no such field). Trigger now checks `NEW.requirement_version_id` against latest tenant-scoped version; DB test covers stale v1 rejection, v2 approval and non-owner rejection. CI #103 excluded; new full CI required.
+
+
+- CI #103 / run 53018914792 on `4f9f85b`: after exact SQLSTATE 0A000 assertion fix, the DB workflow harness uncovered a real migration defect: approval trigger referenced nonexistent `NEW.version`. The trigger is corrected to join `NEW.requirement_version_id` and compare its version to the latest tenant-scoped version. Added DB test for stale v1 rejection, latest v2 approval (with its own acceptance criterion) and non-owner rejection. CI #103 excluded; full rerun required.
