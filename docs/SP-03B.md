@@ -167,3 +167,17 @@ Remaining SP-03B resource and command routes are still OPEN; this acceptance doe
 ## SP-03B requests and requirements API — implementation in progress — 2027-01-01
 
 Added versioned API routes for request create/list/detail and requirement-version list/create/owner-approve. All mutations require Idempotency-Key, execute through transaction-scoped service functions, and use the shared fail-closed trusted-proxy/global/source quota middleware. The request route receives its own `requests` quota label through migration `db/010-requests-api-rate-limit.sql`; existing limits are unchanged. Browser tests cover request create/replay/conflict/list/detail, requirement version create/replay/list, owner approval/replay, one row/one audit invariants and exact quota counters. Full CI on the current exact HEAD is required.
+
+
+## SP-03B request and requirements APIs — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback, request collection/detail, immutable requirement version list/create and owner approval APIs only. Overall SP-03B remains IN PROGRESS.**
+
+- Exact implementation HEAD: `02cd1a1f04835afd7becd8b6859cfbf1488ea3f1`.
+- PR #21 CI #160 / run `53033053059` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS markers PASS: bootstrap/recovery; feedback create/list, same-key replay, changed-payload conflict, concurrent idempotent feedback submission, auth/scope/validation/audit, proxy fail-closed and quota counters; request create/replay/conflict/list/detail; requirement version create/replay/list/criteria readback; owner approval and approval replay; one request row/audit event, one requirement version/audit event, one approval/audit row; no cross-tenant access or forged scope; 16 KiB body limits.
+- PostgreSQL restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
+- Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
+- PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.

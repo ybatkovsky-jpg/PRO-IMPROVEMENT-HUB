@@ -139,3 +139,17 @@ PR #17 is 33 commits ahead / 0 behind PR #15; both are mergeable and remain Draf
 The feedback GET/POST slice is **ACCEPTED WITH CONDITIONS** for the isolated synthetic prototype only. PR #21 exact candidate `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd` passed CI #140 / run `53029504099`: audit 0, lint/typecheck/build PASS, 85/85 unit tests, PostgreSQL service integration 3/3, SP-03A DB invariants, HTTPS browser/security checks, 26/26 restore and restored MFA login/demotion/logout. Feedback create/replay/conflict/list, single-row/single-audit atomicity, proxy fail-closed, quota counters and cross-tenant/forged-scope denials were verified.
 
 This is not whole SP-03B acceptance. Annotation/link, request, requirement, work-item, dependency, evidence, review, owner-decision and audit APIs remain OPEN. Continue SP-03B API resource families before SP-03C browser acceptance. No main merge, production migration or deployment is authorized.
+
+
+## SP-03B request and requirements APIs — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback, request collection/detail, immutable requirement version list/create and owner approval APIs only. Overall SP-03B remains IN PROGRESS.**
+
+- Exact implementation HEAD: `02cd1a1f04835afd7becd8b6859cfbf1488ea3f1`.
+- PR #21 CI #160 / run `53033053059` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS markers PASS: bootstrap/recovery; feedback create/list, same-key replay, changed-payload conflict, concurrent idempotent feedback submission, auth/scope/validation/audit, proxy fail-closed and quota counters; request create/replay/conflict/list/detail; requirement version create/replay/list/criteria readback; owner approval and approval replay; one request row/audit event, one requirement version/audit event, one approval/audit row; no cross-tenant access or forged scope; 16 KiB body limits.
+- PostgreSQL restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
+- Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
+- PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
