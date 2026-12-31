@@ -15,7 +15,7 @@ export class LocalSessions {
   constructor(
     private db: Sql,
     private key: Uint8Array,
-    private secretFor: (id: string) => string | undefined,
+    private secretFor: (id: string, box: string | null) => string | undefined | Promise<string | undefined>,
   ) {
     if (key.length < 32) throw new Error("Missing session key");
   }
@@ -24,13 +24,14 @@ export class LocalSessions {
     if (!login.trim() || login.length > 200 || !password || password.length > 512 ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(org) || !/^\d{6}$/.test(code)) return null;
 
-    const [user] = await this.db`SELECT id, password_hash, auth_version,
+    const [user] = await this.db`SELECT id, totp_box, password_hash, auth_version,
       locked_until > now() AS locked FROM hub_account
-      WHERE login = ${login.trim().toLowerCase()} AND NOT disabled`;
+      WHERE login = ${login.trim().toLowerCase()} AND NOT disabled
+      AND NOT EXISTS (SELECT 1 FROM hub_activation WHERE account_id=hub_account.id)`;
     if (user?.locked) return null;
     const valid = await verify(user?.password_hash ?? await (fallback ??= dummy()), password);
     if (!user) return null;
-    const secret = this.secretFor(user.id);
+    const secret = valid ? await this.secretFor(user.id, user.totp_box) : undefined;
     const timestamp = Date.now();
     const step = Math.floor(timestamp / 30000);
     const verified = valid && secret && new TOTP({ secret, period: 30 })

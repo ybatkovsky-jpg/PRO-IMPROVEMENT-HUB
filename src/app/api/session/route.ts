@@ -1,18 +1,18 @@
 import type { NextRequest } from "next/server";
-import postgres from "postgres";
+import { config } from "@/security/access-db";
+import { unseal } from "@/security/access";
 import { LocalSessions } from "@/security/local-session";
 import { sessionHttp } from "@/security/session-http";
 
 let sessions: LocalSessions | undefined;
 
 function service() {
-  const { HUB_ORIGIN, HUB_SESSION_KEY, HUB_TOTP_SECRETS, DATABASE_URL } = process.env;
-  if (!HUB_ORIGIN?.startsWith("https://") || !DATABASE_URL || !HUB_TOTP_SECRETS ||
-      !HUB_SESSION_KEY || !/^[a-f0-9]{64}$/.test(HUB_SESSION_KEY)) return null;
+  const env = config();
+  if (!env) return null;
   if (!sessions) {
-    const secrets = JSON.parse(HUB_TOTP_SECRETS);
-    sessions = new LocalSessions(postgres(DATABASE_URL, { max: 5 }),
-      Buffer.from(HUB_SESSION_KEY, "hex"), id => secrets[id]);
+    const legacy = JSON.parse(process.env.HUB_TOTP_SECRETS ?? "{}");
+    sessions = new LocalSessions(env.db, env.signing,
+      (id, box) => box ? unseal(id, box, env.key) : legacy[id]);
   }
   return sessions;
 }

@@ -28,6 +28,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     await db`CREATE SCHEMA ${db(schema)}`;
     await db`SET search_path TO ${db(schema)}`;
     await db.unsafe(await readFile("db/001-local-auth.sql", "utf8"));
+    await db.unsafe(await readFile("db/002-access.sql", "utf8"));
     digest = await hash(password);
   });
 
