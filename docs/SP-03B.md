@@ -186,3 +186,12 @@ Added versioned API routes for request create/list/detail and requirement-versio
 ## Feedback annotations and request links — implementation in progress — 2027-01-01
 
 Added `GET /api/v1/feedback/{feedbackId}`, `POST /api/v1/feedback/{feedbackId}/annotations` and `POST /api/v1/feedback/{feedbackId}/links`. Reads are tenant/product scoped; annotation requires `feedback:annotate`; linking requires `request:draft` and verifies the target request belongs to the same organization/product. Both mutations require Idempotency-Key and write the append-only annotation/link plus audit in the same transaction. Browser tests cover create/replay/detail readback and exactly one annotation/link/audit record. Full CI on exact current HEAD required.
+
+
+## Feedback annotation and request-link APIs — verified with conditions — 2027-01-01
+
+Exact PR #21 candidate `93deb809e5cc07b3f25d06ea22790643ad69ad26`; CI #165 / run `53033971030` SUCCESS. Unit 85/85, PostgreSQL service integration 3/3, audit 0, lint/typecheck/build, HTTPS browser/security matrix, 26/26 restore and restored MFA PASS.
+
+Verified: feedback detail GET with tenant/product-scoped annotations and linked request summaries; append-only annotation POST authorized by `feedback:annotate`; link POST authorized by `request:draft` with same-org/product target lookup; idempotent replay; one annotation/link row and one audit event per command. Composite foreign keys and append-only triggers remain active. No new DB grants or migrations were needed.
+
+Overall SP-03B remains IN PROGRESS. Request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs remain OPEN.

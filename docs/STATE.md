@@ -440,3 +440,19 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - Added feedback/request link POST, authorized by `request:draft`; request is looked up in the same org/product before mutation and DB composite FKs remain in force.
 - Both commands require Idempotency-Key and use transaction-scoped service helpers; append-only data and audit events are atomic.
 - Browser tests cover same-key replay, detail readback, and exactly one annotation/link/audit record. Current exact-head CI required; not yet accepted.
+
+
+## SP-03B feedback annotations and request links — verified candidate — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback detail, append-only annotation and feedback/request link APIs in isolated synthetic prototype only.**
+
+- Exact PR #21 candidate HEAD: `93deb809e5cc07b3f25d06ea22790643ad69ad26`.
+- CI #165 / run `53033971030` — SUCCESS on exact SHA.
+- Dependency audit 0; lint/typecheck/production build PASS; unit suite 85/85 across 12 files; PostgreSQL service integration 3/3.
+- Browser marker `SP-03B feedback annotations, request links and detail API PASS`.
+- Feedback detail GET returns only org/product-scoped feedback, annotations and linked requests.
+- Annotation POST requires `feedback:annotate`; link POST requires `request:draft`, validates the target request in the same org/product and retains composite DB FKs.
+- Both commands require Idempotency-Key; same-key replay returns the same resource. Exactly one annotation row, one link row, and one audit event for each command were verified.
+- Feedback concurrent idempotency, request/requirements APIs, owner approval, proxy fail-closed, quota, tenant scope, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+- Remaining SP-03B APIs OPEN: request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs. Full SP-03B is not accepted.
+- PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
