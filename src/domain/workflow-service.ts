@@ -81,12 +81,11 @@ export async function createRequest(db:Sql,input:ActorScope & {
   return db.begin(tx=>createRequestInTransaction(tx,input));
 }
 
-export async function createRequirementVersion(db:Sql,input:ActorScope & {
+export async function createRequirementVersionInTransaction(tx:Sql,input:ActorScope & {
   requestId:string; rationale:string; scopeIn:unknown[]; scopeOut:unknown[];
   assumptions?:unknown[]; openQuestions?:unknown[]; risk?:Record<string,unknown>;
   criteria:Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>;
 }) {
-  return db.begin(async tx=>{
     const [request]=await tx`SELECT id,status FROM hub_improvement_request
       WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     if(!request) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
@@ -116,8 +115,12 @@ export async function createRequirementVersion(db:Sql,input:ActorScope & {
   });
 }
 
-export async function approveRequirementVersion(db:Sql,input:ActorScope & {requestId:string;requirementVersionId:string}) {
-  return db.begin(async tx=>{
+
+export async function createRequirementVersion(db:Sql,input: Parameters<typeof createRequirementVersionInTransaction>[1]) {
+  return db.begin(tx=>createRequirementVersionInTransaction(tx,input));
+}
+
+export async function approveRequirementVersionInTransaction(tx:Sql,input:ActorScope & {requestId:string;requirementVersionId:string}) {
     const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
     assertOwner({isOwner:membership?.is_owner===true});
     await tx`SELECT id FROM hub_improvement_request
@@ -135,6 +138,11 @@ export async function approveRequirementVersion(db:Sql,input:ActorScope & {reque
     await appendAudit(tx,{...input,action:"requirement.approve",targetType:"requirement_version",targetId:version.id,after:approval});
     return approval;
   });
+}
+
+
+export async function approveRequirementVersion(db:Sql,input: Parameters<typeof approveRequirementVersionInTransaction>[1]) {
+  return db.begin(tx=>approveRequirementVersionInTransaction(tx,input));
 }
 
 export async function createWorkItem(db:Sql,input:ActorScope & {

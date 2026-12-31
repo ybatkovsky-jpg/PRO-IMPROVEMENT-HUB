@@ -104,3 +104,24 @@ export async function authorizeProduct(
 export function invalidInput(context: ApiContext, message = "Request validation failed") {
   return apiError(context.requestId,400,"INVALID_INPUT",message);
 }
+
+
+export async function authorizeRequest(
+  context: ApiContext,
+  productId: string | null,
+  requestId: string | null,
+  action: HubAction,
+): Promise<ApiResult<{ productId: string; requestId: string }>> {
+  if (!isUuid(requestId)) return { ok:false,response:apiError(context.requestId,400,"INVALID_REQUEST_ID","A valid requestId is required") };
+  const product = await authorizeProduct(context,productId,action);
+  if (!product.ok) return product;
+  try {
+    const [request] = await context.db`SELECT id FROM hub_improvement_request
+      WHERE id=${requestId} AND org_id=${context.principal.organizationId}
+        AND product_id=${product.value.productId}`;
+    if (!request) return { ok:false,response:apiError(context.requestId,404,"NOT_FOUND","Resource not found") };
+    return { ok:true,value:{productId:product.value.productId,requestId} };
+  } catch {
+    return { ok:false,response:apiError(context.requestId,503,"UNAVAILABLE","Service unavailable") };
+  }
+}
