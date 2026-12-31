@@ -734,7 +734,7 @@ try {
   await page.goto(origin+"/board?productId="+apiProduct.id);
   await page.getByText("Final acceptance work item",{exact:true}).waitFor();
   await page.goto(origin+"/audit?productId="+apiProduct.id);
-  await page.getByText("request.owner_decision",{exact:true}).waitFor();
+  await page.getByText("request.owner_decision",{exact:true}).first().waitFor();
   console.log("SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS");
 
   async function signedInRole(loginName,role){
