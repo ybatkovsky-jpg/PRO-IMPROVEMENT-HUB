@@ -756,12 +756,14 @@ try {
   await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
   await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
   await page.getByLabel("Обоснование").fill("Фиксация минимального браузерного acceptance scope.");
-  await page.getByLabel(/Входит в объём/).fill("Рабочий экран запроса\\nОдобрение требования владельцем");
-  await page.getByLabel(/Не входит в объём/).fill("Production deployment");
+  await page.getByLabel("Входит в объём · по одному пункту на строку").fill("Рабочий экран запроса\\nОдобрение требования владельцем");
+  await page.getByLabel("Не входит в объём · по одному пункту на строку").fill("Production deployment");
   await page.getByLabel("Сценарий проверки").fill("Владелец создаёт запрос и формирует версию требований.");
   await page.getByLabel("Ожидаемый результат").fill("Сервер сохраняет неизменяемую версию и критерий.");
   await page.getByLabel("Метод проверки").fill("HTTPS browser acceptance");
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
+  await page.waitForTimeout(300);
+  if(await page.getByText("Версия 1",{exact:false}).count()===0) console.log("SP-03C requirement creation UI diagnostic",await page.locator("body").innerText());
   await page.getByText("Версия 1",{exact:false}).first().waitFor();
   await page.getByRole("button",{name:"READY_FOR_SPECIFICATION",exact:true}).click();
   await page.getByRole("button",{name:"OWNER_REVIEW",exact:true}).click();
