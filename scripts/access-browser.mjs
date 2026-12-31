@@ -570,10 +570,10 @@ try {
   await page.locator("select").selectOption("analyst");
   await click("Применить");
   await page.getByText("Мебель · Без доступа → Аналитик").waitFor();
-  await page.setViewportSize({width:390,height:844});
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator("select").selectOption("none");
   await click("Применить");
   await page.getByText("Мебель · Аналитик → Без доступа").waitFor();
