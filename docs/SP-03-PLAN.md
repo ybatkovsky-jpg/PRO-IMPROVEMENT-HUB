@@ -110,3 +110,8 @@ No arbitrary status PATCH. All transitions are named commands validated against 
 ## Exit criteria
 
 SP-03 is not accepted until all mandatory invariants and end-to-end browser scenarios pass. Any unimplemented endpoint, missing negative test, skipped mandatory gate or unverified DB behavior remains OPEN. Technical acceptance does not authorize production rollout.
+
+
+## Implementation status (2027-01-01)
+
+SP-03A is split across primary PR #17 and remediation PR #19 (not #18; #18 is SP-02M). PR #17's original CI #97 failed. PR #19 carries the fixes and is being fully revalidated. The remediation must be integrated into the PR #17 head branch and CI rerun before SP-03A is accepted. Do not start SP-03B API work until this exit gate passes.

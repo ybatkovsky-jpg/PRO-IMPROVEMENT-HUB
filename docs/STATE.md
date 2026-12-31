@@ -173,3 +173,12 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - SP-02K code candidate `416d15b3db0158309006468dc12ae076133f37f3`: CI #80 / 53012886408 SUCCESS; docs head `77c188d1bf81478167f574816a68fc0bd6aee106`: CI #81 / 53013471288 SUCCESS.
 - CI #80/#81: 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention role preflight, retention/audit checks, 12/12 restore and restored HTTPS MFA login.
 - Verdict: ACCEPTED WITH CONDITIONS for isolated prototype only. Operational pilot remains HOLD pending real reverse proxy, hosting/data residency, key/backup custody, approved retention and external security review.
+
+
+## SP-03 parent stack status — 2027-01-01
+
+- Parent plan: PR #15 / `spike/sp-03-transactional-workflow` (Draft, based on SP-02K).
+- SP-03A primary implementation: PR #17 / `spike/sp-03a-workflow-core`, currently original head `28bc016`; CI #97 failed and must not be treated as accepted.
+- SP-03A remediation: PR #19 / `spike/sp-03a-workflow-core-r2`, stacked on PR #17. CI #103/#105/#107 exposed and corrected the approval trigger and test-fixture defects; current candidate `95b9024`, CI #109 running. No SP-03A acceptance until full current-head CI and PR #17 synchronized CI are green.
+- SP-02L PR #16 has a conditional technical acceptance; SP-02M PR #18 has current-head CI #106 SUCCESS for synthetic multi-process quotas. Neither is production approval; external security/operational release gates remain OPEN.
+- No PR merge, main change, production migration or deployment is authorized.
