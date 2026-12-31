@@ -458,6 +458,15 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
 
 
+## SP-03B request lifecycle transitions — current candidate — 2027-01-01
+
+- Added POST `/api/v1/requests/[requestId]/transition`; all state changes are named commands, not arbitrary PATCH.
+- Requires positive expectedVersion, valid RequestStatus, non-empty reason and Idempotency-Key.
+- Uses transaction-scoped service command with state-machine validation, optimistic concurrency and atomic audit append.
+- Owner-only status targets (APPROVED, REJECTED, OWNER_ACCEPTANCE, ACCEPTED, CLOSED) require `request:approve`; analyst/owner legal workflow transitions require `request:draft`.
+- Browser tests cover five legal transitions, same-key replay, stale-version 409 and no extra audit on rejected stale write. Exact quota expectations updated. Current exact-head CI required; not yet accepted.
+
+
 ## SP-03B.3 — work-item API — IN PROGRESS — 2027-01-01
 
 - Draft PR #24, branch spike/sp-03b-work-item-api, based on SP-03B API baseline exact candidate 02cd1a1f04835afd7becd8b6859cfbf1488ea3f1 (CI #160 / run 53033053059 SUCCESS).

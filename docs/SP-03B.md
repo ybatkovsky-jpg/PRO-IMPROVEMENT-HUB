@@ -197,6 +197,11 @@ Verified: feedback detail GET with tenant/product-scoped annotations and linked 
 Overall SP-03B remains IN PROGRESS. Request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs remain OPEN.
 
 
+## Request lifecycle transition API — implementation in progress — 2027-01-01
+
+Added `POST /api/v1/requests/{requestId}/transition`. The command requires expectedVersion, a named RequestStatus, a reason and Idempotency-Key. It delegates to a transaction-scoped domain command, checks the current state and optimistic version, writes the transition and audit atomically, and never exposes arbitrary status PATCH. Transitions into APPROVED, REJECTED, OWNER_ACCEPTANCE, ACCEPTED and CLOSED require the owner-only `request:approve` action; other legal transitions use `request:draft`. Browser acceptance covers DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED, same-key replay and stale-version 409 with no state/audit mutation. Full exact-head CI required.
+
+
 ## SP-03B.3 — work-item API implementation slice
 
 Draft PR #24 (`spike/sp-03b-work-item-api`) builds on the accepted feedback/request/requirements API baseline. Scope:
