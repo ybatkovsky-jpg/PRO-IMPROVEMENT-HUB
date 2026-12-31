@@ -58,7 +58,8 @@ export default function RequestsPage(){
         <div className="workspace-form-actions"><span>Ключ формируется автоматически</span><button disabled={busy}>{busy?"Сохранение…":"Создать черновик"}</button></div>
         {notice&&<p className="workspace-success" role="status">{notice}</p>}{error&&<p className="workspace-error" role="alert">{error}</p>}
       </form>}
-      {!canDraft&&<p className="workspace-state">Создание запросов доступно владельцу организации и аналитику. Вы можете просматривать запросы продукта.</p>}\n      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={loading||busy} onClick={()=>{setLoading(true);void load(productId).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
+      {!canDraft&&<p className="workspace-state">Создание запросов доступно владельцу организации и аналитику. Вы можете просматривать запросы продукта.</p>}
+      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={loading||busy} onClick={()=>{setLoading(true);void load(productId).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
       {loading?<p className="workspace-state">Загрузка…</p>:!items.length?<div className="workspace-empty"><h3>Запросов пока нет</h3><p>Создайте первый запрос на улучшение.</p></div>:
         <div className="workspace-list">{items.map(item=><Link className="workspace-row workspace-request-row" href={"/requests/"+item.id} key={item.id}>
           <div className="workspace-row-meta"><span>{item.request_key}</span><time>{date(item.updated_at)}</time></div>
