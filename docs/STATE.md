@@ -156,3 +156,20 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - CI #80 / run 53012886408 — SUCCESS: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build; HTTPS Chrome production proxy-required matrix; JSON 16 KiB limits on all three POST routes; database-backed operator and retention CLI preflight; retention/audit preservation; 12/12 restore tables; restored-cluster HTTPS MFA login, demotion and logout.
 - CI #76 was green before production proxy default was enforced. CI #77 exposed invalid-mode masking; CI #78 exposed a restored-login harness that bypassed the production proxy and a false-green assertion. Both are excluded from acceptance evidence. CI #79 passed signed-proxy restored login. CI #80 adds explicit catch/finally failure propagation and passes without assertion errors.
 - PR #14 remains Draft, stacked on PR #13. No merge, production migration or deployment. Independent security review and owner approval remain required.
+
+
+## SP-02K — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated technical prototype only.**
+
+- Code candidate: `416d15b3db0158309006468dc12ae076133f37f3`.
+- Documentation/PR head before this closure record: `77c188d1bf81478167f574816a68fc0bd6aee106`.
+- CI #80 / run 53012886408 on code candidate: SUCCESS.
+- CI #81 / run 53013471288 on documentation head: SUCCESS.
+- Both full runs: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build PASS; HTTPS Chrome PASS; production proxy-required/no-direct-fallback matrix PASS; JSON body cap 16 KiB on session/access/owner PASS; DB-backed operator and retention CLI preflight PASS; retention preview/cleanup and audit preservation PASS; 12/12 restored tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- CI #73, #77 and #78 are excluded from acceptance evidence for the documented restore-role, invalid-proxy-config and false-green restore-harness defects. Their remediations are covered by CI #79/#80/#81.
+- PR #14 remains Draft and stacked on #13. No merge, production migration, live credentials or deployment.
+
+**External gate (does not block isolated engineering):** independent external security review of PR #6–14, including source/proxy trust boundary, key custody/rotation, database privileges, restore and operational controls. No independent external sign-off is currently recorded. The review must be completed before operational pilot/merge/release; implementation of isolated follow-up packages may continue.
+
+**Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
