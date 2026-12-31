@@ -67,14 +67,20 @@ try {
   await app.prepare();
   const handler = app.getRequestHandler();
   upstreamServer = createHttpServer(handler);
-  await new Promise(resolve => upstreamServer.listen(3444,"127.0.0.1",resolve));
+  await new Promise((resolve,reject) => {
+    upstreamServer.once("error",reject);
+    upstreamServer.listen(3444,"127.0.0.1",resolve);
+  });
   server = createTrustedProxyServer({
     tlsKey:await readFile(dir + "/key.pem"),tlsCert:await readFile(dir + "/cert.pem"),
     upstreamHost:"127.0.0.1",upstreamPort:3444,
     signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
     externalHost:"127.0.0.1:3443",
   });
-  await new Promise(resolve => server.listen(3443,"127.0.0.1",resolve));
+  await new Promise((resolve,reject) => {
+    server.once("error",reject);
+    server.listen(3443,"127.0.0.1",resolve);
+  });
   const tag = deriveSourceTag("127.0.0.1",process.env.HUB_PROXY_SOURCE_KEY);
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ ignoreHTTPSErrors: true });

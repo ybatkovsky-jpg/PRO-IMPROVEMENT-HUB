@@ -11,7 +11,7 @@ import postgres from "postgres";
 process.on("uncaughtException", error => { console.error("Fatal uncaught exception", error); process.exitCode = 1; });
 process.on("unhandledRejection", reason => { console.error("Fatal unhandled rejection", reason); process.exitCode = 1; });
 
-const origin = "https://127.0.0.1:3444";
+const origin = "https://127.0.0.1:3446";
 const url = "postgres://hub_ci_web:disposable@127.0.0.1:5433/hub_restore";
 const { RUNNER_TEMP, CI_RESTORE_PASSWORD, CI_RESTORE_SECRET, CI_RESTORE_ORG } = process.env;
 if (!CI_RESTORE_SECRET || !CI_RESTORE_PASSWORD || !CI_RESTORE_ORG) throw Error("Missing test fixture");
@@ -22,7 +22,7 @@ Object.assign(process.env,{
   HUB_PROXY_REQUIRED:"true",
   HUB_PROXY_SOURCE_KEY:randomBytes(32).toString("hex"),
 });
-const app = next({dev:false,hostname:"127.0.0.1",port:3445});
+const app = next({dev:false,hostname:"127.0.0.1",port:3447});
 const db = postgres(url,{max:1});
 let server, upstreamServer, client;
 try {
@@ -31,14 +31,20 @@ try {
   await app.prepare();
   const handler = app.getRequestHandler();
   upstreamServer = createHttpServer(handler);
-  await new Promise(resolve => upstreamServer.listen(3445,"127.0.0.1",resolve));
+  await new Promise((resolve,reject) => {
+    upstreamServer.once("error",reject);
+    upstreamServer.listen(3447,"127.0.0.1",resolve);
+  });
   server = createTrustedProxyServer({
     tlsKey:await readFile(RUNNER_TEMP+"/key.pem"),tlsCert:await readFile(RUNNER_TEMP+"/cert.pem"),
-    upstreamHost:"127.0.0.1",upstreamPort:3445,
+    upstreamHost:"127.0.0.1",upstreamPort:3447,
     signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
-    externalHost:"127.0.0.1:3444",
+    externalHost:"127.0.0.1:3446",
   });
-  await new Promise(resolve => server.listen(3444,"127.0.0.1",resolve));
+  await new Promise((resolve,reject) => {
+    server.once("error",reject);
+    server.listen(3446,"127.0.0.1",resolve);
+  });
   client = await request.newContext({baseURL:origin,ignoreHTTPSErrors:true,extraHTTPHeaders:{Origin:origin}});
   assert.equal((await client.get("/api/ready")).status(),200);
   assert.equal((await client.get("/api/session")).status(),401);

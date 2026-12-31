@@ -191,3 +191,6 @@ SP-02L implementation status: `proxy/trusted-proxy.mjs`, CLI `proxy/server.mjs`,
 
 
 SP-02L CI #87 failed one unit assertion: the initial header deny-list regex matched the literal prefixes rather than all header names beginning with `x-hub-` and `x-forwarded-`. Corrected the expressions to match the complete prefixes. No security assertion was weakened; CI #87 is excluded. New full CI required.
+
+
+SP-02L CI #88 integration review: parent browser harness keeps the Next upstream bound to 127.0.0.1:3444 while the restored-cluster child process also attempted to bind its HTTPS edge to 3444. The child edge/upstream have been moved to 3446/3447 and both harnesses now reject listen errors explicitly. CI #88 is not acceptance evidence; next full CI validates this port isolation.
