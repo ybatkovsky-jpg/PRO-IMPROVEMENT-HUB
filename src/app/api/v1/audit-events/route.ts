@@ -13,9 +13,8 @@ function decodeCursor(value:string):Cursor|null{
   }catch{return null;}
 }
 function encodeCursor(row:{created_at:Date|string;id:string}):string{
-  return Buffer.from(JSON.stringify({
-    createdAt:new Date(row.created_at).toISOString(),id:row.id,
-  })).toString("base64url");
+  const createdAt=row.created_at instanceof Date?row.created_at:new Date(row.created_at);
+  return Buffer.from(JSON.stringify({createdAt:createdAt.toISOString(),id:row.id})).toString("base64url");
 }
 async function get(request:NextRequest){
   const auth=await authenticateApi(request);
