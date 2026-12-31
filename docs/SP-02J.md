@@ -95,4 +95,18 @@
 - неизвестное значение переменной трактуется как некорректная конфигурация (fail closed);
 - `false` оставляет direct mode для локальной разработки/тестов.
 
-Добавлены unit-проверки таблицы конфигурационных состояний и пример переменных в `.env.example`. Требуется проверить HTTP readiness и POST поведение при required=true/key missing и required=true/key valid в CI. Это отдельный hardening commit поверх CI #64; приёмка текущего head ожидает нового CI.
+Добавлены unit-проверки таблицы конфигурационных состояний и пример переменных в `.env.example`. HTTP readiness и POST при `required=true/key missing`, а также невалидном режиме проверены в HTTPS Chrome. CI #67 на head `513cfd7` — SUCCESS: 57/57 тестов, npm audit 0, lint/typecheck/build, proxy-required matrix, retention/audit, 12/12 restore tables и fresh MFA login.
+
+
+## Финальный hardening evidence — CI #67
+
+Кандидат `513cfd7f376ecad4083b82949456544cb38a2319`. [GitHub Actions CI #67](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53008422480) — SUCCESS.
+
+- 57/57 unit tests across 6 files; npm audit 0 vulnerabilities.
+- Lint, TypeScript, production build: PASS.
+- HTTPS Chrome: `HUB_PROXY_REQUIRED=true` + missing key → readiness 503 and POST 503; invalid mode → readiness 503; valid key → readiness 200. Marker: `Required proxy mode readiness and POST fail-closed matrix PASS`.
+- Database role and readiness guards: PASS.
+- Retention preview/cleanup and audit preservation: PASS.
+- Restore to separate PostgreSQL 16: 12/12 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
+
+CI #67 is the current evidence for the SP-02J branch head. CI #62 remains explicitly excluded due to the logged AssertionError.

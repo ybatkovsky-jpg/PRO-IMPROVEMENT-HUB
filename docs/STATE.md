@@ -98,4 +98,19 @@
 - Remediation 8e460e3 counts every POST before source validation and bounds denial-log writes. CI #59 passed on 8e460e3; CI #60 passed on 4c5e01b but the follow-up review found the audit-retention assertion used a fixed fixture count.
 - CI #62 on 6f1bb20 reported SUCCESS despite an AssertionError (6 actual operator audit rows vs 3 expected); this run is explicitly excluded from evidence. Commit 21bc9d1 added fatal async exception handlers and snapshot-based audit count comparison.
 - Final SP-02J candidate: e1d5876fcf77a5ced2e97b4b3bb196f3394c096f. CI #64 (run 53005010300) — SUCCESS: npm audit 0 vulnerabilities; 56/56 tests across 6 files; lint, typecheck, production build; HTTPS Chrome; retention preview/cleanup and audit preservation; restricted role tests; restore to a separate PostgreSQL 16 cluster with 12/12 table content matches; fresh MFA login after restore.
-- Internal code review completed for SP-02J; it is not an independent external sign-off. A fail-closed `HUB_PROXY_REQUIRED=true` mode is being added so missing proxy key prevents readiness and guarded POST handling. CI #64 evidence applies to e1d5876; new hardening must pass its own CI. Remaining gates: real trusted proxy implementation and source pseudonym generation, key rotation, hosting/data region, retention schedule and DBA provisioning. PR #13 remains draft; no production migration, merge, or deployment.
+- Internal code review completed for SP-02J; it is not an independent external sign-off. A fail-closed `HUB_PROXY_REQUIRED=true` mode is implemented and tested. CI #67 on 513cfd7 — SUCCESS: 57/57 tests; npm audit 0; lint/typecheck/build; HTTPS Chrome confirmed readiness 503 and POST 503 when required proxy key is missing, readiness 503 for invalid mode, and normal readiness after restoring valid config; retention/audit checks; 12/12 table restore; fresh MFA login after restore. Remaining gates: real trusted proxy implementation and source pseudonym generation, key rotation, hosting/data region, retention schedule and DBA provisioning. PR #13 remains draft; no production migration, merge, or deployment.
+
+
+## SP-02C–J stacked review checkpoint — 2027-01-01
+
+All implementation PRs #6–13 remain open Draft, stacked in order and mergeable. CI at recorded PR heads:
+- #6 SP-02C: run 52907416007 SUCCESS.
+- #7 SP-02D: run 52909756410 SUCCESS.
+- #8 SP-02E: run 52911938659 SUCCESS.
+- #9 SP-02F: run 52942319683 SUCCESS.
+- #10 SP-02G: run 52946493238 SUCCESS.
+- #11 SP-02H: run 52948333284 SUCCESS.
+- #12 SP-02I: run 52950354996 SUCCESS.
+- #13 SP-02J: final proxy-required hardening candidate 513cfd7; CI #67 / run 53008422480 SUCCESS, 57/57 tests, zero npm audit findings, HTTPS Chrome, restricted database role, retention/audit preservation, 12/12 restore tables and MFA login after restore.
+
+No formal PR reviews or inline review threads are recorded on #6–13. CI success is implementation evidence, not independent security acceptance. Do not merge the stack or enable a live pilot until an independent reviewer signs off and owner approves the operational gates. See `docs/SP-02C-J-STACK-REVIEW.md`.
