@@ -28,7 +28,7 @@ async function post(request:NextRequest) {
     });
     return apiSuccess(auth.value,result.status,result.body);
   } catch(error) {
-    if(error instanceof WorkflowError) return apiError(auth.value.requestId,403,error.code,error.message);
+    if(error instanceof WorkflowError) return apiError(auth.value.requestId,error.code==="OWNER_REQUIRED"?403:409,error.code,error.message);
     if(error&&typeof error==="object"&&"code" in error&&error.code==="23505")
       return apiError(auth.value.requestId,409,"ALREADY_APPROVED","Requirement version has already been approved");
     if(process.env.CI) console.error("Requirement approval failed",{

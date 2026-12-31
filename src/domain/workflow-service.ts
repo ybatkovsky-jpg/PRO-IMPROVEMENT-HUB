@@ -112,7 +112,6 @@ export async function createRequirementVersionInTransaction(tx:Sql,input:ActorSc
     }
     await appendAudit(tx,{...input,action:"requirement.version.create",targetType:"requirement_version",targetId:row.id,after:content});
     return row;
-  });
 }
 
 
@@ -137,7 +136,6 @@ export async function approveRequirementVersionInTransaction(tx:Sql,input:ActorS
     RETURNING *`;
     await appendAudit(tx,{...input,action:"requirement.approve",targetType:"requirement_version",targetId:version.id,after:approval});
     return approval;
-  });
 }
 
 
