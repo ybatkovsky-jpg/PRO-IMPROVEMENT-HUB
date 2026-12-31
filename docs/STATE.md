@@ -249,3 +249,14 @@ API and authorization layer, separate branch/Draft PR. No endpoint may bypass ve
 PR #20 was inspected file-by-file. Its only non-duplicate change was the append-only TRUNCATE test correction. The previous probe targeted `hub_feedback`; PostgreSQL rejected it first because dependent foreign keys exist (SQLSTATE 0A000), so the append-only trigger was not exercised. Ported the correction to the unreferenced `hub_feedback_annotation` table in PR #17 at the new candidate head. PR #20 is closed as superseded, not merged; all other remediation is already present via PR #19.
 
 CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 unit tests, service integration 2/2, audit/lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/DB fail-closed, 26/26 restore and MFA). That run predates this final test correction. The earlier unconditional SP-03A acceptance statement is therefore superseded: acceptance remains conditional on a full green CI on the corrected exact HEAD and parent-stack synchronization.
+
+
+## SP-03A current checkpoint — 2027-01-01 05:20 local
+
+- Live GitHub refs rechecked. PR #17 head is `e8a0c3516b97981416132aad472c10e5fe378cfe` on `spike/sp-03a-workflow-core`; it is a two-parent synchronization commit whose first parent is prior SP-03A head `6275290fec024ecb576066e905891ace94d0fd5c` and second parent is PR #15 head `fe4807ff6e4332fd9d55bc87e70c3634e92e905e`. Its tree retains the SP-03A candidate and resolves the parent-only README/status conflicts in favour of the newer SP-03A tree.
+- PR #20 is CLOSED, not merged. Its sole unique code correction (`TRUNCATE hub_feedback_annotation`) is present in `scripts/workflow-db.mjs` on PR #17. The PR #20 documentation/fixture context is superseded by PR #19 and current PR #17 records.
+- PR #19 is MERGED into the SP-03A feature branch only; not into main.
+- CI #114 / run `53022864700` is SUCCESS only for prior head `8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3`; it predates the append-only correction and is not evidence for current HEAD. GitHub API currently returns no workflow run for synchronized HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; combined status has no checks. Exact-HEAD CI is therefore OPEN, not passed.
+- PR #17 still reports `mergeable=false` after synchronization; do not treat stack as clean until GitHub recalculates and reports mergeable, and inspect any conflict if it remains false.
+- SP-03A verdict: NOT ACCEPTED / HOLD pending exact-HEAD full CI and mergeability confirmation. Earlier unconditional acceptance text above is superseded by this checkpoint and the final-append-only gate below.
+- No SP-03B implementation starts until SP-03A exit criteria pass. No main changes, merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
