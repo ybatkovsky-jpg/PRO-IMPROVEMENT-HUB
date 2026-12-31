@@ -602,10 +602,12 @@ try {
   const positiveCommit="a".repeat(40);
   await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,status,version,created_by)
     VALUES (${positiveRequestId},${org},${apiProduct.id},${"REQ-OWNER-"+randomUUID().slice(0,8).toUpperCase()},
-      'Positive owner acceptance','Exercise guarded owner acceptance','Reach accepted over HTTP','INDEPENDENT_REVIEW',1,${ownerMembership.account_id})`;
+      'Positive owner acceptance','Exercise guarded owner acceptance','Reach accepted over HTTP','APPROVED',1,${ownerMembership.account_id})`;
   await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
     VALUES (${positiveRequirementId},${positiveRequestId},${org},${apiProduct.id},1,
       'Positive owner acceptance requirement',${"b".repeat(64)},${ownerMembership.account_id})`;
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${positiveRequirementId},${positiveRequestId},${org},${apiProduct.id},${ownerMembership.account_id})`;
   await db`INSERT INTO hub_work_item(id,org_id,product_id,request_id,requirement_version_id,title,description,role,assignee_id,implementer_id,status,created_by)
     VALUES (${positiveWorkItemId},${org},${apiProduct.id},${positiveRequestId},${positiveRequirementId},
       'Accepted implementation','Synthetic prerequisite for final owner API acceptance','IMPLEMENTER',
@@ -618,9 +620,13 @@ try {
     VALUES (${positiveWorkItemId},${org},${apiProduct.id},${ownerMembership.account_id},'ACCEPTED',
       '[]'::jsonb,${JSON.stringify([positiveEvidenceId])}::jsonb,${positiveCommit})`;
   await db`UPDATE hub_work_item SET status='DONE' WHERE id=${positiveWorkItemId}`;
+  // Advance the synthetic request through guarded database transitions to the owner handoff boundary.
+  for (const status of ["PLANNED","IMPLEMENTING","TECHNICAL_VERIFICATION","INDEPENDENT_REVIEW"]) {
+    await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${positiveRequestId}`;
+  }
   const positiveTransitionUrl=origin+"/api/v1/requests/"+positiveRequestId+"/transition";
   const enterOwnerAcceptance=await page.request.post(positiveTransitionUrl,{
-    data:{expectedVersion:1,nextStatus:"OWNER_ACCEPTANCE",reason:"Implementation and independent review prerequisites are complete"},
+    data:{expectedVersion:5,nextStatus:"OWNER_ACCEPTANCE",reason:"Implementation and independent review prerequisites are complete"},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"positive-owner-state-enter-0001"},
   });
   assert.equal(enterOwnerAcceptance.status(),200);
@@ -635,7 +641,7 @@ try {
   assert.equal(positiveDecisionList.status(),200);
   assert.equal((await positiveDecisionList.json()).data.items.length,1);
   const acceptedRequest=await page.request.post(positiveTransitionUrl,{
-    data:{expectedVersion:2,nextStatus:"ACCEPTED",reason:"Owner accepted the independently verified delivery"},
+    data:{expectedVersion:6,nextStatus:"ACCEPTED",reason:"Owner accepted the independently verified delivery"},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"positive-request-accepted-0001"},
   });
   assert.equal(acceptedRequest.status(),200);
