@@ -6,10 +6,13 @@ on:
       - main
       - "spike/**"
       - "phase/**"
+      - "spike/**"
   pull_request:
     branches:
       - main
       - "foundation/**"
+      - "phase/**"
+      - "spike/**"
 
 permissions:
   contents: read
