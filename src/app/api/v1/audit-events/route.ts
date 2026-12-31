@@ -12,9 +12,9 @@ function decodeCursor(value:string):Cursor|null{
     return {createdAt:new Date(parsed.createdAt).toISOString(),id:parsed.id};
   }catch{return null;}
 }
-function encodeCursor(row:{created_at:Date|string;id:string}):string{
-  const createdAt=row.created_at instanceof Date?row.created_at:new Date(row.created_at);
-  return Buffer.from(JSON.stringify({createdAt:createdAt.toISOString(),id:row.id})).toString("base64url");
+function encodeCursor(row:{created_at:unknown;id:unknown}):string{
+  const createdAt=row.created_at instanceof Date?row.created_at:new Date(String(row.created_at));
+  return Buffer.from(JSON.stringify({createdAt:createdAt.toISOString(),id:String(row.id)})).toString("base64url");
 }
 async function get(request:NextRequest){
   const auth=await authenticateApi(request);
