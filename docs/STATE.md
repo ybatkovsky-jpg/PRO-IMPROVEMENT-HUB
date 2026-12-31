@@ -173,3 +173,39 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 **External gate (does not block isolated engineering):** independent external security review of PR #6–14, including source/proxy trust boundary, key custody/rotation, database privileges, restore and operational controls. No independent external sign-off is currently recorded. The review must be completed before operational pilot/merge/release; implementation of isolated follow-up packages may continue.
 
 **Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
+
+
+## SP-02L — trusted proxy boundary and key lifecycle (IN PROGRESS)
+
+- Branch: `spike/sp-02l-trusted-proxy-key-rotation`, based on SP-02K closure commit `5249b974e3a712bd7b506e2e7417eaba0fd4b29b`.
+- Draft PR will be stacked on SP-02K / PR #14.
+- Goal: close the remaining code-level trust-boundary gap without claiming an actual perimeter deployment.
+- External security review remains a separate release gate; this package is isolated and synthetic only.
+- Acceptance criteria are defined in `docs/SP-02L.md`. No production, main or live credentials.
+
+
+SP-02L implementation commit `06af5660249e8645101c3b65081d8bbd20532b80` adds the HTTPS proxy process, source pseudonym and signing-key overlap. Browser and restore harnesses are being moved behind that process; no SP-02L acceptance verdict yet.
+
+
+SP-02L implementation status: `proxy/trusted-proxy.mjs`, CLI `proxy/server.mjs`, current/previous key verification, source pseudonym unit tests and separate proxy browser/restore harness integration have been added. CI #86 is the first validation run; no SP-02L acceptance verdict is made yet.
+
+
+SP-02L CI #87 failed one unit assertion: the initial header deny-list regex matched the literal prefixes rather than all header names beginning with `x-hub-` and `x-forwarded-`. Corrected the expressions to match the complete prefixes. No security assertion was weakened; CI #87 is excluded. New full CI required.
+
+
+SP-02L CI #88 integration review: parent browser harness keeps the Next upstream bound to 127.0.0.1:3444 while the restored-cluster child process also attempted to bind its HTTPS edge to 3444. The child edge/upstream have been moved to 3446/3447 and both harnesses now reject listen errors explicitly. CI #88 is not acceptance evidence; next full CI validates this port isolation.
+
+
+- CI #89 / run 53016269326 on `6b6b248a6b7adbdbe1a788ab8e53a1082f910d97` — SUCCESS: 76/76 tests; npm audit 0; lint/typecheck/build; independent HTTPS proxy in browser and restored-login flows; spoofed header stripping/source pseudonym/edge Content-Length cap; 12/12 restore and fresh MFA login. Next iteration adds chunked-edge, wrong-Host and upstream-failure scenarios; SP-02L is not yet accepted.
+
+
+## SP-02L — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated reference proxy and synthetic boundary tests only.**
+
+- Candidate: `c87bc14bf8e7d258d9b2239d6796a62526b48435`.
+- CI #90 / run 53016827332 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; HTTPS Chrome through a separate proxy process; spoofed header stripping and HMAC source pseudonym; Content-Length/chunked edge body limits; wrong Host 421; upstream error 502; key overlap/retirement tests; operator/retention guards; 12/12 restore; fresh MFA login after restore.
+- CI #87 excluded: header-prefix regex defect. CI #88 excluded: restore child port collision/timeout. Fixes are included and verified by #89/#90.
+- PR #16 remains Draft, stacked on #14. No merge, production deployment, live credentials or owner release approval.
+
+External security review, real public perimeter/WAF/DDoS controls, hosting/data region, secret custody, off-site encrypted backup/RPO/RTO and DBA-approved retention remain external/owner gates. They do not block isolated engineering.

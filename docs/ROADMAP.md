@@ -50,3 +50,9 @@ This roadmap is a proposal. Each phase requires discovery, acceptance criteria, 
 ## MVP exit criteria
 
 A pilot product completes one request end-to-end: feedback → drafted/approved requirement → scoped work item → implementation in authorized branch → test evidence → independent review → owner acceptance. All steps are auditable; no production action occurs implicitly.
+
+## Security engineering continuation — SP-02L
+
+SP-02L closes the remaining implementation-level gap identified by the SP-02C–K review: the app verifies HMAC proxy assertions, but prior browser/restore tests generated them inside the test server rather than crossing a separately running trust boundary.
+
+Scope: a fixed-upstream HTTPS edge proxy, removal of client-supplied forwarding/assertion headers, source-IP pseudonymization with a separate HMAC salt, bounded request bodies, current/previous signing-key overlap, and browser/restore integration through the proxy. This is a reference implementation and synthetic perimeter test, not a production deployment or independent security certification.
