@@ -208,3 +208,18 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #112 / run 53022112274: postgres-js `tx.json` wrapper was correct but its public type requires recursive `JSONValue`, while service inputs are typed as `unknown[]`/records. Added a strict JSON normalization helper: JSON.stringify validates serializability, JSON.parse produces a JSON-compatible value, then `tx.json` binds it. No JSONB constraints changed. CI #112 excluded; full rerun required.
+
+
+## SP-03A remediation PR #19 — validated (2027-01-01)
+
+**PR #19 verdict: ACCEPTED AS REMEDIATION CANDIDATE, pending integration into PR #17 and synchronized PR #17 CI.**
+
+- Candidate: `6c316774fcccaaf781b4d4794a5967396625259a`.
+- CI #113 / run 53022352192 — SUCCESS.
+- npm audit: 0 vulnerabilities; lint, TypeScript, unit tests, production build: PASS.
+- Unit suite: 78/78 across 10 files.
+- Dedicated service integration suite: 2/2.
+- PostgreSQL workflow invariants: PASS, including latest requirement version approval, stale-version rejection, owner-only approvals/decisions, independent reviewer, work evidence, dependency cycle/blocking guards, audit append-only, idempotency lifecycle.
+- HTTPS browser flows and database fail-closed checks: PASS.
+- Cross-cluster restore: 26/26 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
+- PR #19 remains Draft until remediation is synchronized into PR #17. No merge to main, production migration or deployment.

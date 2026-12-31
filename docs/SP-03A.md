@@ -76,3 +76,19 @@ CI #111 stopped at TypeScript because postgres-js deliberately requires explicit
 
 
 CI #112 stopped at TypeScript because generic domain inputs (`unknown[]`/records) were not assignable to postgres-js `JSONValue`. A strict normalizer now JSON-serializes and parses inputs before passing them to `tx.json`, rejecting non-serializable values and producing the recursive JSON value type. Full CI rerun required.
+
+
+## SP-03A remediation candidate acceptance — 2027-01-01
+
+**PR #19: ACCEPTED AS REMEDIATION CANDIDATE, pending integration into PR #17 and synchronized PR #17 CI.**
+
+Candidate `6c316774fcccaaf781b4d4794a5967396625259a`; CI #113 / run 53022352192 — SUCCESS:
+- npm audit 0; lint/typecheck/unit/build PASS.
+- 78/78 unit tests across 10 files.
+- Dedicated workflow-service integration suite: 2/2.
+- PostgreSQL workflow invariants PASS.
+- HTTPS browser and fail-closed DB checks PASS.
+- 26/26 cross-cluster restore tables.
+- Restored-cluster HTTPS MFA login, demotion and logout PASS.
+
+The remediation fixes the latest-requirement approval trigger, SQL evidence fixtures, JSONB snapshots and postgres-js JSONB serialization. It does not relax constraints. SP-03A itself remains unaccepted until this candidate is integrated into PR #17's branch and PR #17 receives its own full green CI. External security review remains a separate release gate.
