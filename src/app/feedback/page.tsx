@@ -55,7 +55,7 @@ export default function FeedbackPage(){
     finally{setBusy(false);}
   }
   return <main className="workspace-shell">
-    <header className="workspace-topbar"><Link href="/workspace">← Рабочее пространство</Link><Link href="/requests?productId="+encodeURIComponent(productId)}>Запросы →</Link></header>
+    <header className="workspace-topbar"><Link href="/workspace">← Рабочее пространство</Link><Link href={"/requests?productId="+encodeURIComponent(productId)}>Запросы →</Link></header>
     <section className="workspace-hero compact"><p className="eyebrow">FEEDBACK INBOX</p><h1>Обратная связь</h1><p>Исходные замечания фиксируются отдельно от запросов и не перезаписываются.</p></section>
     <section className="workspace-content">
       <form className="workspace-form" onSubmit={submit}>
