@@ -242,3 +242,12 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 ### Next package: SP-03B
 
 API and authorization layer, separate branch/Draft PR. No endpoint may bypass verified session principal, authorize() and tenant/product-scoped DB access. See the new docs/SP-03B.md acceptance contract.
+
+
+## SP-03B — implementation started (2027-01-01)
+
+- Branch: `spike/sp-03b-api-authorization`, based on SP-03A accepted-with-conditions candidate `d5b12a3b6ebb985faa917ef1edad3db8f51e09b6`.
+- Draft PR planned; no API code changes have been made yet.
+- Acceptance contract: `docs/SP-03B.md`.
+- Initial implementation order: inspect existing session/principal and authorization APIs; map route inventory; add typed request/response schemas and shared route guard; implement one vertical slice at a time; add cross-tenant/role tests before expanding endpoints.
+- No production/main/live integrations.
