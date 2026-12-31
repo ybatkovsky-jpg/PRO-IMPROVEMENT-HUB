@@ -14,8 +14,11 @@ const url = process.env.HUB_TEST_DATABASE_URL;
 if (!url || new URL(url).hostname !== "127.0.0.1" || new URL(url).pathname !== "/hub_test")
   throw Error("Disposable loopback hub_test required");
 const origin = "https://127.0.0.1:3443";
+const runtime = new URL(url);
+runtime.username = "hub_ci_web";
+runtime.password = "disposable";
 Object.assign(process.env, {
-  DATABASE_URL: url, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
+  DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
   HUB_MFA_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
@@ -33,6 +36,9 @@ async function freshCode(otp) {
 try {
   for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
+  await db.begin(async tx => {
+    await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
+  });
   const first = await issue(db,"bootstrap",login,"Browser test organization");
   org = first.organizationId;
   await assert.rejects(issue(db,"bootstrap",login,"Duplicate owner"));
@@ -46,6 +52,21 @@ try {
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ ignoreHTTPSErrors: true });
   page.setDefaultTimeout(10000);
+  async function readiness(expected) {
+    const response = await page.request.get(origin + "/api/ready");
+    assert.equal(response.status(),expected);
+    assert.deepEqual(await response.json(),{status:expected === 200 ? "ready" : "not_ready"});
+    assert.match(response.headers()["cache-control"],/no-store/);
+  }
+  await readiness(200);
+  await db`REVOKE INSERT ON hub_owner_event FROM hub_ci_web`;
+  await readiness(503);
+  await db`GRANT INSERT ON hub_owner_event TO hub_ci_web`;
+  await db`GRANT DELETE ON hub_owner_event TO hub_ci_web`;
+  await readiness(503);
+  await db`REVOKE DELETE ON hub_owner_event FROM hub_ci_web`;
+  await readiness(200);
+  console.log("Restricted database role and readiness 200/503/503/200 PASS");
   const click = name => page.getByRole("button", { name, exact: true }).click();
   const fill = (name, value) => page.locator('input[name="' + name + '"]').fill(value);
   const status = () => page.evaluate(async () => (await fetch("/api/session")).status);

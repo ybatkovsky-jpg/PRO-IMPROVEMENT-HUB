@@ -64,3 +64,7 @@ jobs:
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem"
           node scripts/access-browser.mjs
+      - name: Restore synthetic database into separate database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/ci-restore.sh
