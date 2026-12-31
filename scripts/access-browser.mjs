@@ -41,7 +41,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -72,7 +72,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname]);
+    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/")) ? "workItems" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname]);
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
@@ -340,6 +340,43 @@ try {
   assert.equal(Number(requestQuota.denied),1);
   assert.equal(Number(requestSourceQuota.attempts),7);
   console.log("SP-03B request/requirements API, owner approval and idempotency PASS");
+  const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
+  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
+  const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
+  const workItemCreate = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
+  assert.equal(workItemCreate.status(),201);
+  const workItemPayload = await workItemCreate.json();
+  const workItemId = workItemPayload.data.item.id;
+  const workItemReplay = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
+  assert.equal(workItemReplay.status(),201);
+  assert.equal((await workItemReplay.json()).data.item.id,workItemId);
+  const workItemConflict = await page.request.post(workItemsOrigin,{data:{...workItemBody,title:"Changed title"},headers:workItemHeaders});
+  assert.equal(workItemConflict.status(),409);
+  const workItemsList = await page.request.get(workItemsOrigin);
+  assert.equal(workItemsList.status(),200);
+  assert.equal((await workItemsList.json()).data.items.length,1);
+  const readyUrl = origin + "/api/v1/work-items/" + workItemId + "/transition";
+  const readyHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-ready-browser-0001"};
+  const ready = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Owner confirms work is ready"},headers:readyHeaders});
+  assert.equal(ready.status(),200);
+  const readyReplay = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Owner confirms work is ready"},headers:readyHeaders});
+  assert.equal(readyReplay.status(),200);
+  const startHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-start-browser-0001"};
+  const startWork = await page.request.post(readyUrl,{data:{expectedVersion:2,nextStatus:"IN_PROGRESS",reason:"Approved requirement and dependencies verified"},headers:startHeaders});
+  assert.equal(startWork.status(),200);
+  const stale = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Stale version must fail"},headers:{...readyHeaders,"Idempotency-Key":"work-item-stale-browser-0001"}});
+  assert.equal(stale.status(),409);
+  const [workItemRow] = await db`SELECT status,version FROM hub_work_item WHERE id=${workItemId} AND org_id=${org}`;
+  assert.equal(workItemRow.status,"IN_PROGRESS");
+  assert.equal(Number(workItemRow.version),3);
+  const [workItemCreateAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.create' AND target_id=${workItemId}`;
+  const [workItemTransitionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.transition' AND target_id=${workItemId}`;
+  assert.equal(Number(workItemCreateAudit.total),1);
+  assert.equal(Number(workItemTransitionAudit.total),2);
+  const [workItemQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied FROM hub_request_window WHERE route='workItems'`;
+  assert.equal(Number(workItemQuota.attempts),7);
+  assert.equal(Number(workItemQuota.denied),2);
+  console.log("SP-03B work-item create/list/replay/conflict, guarded transitions, stale version and atomic audit PASS");
 
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);

@@ -145,11 +145,10 @@ export async function approveRequirementVersion(db:Sql,input:ActorScope & {reque
   return db.begin(tx=>approveRequirementVersionInTransaction(tx,input));
 }
 
-export async function createWorkItem(db:Sql,input:ActorScope & {
+export async function createWorkItemInTransaction(tx:Sql,input:ActorScope & {
   requestId:string; requirementVersionId:string; title:string; description?:string;
   role:"ANALYST"|"IMPLEMENTER"|"REVIEWER"|"CONTRIBUTOR"; assigneeId?:string|null; implementerId?:string|null;
 }) {
-  return db.begin(async tx=>{
     const [row]=await tx`INSERT INTO hub_work_item(
       org_id,product_id,request_id,requirement_version_id,title,description,role,assignee_id,implementer_id,created_by
     ) VALUES (${input.orgId},${input.productId},${input.requestId},${input.requirementVersionId},
@@ -158,6 +157,11 @@ export async function createWorkItem(db:Sql,input:ActorScope & {
     await appendAudit(tx,{...input,action:"work_item.create",targetType:"work_item",targetId:row.id,after:row});
     return row;
   });
+}
+
+
+export async function createWorkItem(db:Sql,input: Parameters<typeof createWorkItemInTransaction>[1]) {
+  return db.begin(tx=>createWorkItemInTransaction(tx,input));
 }
 
 export async function transitionRequest(db:Sql,input:ActorScope & {
@@ -192,10 +196,9 @@ export async function transitionRequest(db:Sql,input:ActorScope & {
   });
 }
 
-export async function transitionWorkItem(db:Sql,input:ActorScope & {
+export async function transitionWorkItemInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; expectedVersion:number; nextStatus:WorkItemStatus; reason:string;
 }) {
-  return db.begin(async tx=>{
     const [row]=await tx`SELECT * FROM hub_work_item
       WHERE id=${input.workItemId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     if(!row) throw new WorkflowError("INVALID_TRANSITION","Work item not found in this product scope");
@@ -222,6 +225,11 @@ export async function transitionWorkItem(db:Sql,input:ActorScope & {
     await appendAudit(tx,{...input,action:"work_item.transition",targetType:"work_item",targetId:row.id,before:row,after:updated,reason:input.reason});
     return updated;
   });
+}
+
+
+export async function transitionWorkItem(db:Sql,input: Parameters<typeof transitionWorkItemInTransaction>[1]) {
+  return db.begin(tx=>transitionWorkItemInTransaction(tx,input));
 }
 
 export async function addWorkItemDependency(db:Sql,input:ActorScope & {
