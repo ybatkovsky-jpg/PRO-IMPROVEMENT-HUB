@@ -18,7 +18,6 @@ describe("request lifecycle", () => {
     expect(() => assertRequestTransition("DRAFT","ACCEPTED")).toThrow("not allowed");
   });
 });
-
 describe("work-item lifecycle", () => {
   it("keeps work completion separate from request acceptance", () => {
     expect(canTransitionWorkItem("REVIEW","DONE")).toBe(true);
@@ -29,13 +28,10 @@ describe("work-item lifecycle", () => {
     expect(() => assertWorkItemTransition("DONE","IN_PROGRESS")).toThrow(WorkflowError);
   });
 });
-
 describe("workflow gates", () => {
   it("requires an approved requirement and completed blockers before starting work", () => {
-    expect(() => assertCanStartWork({approvedRequirement:false,dependenciesComplete:true}))
-      .toThrow("approved requirement");
-    expect(() => assertCanStartWork({approvedRequirement:true,dependenciesComplete:false}))
-      .toThrow("dependencies");
+    expect(() => assertCanStartWork({approvedRequirement:false,dependenciesComplete:true})).toThrow("approved requirement");
+    expect(() => assertCanStartWork({approvedRequirement:true,dependenciesComplete:false})).toThrow("dependencies");
     expect(() => assertCanStartWork({approvedRequirement:true,dependenciesComplete:true})).not.toThrow();
   });
   it("prevents self-review", () => {
