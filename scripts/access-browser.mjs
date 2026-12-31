@@ -396,7 +396,7 @@ try {
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
-  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:${"IMPLEMENTER"}};
+  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
   const workItemCreate = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
   assert.equal(workItemCreate.status(),201);
