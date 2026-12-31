@@ -315,6 +315,20 @@ export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
   const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
     AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
   if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
+  if(input.evidenceSnapshot.length){
+    const evidenceIds=input.evidenceSnapshot.map(value=>{
+      if(!value||typeof value!=="object"||Array.isArray(value)) return null;
+      const item=value as Record<string,unknown>;
+      const id=item.evidenceId??item.id;
+      return typeof id==="string"?id:null;
+    });
+    if(evidenceIds.some(id=>!id)||new Set(evidenceIds).size!==evidenceIds.length)
+      throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot must contain unique evidence IDs");
+    const rows=await tx`SELECT id FROM hub_evidence_record WHERE work_item_id=${input.workItemId}
+      AND org_id=${input.orgId} AND product_id=${input.productId} AND id=ANY(${evidenceIds})`;
+    if(rows.length!==evidenceIds.length)
+      throw new WorkflowError("EVIDENCE_SCOPE","Every evidence snapshot entry must belong to this work item");
+  }
   const [row]=await tx`INSERT INTO hub_work_review(
     work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
   ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
