@@ -144,3 +144,19 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 ## SP-03B.1 request collection API — exact-head acceptance — 2027-01-01
 
 The request collection GET/POST slice is **ACCEPTED WITH CONDITIONS** for the isolated synthetic prototype only. PR #22 exact candidate `99a4d15043fd50ea2b416f0515c3deec957cf332` passed CI #145 / run `53030540050`: audit 0, lint/typecheck/build PASS, 85/85 unit tests, PostgreSQL service integration 3/3, HTTPS browser create/replay/conflict/list, tenant isolation, one-row/one-audit atomicity, 26/26 restore and restored MFA login/demotion/logout. Overall SP-03B remains IN PROGRESS until all route families and role/tenant/idempotency/atomicity requirements pass. No main merge or production rollout.
+
+
+## SP-03B.2 requirement version and owner approval API — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — requirement version GET/POST and owner approval POST only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- Exact CI-tested implementation HEAD: `7203c0911ead547f965ead336e7611f15451b2c8`.
+- PR #23 CI #152 / run `53032090149` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS browser marker `SP-03B requirement version create/replay/conflict/list and owner approval atomicity PASS`: requirement POST 201; identical key/payload replay 201 returns same version ID; changed payload with same key 409; GET list 200 returns acceptance criteria; owner approval 201; approval replay returns same result; exactly one requirement-version-create audit, one approval audit and one approval row.
+- Migration `db/011-requirement-api-rate-limit.sql` adds the dedicated `requirement` quota route (90/min global, 30/min per trusted source); existing limits unchanged.
+- Least privilege: API role has no UPDATE on `hub_requirement_version` or `hub_requirement_approval`; approval reads the immutable version without row-lock privilege after taking the scoped request row lock. Request row serialization preserves version/approval ordering. No version update/delete endpoint.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #151 / run `53031776226` failed because `SELECT ... FOR SHARE` on immutable `hub_requirement_version` required UPDATE privilege absent by design; changed to plain SELECT under the existing locked request transaction and added explicit no-UPDATE privilege assertions. No permission grants or guards were weakened.
+- Acceptance scope limited to requirement version list/create and owner approval. Multi-version stale approval, non-owner API denial, concurrent duplicate submission and rollback proofs remain required before this route family is fully closed. Request transition commands, work-item/evidence/review/owner-decision/audit APIs and feedback annotation/link APIs remain OPEN.
+- PR #23 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.

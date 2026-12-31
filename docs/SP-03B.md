@@ -151,6 +151,19 @@ The next browser scenario submits two identical feedback mutations concurrently 
 The concurrent duplicate feedback browser requests both returned 201 with the same item ID; the subsequent checks confirmed exactly two feedback rows and two `feedback.create` audit events across the original and concurrent keys. The harness then raised `ReferenceError: ownerId is not defined` while querying the idempotency-record count. This was a missing test-fixture variable, not an API or lock failure. The harness now resolves the owner account ID from the synthetic organization membership before the scenario and uses it in the scoped idempotency assertion. No product checks are weakened; full CI rerun required.
 
 
+## Concurrent API idempotency — verified — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback mutation idempotency, including concurrent duplicate requests.**
+
+Exact PR #21 candidate `c4ba465edbc45586bc899f670e7211001dae8aa6`; CI #146 / run `53030771141` SUCCESS. Unit 85/85, service integration 3/3, dependency audit 0, lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/security matrix, 26/26 restore and restored MFA PASS.
+
+The concurrent browser scenario sent two simultaneous POSTs with identical actor/org/operation/idempotency key/payload. Both returned HTTP 201 with the same feedback ID. Database assertions confirmed exactly one feedback row, one `feedback.create` audit event and one idempotency record for that concurrent key. Sequential replay, changed-payload 409, expired-key reclamation and runtime no-UPDATE privilege are also verified.
+
+CI #144 failed only because the browser fixture had not loaded `ownerId` for its final idempotency-row count assertion; the fixture was corrected and the full exact-head CI #146 passed. No product or security checks were weakened.
+
+Remaining SP-03B resource and command routes are still OPEN; this acceptance does not imply overall SP-03B completion or production authorization.
+
+
 ## SP-03B.1 request collection API — technical acceptance — 2027-01-01
 
 **ACCEPTED WITH CONDITIONS — GET/POST `/api/v1/requests` collection only. Overall SP-03B remains IN PROGRESS.**
@@ -162,12 +175,17 @@ Verified: create 201, same-key replay 201 returns same request ID, changed paylo
 The remainder of SP-03B is OPEN: request detail/transition commands, requirement versions and owner approval, feedback annotations/links, work items/dependencies, evidence/review, owner decisions and audit read APIs. Full role matrix, concurrent duplicate API requests and route-family negative tests remain mandatory. No production exposure authorized.
 
 
-## SP-03B.2 — requirement versions and owner approval API — next implementation slice
+## SP-03B.2 requirement version and owner approval API — exact-head acceptance — 2027-01-01
 
-Draft PR #23 (spike/sp-03b-requirements-api) is based on PR #22's request collection API. Planned endpoints:
+**Verdict: ACCEPTED WITH CONDITIONS — requirement version GET/POST and owner approval POST only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
 
-- GET /api/v1/requirements?productId=...&requestId=... — scoped immutable versions and acceptance criteria.
-- POST /api/v1/requirements?productId=...&requestId=... — create a new immutable version with scope-in/out, assumptions, open questions, risk, rationale and criteria; analyst/owner only; idempotent and atomic with audit.
-- POST /api/v1/requirements/approve?productId=...&requestId=... — owner-only approval of the exact latest version; idempotent and atomic with audit.
-
-Resource lookup is scoped by principal organization, product and request before authorization. The server applies authorize() to the scoped resource. No body-supplied actor/org/product, no update/delete, no generic status patch. Validate strict schemas and bounded arrays/text. CI must cover version ordering, immutable approved version, latest-only approval, owner denial, tenant isolation, replay/conflict, one audit event, rollback and all existing restore/security gates.
+- Exact CI-tested implementation HEAD: `7203c0911ead547f965ead336e7611f15451b2c8`.
+- PR #23 CI #152 / run `53032090149` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS browser marker `SP-03B requirement version create/replay/conflict/list and owner approval atomicity PASS`: requirement POST 201; identical key/payload replay 201 returns same version ID; changed payload with same key 409; GET list 200 returns acceptance criteria; owner approval 201; approval replay returns same result; exactly one requirement-version-create audit, one approval audit and one approval row.
+- Migration `db/011-requirement-api-rate-limit.sql` adds the dedicated `requirement` quota route (90/min global, 30/min per trusted source); existing limits unchanged.
+- Least privilege: API role has no UPDATE on `hub_requirement_version` or `hub_requirement_approval`; approval reads the immutable version without row-lock privilege after taking the scoped request row lock. Request row serialization preserves version/approval ordering. No version update/delete endpoint.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #151 / run `53031776226` failed because `SELECT ... FOR SHARE` on immutable `hub_requirement_version` required UPDATE privilege absent by design; changed to plain SELECT under the existing locked request transaction and added explicit no-UPDATE privilege assertions. No permission grants or guards were weakened.
+- Acceptance scope limited to requirement version list/create and owner approval. Multi-version stale approval, non-owner API denial, concurrent duplicate submission and rollback proofs remain required before this route family is fully closed. Request transition commands, work-item/evidence/review/owner-decision/audit APIs and feedback annotation/link APIs remain OPEN.
+- PR #23 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.

@@ -395,6 +395,21 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - No application code or security check changed; the missing fixture reference is corrected and the same count assertion remains. Full CI on corrected exact HEAD required.
 
 
+## SP-03B concurrent idempotency — verified — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback create/list/idempotency, including concurrent duplicate submissions, for isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `c4ba465edbc45586bc899f670e7211001dae8aa6`.
+- CI #146 / run `53030771141` — SUCCESS on exact SHA.
+- Dependency audit: 0; lint/typecheck/build PASS; unit suite 85/85 across 12 files; PostgreSQL service integration 3/3.
+- Concurrent browser marker: `SP-03B concurrent idempotent feedback submission PASS`. Two simultaneous POSTs with same actor/org/operation/key/payload both returned 201 with same resource ID. Exactly one feedback row, one `feedback.create` audit event and one idempotency record persisted for the concurrent key.
+- Sequential replay, changed-payload conflict 409, expired-key reclamation, no UPDATE privilege on `hub_idempotency`, missing proxy key 503, invalid HMAC 403, quota counters and tenant scope PASS.
+- HTTPS browser/security matrix, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+- CI #144's missing `ownerId` was a test-fixture error; corrected by resolving the synthetic owner membership. CI #146 verifies the unchanged assertions. CI #144 remains historical failure.
+- Scope remains limited to feedback GET/POST and idempotency. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
+- PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot; independent security review and owner operational gates remain OPEN.
+
+
 ## SP-03B.1 request collection API — exact-head acceptance — 2027-01-01
 
 **Verdict: ACCEPTED WITH CONDITIONS — request GET/POST collection slice only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
@@ -410,8 +425,17 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - PR #22 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.
 
 
-## SP-03B.2 — requirements version API — IN PROGRESS — 2027-01-01
+## SP-03B.2 requirement version and owner approval API — exact-head acceptance — 2027-01-01
 
-- Draft PR #23, branch spike/sp-03b-requirements-api, stacked on PR #22 request collection API acceptance.
-- Scope: scoped requirement version GET/POST, immutable version creation with criteria, owner-only exact-version approval command, idempotency and atomic audit, role/tenant/invalid-version negative tests.
-- No request status PATCH; no arbitrary version update/delete; no production/main changes.
+**Verdict: ACCEPTED WITH CONDITIONS — requirement version GET/POST and owner approval POST only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- Exact CI-tested implementation HEAD: `7203c0911ead547f965ead336e7611f15451b2c8`.
+- Draft PR #23 CI #152 / run `53032090149` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS browser marker `SP-03B requirement version create/replay/conflict/list and owner approval atomicity PASS`: requirement POST 201; identical key/payload replay 201 returns same version ID; changed payload with same key 409; GET list 200 returns acceptance criteria; owner approval 201; approval replay returns same result; exactly one requirement-version-create audit, one approval audit and one approval row.
+- Migration `db/011-requirement-api-rate-limit.sql` adds the dedicated `requirement` quota route (90/min global, 30/min per trusted source); existing limits unchanged.
+- Least privilege: API role has no UPDATE on `hub_requirement_version` or `hub_requirement_approval`; approval reads the immutable version without row-lock privilege after taking the scoped request row lock. Request row serialization preserves version/approval ordering. No version update/delete endpoint.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #151 / run `53031776226` failed because `SELECT ... FOR SHARE` on immutable `hub_requirement_version` required UPDATE privilege absent by design; changed to plain SELECT under the existing locked request transaction and added explicit no-UPDATE privilege assertions. No permission grants or guards were weakened.
+- Acceptance scope limited to requirement version list/create and owner approval. Multi-version stale approval, non-owner API denial, concurrent duplicate submission and rollback proofs remain required before this route family is fully closed. Request transition commands, work-item/evidence/review/owner-decision/audit APIs and feedback annotation/link APIs remain OPEN.
+- PR #23 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.
