@@ -54,9 +54,9 @@ async function post(request:NextRequest,workItemId:string) {
   const input={
     orgId:auth.value.principal.organizationId,productId:scope.value.productId,actorId:auth.value.principal.userId,
     workItemId:scope.value.workItemId,evidenceType:evidenceType as typeof evidenceTypes[number],
-    provenanceType:provenanceType as typeof provenanceTypes[number],toolName:toolName as string|null,
-    toolVersion:toolVersion as string|null,sourceUri:sourceUri as string|null,commandOrScenario:commandOrScenario as string|null,
-    targetCommitSha:targetCommitSha as string|null,environmentId:environmentId as string|null,exitCode:exitCode as number|null,
+    provenanceType:provenanceType as typeof provenanceTypes[number],toolName:toolName??undefined,
+    toolVersion:toolVersion??undefined,sourceUri:sourceUri??undefined,commandOrScenario:commandOrScenario??undefined,
+    targetCommitSha:targetCommitSha??undefined,environmentId:environmentId??undefined,exitCode:exitCode as number|null,
     artifactSha256:artifactSha256 as string|null,limitations:limitations as unknown[],
   };
   try {
