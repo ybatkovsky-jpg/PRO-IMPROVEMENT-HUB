@@ -160,3 +160,14 @@ Exact implementation HEAD `99a4d15043fd50ea2b416f0515c3deec957cf332`; PR #22 CI 
 Verified: create 201, same-key replay 201 returns same request ID, changed payload 409, list 200, one request row and one audit event, forged scope 400, cross-tenant 404, global/source quota counter 4 attempts. Migration `010-request-api-rate-limit.sql` adds only the new request quota route (120/min global, 40/min per trusted source). Request, audit and idempotency result commit through one transaction. No generic status PATCH.
 
 The remainder of SP-03B is OPEN: request detail/transition commands, requirement versions and owner approval, feedback annotations/links, work items/dependencies, evidence/review, owner decisions and audit read APIs. Full role matrix, concurrent duplicate API requests and route-family negative tests remain mandatory. No production exposure authorized.
+
+
+## SP-03B.2 — requirement versions and owner approval API — next implementation slice
+
+Draft PR #23 (spike/sp-03b-requirements-api) is based on PR #22's request collection API. Planned endpoints:
+
+- GET /api/v1/requirements?productId=...&requestId=... — scoped immutable versions and acceptance criteria.
+- POST /api/v1/requirements?productId=...&requestId=... — create a new immutable version with scope-in/out, assumptions, open questions, risk, rationale and criteria; analyst/owner only; idempotent and atomic with audit.
+- POST /api/v1/requirements/approve?productId=...&requestId=... — owner-only approval of the exact latest version; idempotent and atomic with audit.
+
+Resource lookup is scoped by principal organization, product and request before authorization. The server applies authorize() to the scoped resource. No body-supplied actor/org/product, no update/delete, no generic status patch. Validate strict schemas and bounded arrays/text. CI must cover version ordering, immutable approved version, latest-only approval, owner denial, tenant isolation, replay/conflict, one audit event, rollback and all existing restore/security gates.

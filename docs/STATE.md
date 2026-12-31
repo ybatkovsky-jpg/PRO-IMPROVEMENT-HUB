@@ -408,3 +408,10 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
 - Acceptance scope is limited to request collection create/list. Request detail, transition commands, requirement versions/approval, feedback annotations/links, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN. API role matrix, concurrent replay and all route-family negative tests remain mandatory.
 - PR #22 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.
+
+
+## SP-03B.2 — requirements version API — IN PROGRESS — 2027-01-01
+
+- Draft PR #23, branch spike/sp-03b-requirements-api, stacked on PR #22 request collection API acceptance.
+- Scope: scoped requirement version GET/POST, immutable version creation with criteria, owner-only exact-version approval command, idempotency and atomic audit, role/tenant/invalid-version negative tests.
+- No request status PATCH; no arbitrary version update/delete; no production/main changes.
