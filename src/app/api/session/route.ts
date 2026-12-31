@@ -1,9 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import postgres from "postgres";
-import { LocalSessions, lifetime } from "@/security/local-session";
+import { LocalSessions } from "@/security/local-session";
+import { sessionHttp } from "@/security/session-http";
 
-const name = "__Host-hub";
-const options = { httpOnly: true, secure: true, sameSite: "strict" as const, path: "/" };
 let sessions: LocalSessions | undefined;
 
 function service() {
@@ -18,39 +17,8 @@ function service() {
   return sessions;
 }
 
-function reply(status: number, data: unknown = { ok: false }) {
-  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-async function handle(request: NextRequest) {
-  try {
-    const auth = service();
-    if (!auth) return reply(503);
-    const token = request.cookies.get(name)?.value ?? "";
-    if (request.method === "GET") {
-      const principal = await auth.resolve(token);
-      return principal ? reply(200, principal) : reply(401);
-    }
-    if (request.headers.get("origin") !== process.env.HUB_ORIGIN) return reply(403);
-    const response = reply(200, { ok: true });
-    if (request.method === "DELETE") {
-      await auth.logout(token);
-      response.cookies.set(name, "", { ...options, maxAge: 0 });
-      return response;
-    }
-    if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return reply(415);
-    const body = await request.json().catch(() => null);
-    if (!body || !["login", "password", "organizationId", "code"].every(k => typeof body[k] === "string")) {
-      return reply(400);
-    }
-    const jwt = await auth.login(body.login, body.password, body.organizationId, body.code);
-    if (!jwt) return reply(401);
-    await auth.logout(token);
-    response.cookies.set(name, jwt, { ...options, maxAge: lifetime });
-    return response;
-  } catch {
-    return reply(503);
-  }
+function handle(request: NextRequest) {
+  return sessionHttp(request, service, process.env.HUB_ORIGIN);
 }
 
 export { handle as GET, handle as POST, handle as DELETE };

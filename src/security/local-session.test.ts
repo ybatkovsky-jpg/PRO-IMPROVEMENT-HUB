@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import { hash } from "@node-rs/argon2";
 import { Secret, TOTP } from "otpauth";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { sessionHttp } from "./session-http";
+import { afterAll, afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LocalSessions } from "./local-session";
 
 const url = process.env.HUB_TEST_DATABASE_URL;
@@ -15,6 +17,12 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   const auth = new LocalSessions(db, randomBytes(32), () => otp.secret.base32);
   const password = randomUUID();
   let digest: string;
+
+  beforeEach(() => {
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   beforeAll(async () => {
     await db`CREATE SCHEMA ${db(schema)}`;
@@ -67,6 +75,40 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect(actor?.productGrants[0].role).toBe("analyst");
     await auth.logout(token);
     expect(await auth.resolve(token)).toBeNull();
+  });
+
+  it("checks Origin, ignores claimed roles, sets a secure cookie and invalidates it", async () => {
+    const login = await account();
+    const origin = "https://hub.example.test";
+    const body = JSON.stringify({ login, password, code: otp.generate(), organizationId: org,
+      userId: "forged", productGrants: [{ role: "analyst" }] });
+    function request(method: string, cookie = "", source = origin) {
+      return sessionHttp(new NextRequest(origin + "/api/session", {
+        method, headers: { origin: source, cookie, "content-type": "application/json" },
+        ...(method === "POST" ? { body } : {}),
+      }), () => auth, origin);
+    }
+    expect((await request("POST", "", "https://other.example.test")).status).toBe(403);
+    const response = await request("POST");
+    expect(response.status).toBe(200);
+    const header = response.headers.get("set-cookie")!;
+    expect(header).toMatch(/^__Host-hub=/);
+    for (const flag of ["HttpOnly", "Secure", "SameSite=strict", "Path=/"]) {
+      expect(header.toLowerCase()).toContain(flag.toLowerCase());
+    }
+    const cookie = header.split(";")[0];
+    const current = await request("GET", cookie);
+    expect(current.headers.get("cache-control")).toBe("no-store");
+    expect(await current.json()).toMatchObject({ userId: login, productGrants: [] });
+    expect((await request("DELETE", cookie, "https://other.example.test")).status).toBe(403);
+    expect((await request("DELETE", cookie)).status).toBe(200);
+    expect((await request("GET", cookie)).status).toBe(401);
+  });
+
+  it("locks the account after five wrong passwords", async () => {
+    const login = await account();
+    for (let i = 0; i < 5; i++) await auth.login(login, "wrong", org, otp.generate());
+    expect(await auth.login(login, password, org, otp.generate())).toBeNull();
   });
 
   for (const reason of ["expiry", "disable", "membership", "password"]) {

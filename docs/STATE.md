@@ -49,8 +49,12 @@
 - npm audit: 0 vulnerabilities; tests 20/20; lint/typecheck/build PASS.
 - Evidence: docs/PH-02-SP-02B-AUTH-BOUNDARY.md.
 
-## Not implemented
-No concrete identity provider, login/MFA/session implementation, database-backed memberships, route-level authorization integration, database adapter/migrations, attachment storage, AI provider, agent runtime, live GitHub write integration, production deployment, or production security audit exists.
+## SP-02C — isolated prototype, review pending
+
+- SP-02B follow-up e362e1a, run 52907064212 passed 24 tests. Unknown actions and self-acceptance are denied. Review and acceptance require a server-supplied implementer.
+- Draft #6 tests local credentials and revocable PostgreSQL sessions. See docs/SP-02C.md.
+- Public deployment, account provisioning, recovery, application-wide route enforcement, attachment storage, AI and agent runtime, live GitHub write integration and production security review remain open.
 
 ## Next gate
-Owner decision is required before concrete identity/session implementation: hosting/data region, MFA requirements, allowed identity sources, account recovery, session lifetime/revocation, and pilot user/tenant model. After approval, implement provider adapter, persistent identity links/memberships, session lifecycle and route integration. Before pilot, commit package-lock.json and use npm ci.
+
+Confirm hosting/data region, identity sources, recovery, session policy and pilot membership before live use. Commit a verified dependency lock and switch to npm ci before pilot.
