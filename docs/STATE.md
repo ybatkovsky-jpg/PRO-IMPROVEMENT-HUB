@@ -184,7 +184,4 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - Acceptance criteria are defined in `docs/SP-02L.md`. No production, main or live credentials.
 
 
-## SP-02L initial implementation
-
-- Draft PR #16 created on `spike/sp-02l-trusted-proxy-key-rotation`, based on SP-02K closure commit `5249b974e3a712bd7b506e2e7417eaba0fd4b29b`.
-- Initial code adds a standalone fixed-upstream HTTPS proxy, client-header stripping, source-IP HMAC pseudonymization, edge body limit, and current/previous signing-key verification. CI integration is in progress; no acceptance claim yet.
+SP-02L implementation commit `06af5660249e8645101c3b65081d8bbd20532b80` adds the HTTPS proxy process, source pseudonym and signing-key overlap. Browser and restore harnesses are being moved behind that process; no SP-02L acceptance verdict yet.

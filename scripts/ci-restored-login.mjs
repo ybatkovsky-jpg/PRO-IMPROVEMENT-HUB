@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { createHmac, randomBytes } from "node:crypto";
-import { createServer } from "node:https";
+import { createServer as createHttpServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createTrustedProxyServer } from "../proxy/trusted-proxy.mjs";
 import { strict as assert } from "node:assert";
 import { request } from "playwright-core";
 import { TOTP } from "otpauth";
@@ -19,28 +20,23 @@ Object.assign(process.env,{
   HUB_ORIGIN:origin,
   HUB_PROXY_KEY:randomBytes(32).toString("hex"),
   HUB_PROXY_REQUIRED:"true",
+  HUB_PROXY_SOURCE_KEY:randomBytes(32).toString("hex"),
 });
-const app = next({dev:false,hostname:"127.0.0.1",port:3444});
+const app = next({dev:false,hostname:"127.0.0.1",port:3445});
 const db = postgres(url,{max:1});
-let server, client;
+let server, upstreamServer, client;
 try {
   const [state] = await db`SELECT current_database() AS name, last_totp_step FROM hub_account WHERE login='tester'`;
   assert.equal(state.name,"hub_restore");
   await app.prepare();
   const handler = app.getRequestHandler();
-  const sourceTag = randomBytes(32).toString("hex");
-  server = createServer({
-    key:await readFile(RUNNER_TEMP+"/key.pem"),cert:await readFile(RUNNER_TEMP+"/cert.pem"),
-  },(req,res) => {
-    const route = req.url === "/api/session" ? "login" : null;
-    if (req.method === "POST" && route) {
-      const time = String(Math.floor(Date.now()/1000));
-      req.headers["x-hub-source"] = sourceTag;
-      req.headers["x-hub-time"] = time;
-      req.headers["x-hub-signature"] = createHmac("sha256",Buffer.from(process.env.HUB_PROXY_KEY,"hex"))
-        .update([route,time,sourceTag].join(".")).digest("hex");
-    }
-    return handler(req,res);
+  upstreamServer = createHttpServer(handler);
+  await new Promise(resolve => upstreamServer.listen(3445,"127.0.0.1",resolve));
+  server = createTrustedProxyServer({
+    tlsKey:await readFile(RUNNER_TEMP+"/key.pem"),tlsCert:await readFile(RUNNER_TEMP+"/cert.pem"),
+    upstreamHost:"127.0.0.1",upstreamPort:3445,
+    signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
+    externalHost:"127.0.0.1:3444",
   });
   await new Promise(resolve => server.listen(3444,"127.0.0.1",resolve));
   client = await request.newContext({baseURL:origin,ignoreHTTPSErrors:true,extraHTTPHeaders:{Origin:origin}});
@@ -65,6 +61,7 @@ try {
 } finally {
   await client?.dispose();
   server?.close();
+  upstreamServer?.close();
   await app.close();
   await db.end();
 }
