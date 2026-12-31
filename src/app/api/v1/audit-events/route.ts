@@ -12,7 +12,8 @@ function decodeCursor(value:string):Cursor|null{
     return {createdAt:new Date(parsed.createdAt).toISOString(),id:parsed.id};
   }catch{return null;}
 }
-function encodeCursor(row:{created_at:unknown;id:unknown}):string{
+function encodeCursor(value:unknown):string{
+  const row=value as {created_at:unknown;id:unknown};
   const createdAt=row.created_at instanceof Date?row.created_at:new Date(String(row.created_at));
   return Buffer.from(JSON.stringify({createdAt:createdAt.toISOString(),id:String(row.id)})).toString("base64url");
 }
