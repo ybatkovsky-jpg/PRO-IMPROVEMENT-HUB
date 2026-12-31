@@ -393,3 +393,18 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - Exact PR #21 HEAD `cde16dd9ab0ebffc114660bc5e96c3334a30d6b6`; CI #144 / run `53030363921` — FAILURE after concurrent duplicate POSTs had returned 201 with the same resource ID, and the harness had verified two feedback rows and two audit events.
 - Failure was `ReferenceError: ownerId is not defined` in the final idempotency-row count assertion. The browser fixture now resolves the owner account ID from `hub_membership` for the synthetic organization before issuing the idempotency assertions.
 - No application code or security check changed; the missing fixture reference is corrected and the same count assertion remains. Full CI on corrected exact HEAD required.
+
+
+## SP-03B concurrent idempotency — verified — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback create/list/idempotency, including concurrent duplicate submissions, for isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `c4ba465edbc45586bc899f670e7211001dae8aa6`.
+- CI #146 / run `53030771141` — SUCCESS on exact SHA.
+- Dependency audit: 0; lint/typecheck/build PASS; unit suite 85/85 across 12 files; PostgreSQL service integration 3/3.
+- Concurrent browser marker: `SP-03B concurrent idempotent feedback submission PASS`. Two simultaneous POSTs with same actor/org/operation/key/payload both returned 201 with same resource ID. Exactly one feedback row, one `feedback.create` audit event and one idempotency record persisted for the concurrent key.
+- Sequential replay, changed-payload conflict 409, expired-key reclamation, no UPDATE privilege on `hub_idempotency`, missing proxy key 503, invalid HMAC 403, quota counters and tenant scope PASS.
+- HTTPS browser/security matrix, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+- CI #144's missing `ownerId` was a test-fixture error; corrected by resolving the synthetic owner membership. CI #146 verifies the unchanged assertions. CI #144 remains historical failure.
+- Scope remains limited to feedback GET/POST and idempotency. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
+- PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot; independent security review and owner operational gates remain OPEN.
