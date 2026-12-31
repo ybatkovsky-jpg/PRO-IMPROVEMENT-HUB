@@ -29,7 +29,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access"])
+  for (const migration of ["001-local-auth","002-access","003-owner"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await app.prepare();
   server = createServer({
@@ -74,6 +74,34 @@ try {
     assert.equal(account.totp_box.includes(secret), false);
     console.log(mode + " Chrome HTTPS PASS");
   }
+  const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
+  assert.equal(await ownerStatus(),403);
+  await db`UPDATE hub_membership SET is_owner=true WHERE org_id=${org}`;
+  const target = randomUUID();
+  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
+  await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  await db`INSERT INTO hub_product VALUES (${org},gen_random_uuid(),'Мебель')`;
+  await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
+    VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
+  await page.reload();
+  await page.getByText("Управление доступом →").click();
+  page.on("dialog", dialog => dialog.accept());
+  await page.locator("select").selectOption("analyst");
+  await click("Применить");
+  await page.getByText("Мебель · Без доступа → Аналитик").waitFor();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await click("Завершить");
+  await page.getByText(/Завершена сессия/).waitFor();
+  await page.locator("select").selectOption("none");
+  await click("Применить");
+  await page.getByText("Мебель · Аналитик → Без доступа").waitFor();
+  assert.equal((await db`SELECT id FROM hub_owner_event`).length,3);
+  assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
+  await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
+  assert.equal(await ownerStatus(),403);
+  await page.goto(origin+"/login");
+  console.log("Owner roles, revocation, audit and demotion PASS");
   await click("Выйти");
   await page.getByText("Первый вход или восстановление").waitFor();
   assert.equal(await status(), 401);

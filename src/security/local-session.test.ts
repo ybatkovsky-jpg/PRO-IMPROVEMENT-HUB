@@ -1,3 +1,4 @@
+import { ownerPanel } from "./owner";
 import { activate, unseal } from "./access";
 import { createHash } from "node:crypto";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -31,6 +32,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     await db`SET search_path TO ${db(schema)}`;
     await db.unsafe(await readFile("db/001-local-auth.sql", "utf8"));
     await db.unsafe(await readFile("db/002-access.sql", "utf8"));
+    await db.unsafe(await readFile("db/003-owner.sql", "utf8"));
     digest = await hash(password);
   });
 
@@ -90,6 +92,53 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     await expect(unseal(randomUUID(), row.totp_box, key)).rejects.toThrow();
     const active = new LocalSessions(db, randomBytes(32), (id, box) => unseal(id, box!, key));
     expect(await active.login(request.id, password, org, code)).toBeNull();
+  });
+
+  async function panelFixture() {
+    const owner = await account();
+    const sid = (await auth.sessionId(await enter(owner)))!;
+    const target = await account();
+    await db`UPDATE hub_membership SET is_owner=false WHERE account_id=${target}`;
+    const product = randomUUID();
+    await db`INSERT INTO hub_product VALUES (${org},${product},'test')`;
+    return { sid, owner, target, product };
+  }
+
+  it("denies foreign users, foreign products, owner edits and privilege escalation", async () => {
+    const {sid, owner, target, product} = await panelFixture();
+    const stranger = await account();
+    const foreign = randomUUID();
+    await db`UPDATE hub_membership SET org_id=${foreign},is_owner=false WHERE account_id=${stranger}`;
+    const other = randomUUID();
+    await db`INSERT INTO hub_product VALUES (${foreign},${other},'foreign')`;
+    const cmd = {action:"role",target,product,role:"analyst"};
+    for (const patch of [{target:owner},{target:stranger},{product:other},{role:"owner"}]) {
+      expect(await ownerPanel(db,sid,{...cmd,...patch})).toBeNull();
+    }
+    const panel = await ownerPanel(db,sid);
+    expect(JSON.stringify(panel)).not.toContain(stranger);
+    expect(JSON.stringify(panel)).not.toContain(sid);
+    expect(panel?.events.filter(e=>e.actor===owner)).toHaveLength(0);
+  });
+
+  it("updates live grants and revokes only the matched session", async () => {
+    const {sid,target,product} = await panelFixture();
+    const token = await enter(target);
+    const panel = await ownerPanel(db,sid,{action:"role",target,product,role:"reviewer"});
+    expect((await auth.resolve(token))?.productGrants[0].role).toBe("reviewer");
+    const ref = panel?.sessions.find(s=>s.account_id===target)?.public_ref;
+    const cmd = {action:"revoke",target,ref};
+    expect(await ownerPanel(db,sid,{...cmd,target:randomUUID()})).toBeNull();
+    expect((await ownerPanel(db,sid,cmd))?.events[0].action).toBe("revoke");
+    expect(await auth.resolve(token)).toBeNull();
+    expect(await ownerPanel(db,sid,cmd)).toBeNull();
+  });
+
+  it("rechecks the actor role on every call", async () => {
+    const {sid,owner} = await panelFixture();
+    expect(await ownerPanel(db,sid)).toBeTruthy();
+    await db`UPDATE hub_membership SET is_owner=false WHERE account_id=${owner}`;
+    expect(await ownerPanel(db,sid)).toBeNull();
   });
 
   it("denies wrong password, missing MFA and unrelated organizations", async () => {

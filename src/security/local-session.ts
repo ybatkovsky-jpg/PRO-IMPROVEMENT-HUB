@@ -63,7 +63,7 @@ export class LocalSessions {
       .setExpirationTime(Math.floor(timestamp / 1000) + lifetime).sign(this.key);
   }
 
-  private async sessionId(token: string) {
+  async sessionId(token: string) {
     if (!token || token.length > 2048) return null;
     try {
       const { payload } = await jwtVerify(token, this.key, {
