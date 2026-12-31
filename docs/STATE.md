@@ -181,3 +181,9 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - DB integration harness `scripts/workflow-db.mjs`; service integration tests `src/domain/workflow-service.integration.ts`.
 - CI #91 failed at the DB fixture after all 26-table restore and restored MFA login passed; SQL used identifier quoting for the password fixture. Fixed in remediation PR #18; new full CI pending.
 - No API or UI yet. SP-03B remains next after SP-03A is accepted.
+
+
+## SP-03A CI #98 — excluded
+- Migration 008, all 26 table restores and restored MFA login passed.
+- `workflow-db.mjs` failed at line 34 because TRUNCATE targeted `hub_feedback`, which has dependent foreign keys; PostgreSQL rejected the operation before the append-only trigger. The test expected trigger SQLSTATE and therefore failed its error predicate.
+- Remediation changes the TRUNCATE probe to the unreferenced append-only `hub_feedback_annotation` table. Full CI rerun required.
