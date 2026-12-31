@@ -251,3 +251,14 @@ Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepte
 - CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
 - Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
 - PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.5 — independent review and owner decision API slice
+
+Draft PR #26 (`spike/sp-03b-review-owner-decision-api`) adds:
+
+- GET/POST `/api/v1/work-items/[workItemId]/reviews` — append-only independent review with verdict, findings, evidence snapshot and reviewed commit SHA.
+- GET/POST `/api/v1/requests/[requestId]/owner-decisions` — append-only owner decision linked to the exact approved requirement version and an implemented work item.
+- Review authorization requires a verified reviewer/owner, non-empty implementer identity, and reviewer != implementer. Evidence snapshot IDs must belong to the same work item.
+- Owner decision uses `owner:accept` with implementer identity; ACCEPT/ACCEPT_WITH_CONDITIONS only when request is OWNER_ACCEPTANCE. Other decisions remain explicitly typed and auditable.
+- Both mutation families are transaction-aware, idempotent and atomic with audit. DONE remains impossible until accepted independent review.

@@ -528,3 +528,12 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
 - Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
 - PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.5 — independent review and owner decision APIs — IN PROGRESS — 2027-01-01
+
+- Draft PR #26, branch spike/sp-03b-review-owner-decision-api, stacked on PR #25 dependency/evidence API acceptance.
+- Scope: append-only independent review GET/POST and owner decision GET/POST; assignment/implementer separation enforced from server-side work-item context.
+- Review requires work item REVIEW, reviewer distinct from implementer, evidence snapshot scoped to the same work item, idempotency and atomic audit.
+- Owner decision requires owner:accept and a distinct implementer; ACCEPT/ACCEPT_WITH_CONDITIONS require OWNER_ACCEPTANCE request state.
+- DONE transition remains guarded by an accepted independent review.
