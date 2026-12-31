@@ -176,7 +176,12 @@ try {
     assert.equal(await assertIssueAccessTarget(operatorDb,operatorEnv),true);
     assert.equal(await assertRotateMfaTarget(operatorDb,operatorEnv),true);
     await assert.rejects(assertIssueAccessTarget(db,operatorEnv));
+    await assert.rejects(assertRotateMfaTarget(db,operatorEnv));
     await assert.rejects(assertIssueAccessTarget(web,operatorEnv));
+    await assert.rejects(assertRotateMfaTarget(web,operatorEnv));
+    await operatorDb.begin(async tx => {
+      await tx`LOCK TABLE hub_account,hub_activation,hub_session IN ACCESS EXCLUSIVE MODE`;
+    });
     await assert.rejects(assertIssueAccessTarget(operatorDb,{...operatorEnv,HUB_OPERATOR_CONFIRM_DB:"wrong"}));
     console.log("Operator CLI database identity, role and confirmation preflight PASS");
   } finally { await operatorDb.end(); }
