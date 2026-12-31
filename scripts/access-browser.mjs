@@ -215,6 +215,30 @@ try {
   assert.equal(Number(feedbackWindow.denied),2);
   assert.equal(Number(feedbackSource.attempts),3);
   console.log("SP-03B feedback global/source quota and invalid-proxy denial PASS");
+  const concurrentBody = {sourceType:"MANUAL",originalText:"Concurrent API feedback",sourceMetadata:{channel:"concurrency"}};
+  const concurrentHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-concurrent-browser-0001"};
+  const [concurrentA,concurrentB] = await Promise.all([
+    page.request.post(apiOrigin,{data:concurrentBody,headers:concurrentHeaders}),
+    page.request.post(apiOrigin,{data:concurrentBody,headers:concurrentHeaders}),
+  ]);
+  assert.equal(concurrentA.status(),201);
+  assert.equal(concurrentB.status(),201);
+  const concurrentPayloadA = await concurrentA.json();
+  const concurrentPayloadB = await concurrentB.json();
+  assert.equal(concurrentPayloadA.data.item.id,concurrentPayloadB.data.item.id);
+  const feedbackListAfterConcurrent = await page.request.get(apiOrigin);
+  assert.equal(feedbackListAfterConcurrent.status(),200);
+  assert.equal((await feedbackListAfterConcurrent.json()).data.items.length,2);
+  const [feedbackAuditCountAfterConcurrent] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.create'`;
+  assert.equal(Number(feedbackAuditCountAfterConcurrent.total),2);
+  const [feedbackRows] = await db`SELECT count(*)::int AS total FROM hub_feedback
+    WHERE org_id=${org} AND product_id=${apiProduct.id}`;
+  assert.equal(Number(feedbackRows.total),2);
+  const [idempotencyRows] = await db`SELECT count(*)::int AS total FROM hub_idempotency
+    WHERE org_id=${org} AND actor_id=${ownerId} AND operation='feedback.create'`;
+  assert.equal(Number(idempotencyRows.total),2);
+  console.log("SP-03B concurrent idempotent feedback submission PASS");
   const forgedScope = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-forged-scope-0001"},
