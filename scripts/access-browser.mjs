@@ -756,8 +756,8 @@ try {
   await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
   await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
   await page.getByLabel("Обоснование").fill("Фиксация минимального браузерного acceptance scope.");
-  await page.getByLabel("Входит в объём · по одному пункту на строку").fill("Рабочий экран запроса\\nОдобрение требования владельцем");
-  await page.getByLabel("Не входит в объём · по одному пункту на строку").fill("Production deployment");
+  await page.getByLabel("Входит в объём · по одному пункту на строку",{exact:true}).fill("Рабочий экран запроса\\nОдобрение требования владельцем");
+  await page.getByLabel("Не входит в объём · по одному пункту на строку",{exact:true}).fill("Production deployment");
   await page.getByLabel("Сценарий проверки").fill("Владелец создаёт запрос и формирует версию требований.");
   await page.getByLabel("Ожидаемый результат").fill("Сервер сохраняет неизменяемую версию и критерий.");
   await page.getByLabel("Метод проверки").fill("HTTPS browser acceptance");
