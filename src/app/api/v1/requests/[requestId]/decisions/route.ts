@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
+import { authorize } from "@/security/authorization";
 import { executeIdempotent,recordOwnerDecisionInTransaction } from "@/domain/workflow-service";
 import { apiError,apiSuccess,authenticateApi,authorizeProduct,hasOnlyKeys,invalidInput,isRecord,isUuid,mutationHeadersAllowed,readApiBody } from "@/security/api";
 import { guarded } from "@/security/request-window";
@@ -42,6 +43,18 @@ async function post(request:NextRequest,requestId:string){
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Owner decisions require OWNER_REVIEW or OWNER_ACCEPTANCE");
   if(["ACCEPT","ACCEPT_WITH_CONDITIONS"].includes(decisionType)&&loaded.value.item.status!=="OWNER_ACCEPTANCE")
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Acceptance decisions require OWNER_ACCEPTANCE");
+  if(["ACCEPT","ACCEPT_WITH_CONDITIONS"].includes(decisionType)){
+    const items=await loaded.value.db`SELECT implementer_id FROM hub_work_item
+      WHERE request_id=${requestId} AND org_id=${loaded.value.principal.organizationId}
+        AND product_id=${loaded.value.item.product_id} ORDER BY id`;
+    if(!items.length||items.some(item=>!item.implementer_id||item.implementer_id===loaded.value.principal.userId))
+      return apiError(loaded.value.requestId,403,"OWNER_IMPLEMENTER_SEPARATION","Owner acceptance requires every work item to have a different implementer");
+    const decision=authorize(loaded.value.principal,"owner:accept",{
+      organizationId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
+      implementedByUserId:items[0].implementer_id,
+    });
+    if(!decision.allowed)return apiError(loaded.value.requestId,403,"FORBIDDEN","Owner acceptance is not permitted");
+  }
   const key=request.headers.get("idempotency-key")??"";if(!keyPattern.test(key))return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try{
     const input={orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
