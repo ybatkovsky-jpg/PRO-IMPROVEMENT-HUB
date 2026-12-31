@@ -460,7 +460,7 @@ try {
   const crossRequirementId=randomUUID();
   const crossWorkItemId=randomUUID();
   await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,created_by)
-    VALUES (${crossRequestId},${org},${apiProduct.id},${"REQ-CROSS-"+crossRequestId.slice(0,8)},${"Separate request"},${"Scope test"},${"No cross-request dependency"},${ownerId})`;
+    VALUES (${crossRequestId},${org},${apiProduct.id},${("REQ-CROSS-"+crossRequestId.slice(0,8)).toUpperCase()},${"Separate request"},${"Scope test"},${"No cross-request dependency"},${ownerId})`;
   await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
     VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},1,${"Cross-request fixture"},${"e".repeat(64)},${ownerId})`;
   await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
