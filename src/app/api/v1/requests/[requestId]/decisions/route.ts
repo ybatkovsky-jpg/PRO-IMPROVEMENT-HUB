@@ -34,13 +34,13 @@ async function post(request:NextRequest,requestId:string){
     typeof b.decisionType!=="string"||!decisionTypes.includes(b.decisionType as typeof decisionTypes[number])||
     typeof b.rationale!=="string"||b.rationale.trim().length<10||b.rationale.length>10000)
     return invalidInput(loaded.value,"Decision fields are invalid");
+  const requirementVersionId=b.requirementVersionId as string;
+  const decisionType=b.decisionType as typeof decisionTypes[number];
+  const rationale=(b.rationale as string).trim();
   if(!["OWNER_REVIEW","OWNER_ACCEPTANCE"].includes(loaded.value.item.status))
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Owner decisions require OWNER_REVIEW or OWNER_ACCEPTANCE");
   if(["ACCEPT","ACCEPT_WITH_CONDITIONS"].includes(decisionType)&&loaded.value.item.status!=="OWNER_ACCEPTANCE")
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Acceptance decisions require OWNER_ACCEPTANCE");
-  const requirementVersionId=b.requirementVersionId as string;
-  const decisionType=b.decisionType as typeof decisionTypes[number];
-  const rationale=(b.rationale as string).trim();
   const key=request.headers.get("idempotency-key")??"";if(!keyPattern.test(key))return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try{
     const result=await executeIdempotent(loaded.value.db,{
