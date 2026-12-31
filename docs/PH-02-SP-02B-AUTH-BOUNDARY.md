@@ -1,6 +1,8 @@
 # SP-02B — Provider-Neutral Authentication Boundary
 
-- Status: IMPLEMENTED IN BRANCH; CI PENDING
+- Status: ACCEPTED — CI PASS
+- Verified source commit: 789bf39b73d503efd343d3bd84169c0fae9e344c
+- GitHub Actions run: 52904596899
 - Branch: spike/sp-02b-auth-boundary
 - Scope: trusted identity-to-internal-principal boundary; no vendor-specific provider or session implementation.
 
@@ -12,6 +14,17 @@
 - AuthenticationBoundary composing these trusted sources into HubPrincipal.
 - Typed failure codes for invalid input, invalid credential, unlinked identity, and missing organization membership.
 - 5 tests for invalid input, provider rejection, unlinked identity, missing membership, and server-derived principal.
+
+## Exact verification evidence
+
+GitHub Actions run 52904596899 on source commit 789bf39b73d503efd343d3bd84169c0fae9e344c completed with conclusion SUCCESS.
+
+- npm install — PASS.
+- npm audit --audit-level=high — PASS; 0 vulnerabilities reported.
+- npm run lint — PASS.
+- npm run typecheck — PASS.
+- npm test — PASS; 4 test files, 20 tests passed, 0 failed.
+- npm run build — PASS; Next.js 16.5.3 production build completed.
 
 ## Trust requirements
 
@@ -31,4 +44,4 @@ Before selecting a concrete provider, approve hosting/data region, MFA requireme
 
 ## Acceptance
 
-SP-02B is accepted only after CI passes dependency audit, lint, typecheck, unit tests, and build. This boundary is not production authentication until a concrete provider adapter and persistent membership repositories are implemented and independently reviewed.
+SP-02B is ACCEPTED for its provider-neutral trust-boundary contract and fake-adapter test scope. This is not production authentication until a concrete provider adapter, persistent identity links, membership repositories, session lifecycle, and route integration are implemented and independently reviewed.
