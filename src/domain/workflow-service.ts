@@ -322,11 +322,12 @@ export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
       const id=item.evidenceId??item.id;
       return typeof id==="string"?id:null;
     });
-    if(evidenceIds.some(id=>!id)||new Set(evidenceIds).size!==evidenceIds.length)
+    const validEvidenceIds=evidenceIds.filter((id):id is string=>typeof id==="string"&&id.length>0);
+    if(validEvidenceIds.length!==evidenceIds.length||new Set(validEvidenceIds).size!==validEvidenceIds.length)
       throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot must contain unique evidence IDs");
     const rows=await tx`SELECT id FROM hub_evidence_record WHERE work_item_id=${input.workItemId}
-      AND org_id=${input.orgId} AND product_id=${input.productId} AND id=ANY(${evidenceIds})`;
-    if(rows.length!==evidenceIds.length)
+      AND org_id=${input.orgId} AND product_id=${input.productId} AND id=ANY(${validEvidenceIds})`;
+    if(rows.length!==validEvidenceIds.length)
       throw new WorkflowError("EVIDENCE_SCOPE","Every evidence snapshot entry must belong to this work item");
   }
   const [row]=await tx`INSERT INTO hub_work_review(
