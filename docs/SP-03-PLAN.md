@@ -115,3 +115,8 @@ SP-03 is not accepted until all mandatory invariants and end-to-end browser scen
 ## Implementation status (2027-01-01)
 
 SP-03A implementation and PR #19 remediation are synchronized in PR #17. PR #20's only unique append-only TRUNCATE test correction was ported to PR #17; PR #20 is closed as superseded. CI #114 passed on the preceding head, but a full CI on the corrected exact HEAD and parent-stack synchronization are mandatory before SP-03A is accepted. SP-03B is the next package, but implementation begins only after this exit gate passes.
+
+
+## Parent/child stack synchronization — 2027-01-01
+
+PR #17 now records PR #15's parent-only commit as its second parent at synchronization HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; its tree retains the newer SP-03A implementation and docs. PR #20 is closed as superseded after its unique append-only TRUNCATE test correction was ported. CI #114 is historical evidence for `8ff8fd0`, not the corrected/synchronized head. Exact-head CI and mergeability remain OPEN; do not begin SP-03B implementation or claim SP-03A acceptance until both pass.
