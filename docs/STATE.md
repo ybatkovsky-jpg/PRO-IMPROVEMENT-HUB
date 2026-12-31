@@ -506,3 +506,11 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #178 / run `53035414552` exposed a genuine precondition in the synthetic scenario: work-item creation correctly failed closed while the request was still DRAFT. The browser test now drives the owner-authorized lifecycle DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED before creating work. No DB trigger, approval guard or API authorization was relaxed.
 - Acceptance scope limited to work-item list/create and READY/IN_PROGRESS transitions. Assigned-implementer negative/positive matrix, dependency APIs, evidence recording, independent review, DONE gate and owner decision APIs remain OPEN.
 - PR #24 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.4 — dependency and evidence APIs — IN PROGRESS — 2027-01-01
+
+- Draft PR #25, branch spike/sp-03b-dependency-evidence-api, stacked on PR #24 work-item API acceptance.
+- Scope: scoped dependency list/create with cycle/tenant guards; append-only evidence list/record with provenance, hash and artifact metadata.
+- Dependency mutation owner-only; evidence mutation uses work-item assignment/role authorization. Both idempotent and atomic with audit.
+- No dependency delete/update or evidence mutation/delete. Independent review, DONE gate and owner decision remain follow-on acceptance.

@@ -227,3 +227,13 @@ Added `POST /api/v1/requests/{requestId}/transition`. The command requires expec
 - CI #178 / run `53035414552` exposed a genuine precondition in the synthetic scenario: work-item creation correctly failed closed while the request was still DRAFT. The browser test now drives the owner-authorized lifecycle DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED before creating work. No DB trigger, approval guard or API authorization was relaxed.
 - Acceptance scope limited to work-item list/create and READY/IN_PROGRESS transitions. Assigned-implementer negative/positive matrix, dependency APIs, evidence recording, independent review, DONE gate and owner decision APIs remain OPEN.
 - PR #24 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.4 — dependency and evidence API slice
+
+Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepted work-item list/create/transition APIs.
+
+- GET/POST `/api/v1/work-items/[workItemId]/dependencies` — list scoped dependencies; owner-only idempotent dependency creation. DB rejects self-links and cycles; no dependency update/delete.
+- GET/POST `/api/v1/work-items/[workItemId]/evidence` — list append-only evidence; record evidence with evidence/provenance type, tool/source/command, target commit, environment, exit code, artifact SHA-256 and limitations. Session actor and org/product/work-item are server-derived.
+- Both mutation families use transaction-aware service functions, idempotency and append-only audit in the same transaction. Evidence requires evidence:attach and assigned implementer/reviewer/owner policy.
+- Acceptance: same-key replay, changed-payload 409, one evidence/dependency row and audit, cross-tenant 404, cycle/self dependency denial, invalid SHA/type denial, assigned-role negative tests, 26-table restore and existing HTTPS/DB gates.
