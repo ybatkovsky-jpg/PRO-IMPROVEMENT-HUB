@@ -60,7 +60,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         await tx`UPDATE hub_organization SET name=${name},updated_at=clock_timestamp() WHERE id=${org}`;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
           VALUES (${org},${actor.account_id},${actor.account_id},'org_update',
-            jsonb_build_object('before',${old.name},'after',${name}))`;
+            jsonb_build_object('before',${old.name}::text,'after',${name}::text))`;
       } else if (action === "product_create") {
         const name = clean(command.name,80);
         if (name.length < 2) return null;
@@ -70,7 +70,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         if (!created) return null;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
           VALUES (${org},${actor.account_id},${actor.account_id},'product_create',${product},
-            jsonb_build_object('name',${name}))`;
+            jsonb_build_object('name',${name}::text))`;
       } else if (action === "product_update" || action === "product_archive" || action === "product_activate") {
         const product = command.product;
         if (!id(product)) return null;
@@ -96,7 +96,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
           if (!active) await tx`DELETE FROM hub_grant WHERE org_id=${org} AND product_id=${product}`;
           await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
             VALUES (${org},${actor.account_id},${actor.account_id},${action},${product},
-              jsonb_build_object('name',${old.name}))`;
+              jsonb_build_object('name',${old.name}::text))`;
         }
       } else if (action === "invite") {
         const login = clean(command.login,100).toLowerCase();
@@ -110,7 +110,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         await tx`INSERT INTO hub_activation(account_id,org_id,version,digest,expires_at)
           VALUES (${created.id},${org},${created.auth_version},${tokenDigest(inviteToken)},clock_timestamp()+interval '15 minutes')`;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
-          VALUES (${org},${actor.account_id},${created.id},'invite',jsonb_build_object('login',${login}))`;
+          VALUES (${org},${actor.account_id},${created.id},'invite',jsonb_build_object('login',${login}::text))`;
         invite = { login, token: inviteToken };
       } else if (action === "invite_cancel" || action === "member_remove") {
         const target = command.target;
@@ -121,8 +121,8 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
           WHERE m.org_id=${org} AND m.account_id=${target} FOR UPDATE OF m,a`;
         if (!member || member.is_owner || (action === "invite_cancel" && !member.pending)) return null;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
-          VALUES (${org},${actor.account_id},${target},${action},
-            jsonb_build_object('login',${member.login}))`;
+          VALUES (${org},${actor.account_id},${target},${action}::text,
+            jsonb_build_object('login',${member.login}::text))`;
         await tx`DELETE FROM hub_membership WHERE org_id=${org} AND account_id=${target}`;
         await tx`DELETE FROM hub_account WHERE id=${target}
           AND NOT EXISTS (SELECT 1 FROM hub_membership WHERE account_id=${target})`;
