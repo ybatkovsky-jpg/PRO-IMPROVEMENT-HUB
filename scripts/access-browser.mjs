@@ -596,6 +596,56 @@ try {
   assert.equal(ownerDecisionRow.decision_type,"DEFER");
   assert.equal(doneRow.status,"DONE");
   assert.equal(Number(doneRow.version),5);
+  // Positive HTTP owner-acceptance path: seed valid prerequisites at the technical handoff boundary,
+  // then exercise OWNER_ACCEPTANCE, ACCEPT and ACCEPTED exclusively through guarded HTTPS APIs.
+  const positiveRequestId=randomUUID(),positiveRequirementId=randomUUID(),positiveWorkItemId=randomUUID(),positiveEvidenceId=randomUUID();
+  const positiveCommit="a".repeat(40);
+  await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,status,version,created_by)
+    VALUES (${positiveRequestId},${org},${apiProduct.id},${"REQ-OWNER-"+randomUUID().slice(0,8).toUpperCase()},
+      'Positive owner acceptance','Exercise guarded owner acceptance','Reach accepted over HTTP','INDEPENDENT_REVIEW',1,${ownerMembership.account_id})`;
+  await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
+    VALUES (${positiveRequirementId},${positiveRequestId},${org},${apiProduct.id},1,
+      'Positive owner acceptance requirement',${"b".repeat(64)},${ownerMembership.account_id})`;
+  await db`INSERT INTO hub_work_item(id,org_id,product_id,request_id,requirement_version_id,title,description,role,assignee_id,implementer_id,status,created_by)
+    VALUES (${positiveWorkItemId},${org},${apiProduct.id},${positiveRequestId},${positiveRequirementId},
+      'Accepted implementation','Synthetic prerequisite for final owner API acceptance','IMPLEMENTER',
+      ${target},${target},'REVIEW',${ownerMembership.account_id})`;
+  await db`INSERT INTO hub_evidence_record(id,work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,
+      tool_name,command_or_scenario,target_commit_sha,exit_code,limitations)
+    VALUES (${positiveEvidenceId},${positiveWorkItemId},${org},${apiProduct.id},'TEST','MACHINE_VERIFIED',
+      ${ownerMembership.account_id},'CI','positive owner acceptance fixture',${positiveCommit},0,'[]'::jsonb)`;
+  await db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha)
+    VALUES (${positiveWorkItemId},${org},${apiProduct.id},${ownerMembership.account_id},'ACCEPTED',
+      '[]'::jsonb,${JSON.stringify([positiveEvidenceId])}::jsonb,${positiveCommit})`;
+  await db`UPDATE hub_work_item SET status='DONE' WHERE id=${positiveWorkItemId}`;
+  const positiveTransitionUrl=origin+"/api/v1/requests/"+positiveRequestId+"/transition";
+  const enterOwnerAcceptance=await page.request.post(positiveTransitionUrl,{
+    data:{expectedVersion:1,nextStatus:"OWNER_ACCEPTANCE",reason:"Implementation and independent review prerequisites are complete"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"positive-owner-state-enter-0001"},
+  });
+  assert.equal(enterOwnerAcceptance.status(),200);
+  const positiveDecisionUrl=origin+"/api/v1/requests/"+positiveRequestId+"/owner-decisions?productId="+apiProduct.id;
+  const positiveDecision=await page.request.post(positiveDecisionUrl,{
+    data:{workItemId:positiveWorkItemId,requirementVersionId:positiveRequirementId,decisionType:"ACCEPT",
+      rationale:"All work items are DONE with accepted independent reviews and owner separation is verified."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"positive-owner-acceptance-0001"},
+  });
+  assert.equal(positiveDecision.status(),201);
+  const positiveDecisionList=await page.request.get(positiveDecisionUrl);
+  assert.equal(positiveDecisionList.status(),200);
+  assert.equal((await positiveDecisionList.json()).data.items.length,1);
+  const acceptedRequest=await page.request.post(positiveTransitionUrl,{
+    data:{expectedVersion:2,nextStatus:"ACCEPTED",reason:"Owner accepted the independently verified delivery"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"positive-request-accepted-0001"},
+  });
+  assert.equal(acceptedRequest.status(),200);
+  const [positiveFinal]=await db`SELECT q.status,d.decision_type,w.status AS work_status
+    FROM hub_improvement_request q
+    JOIN hub_owner_decision d ON d.request_id=q.id
+    JOIN hub_work_item w ON w.request_id=q.id
+    WHERE q.id=${positiveRequestId}`;
+  assert.deepEqual(positiveFinal,{status:"ACCEPTED",decision_type:"ACCEPT",work_status:"DONE"});
+  console.log("SP-03B positive owner acceptance HTTP path OWNER_ACCEPTANCE -> ACCEPT -> ACCEPTED PASS");
   console.log("SP-03B independent review, self-review denial, DONE gate and owner decision API PASS");
   const web = postgres(runtime.href,{max:1});
   const operatorRuntime = new URL(url);
