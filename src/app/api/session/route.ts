@@ -1,3 +1,4 @@
+import { guarded } from "@/security/request-window";
 import type { NextRequest } from "next/server";
 import { service } from "@/security/session-service";
 import { sessionHttp } from "@/security/session-http";
@@ -6,4 +7,8 @@ function handle(request: NextRequest) {
   return sessionHttp(request, service, process.env.HUB_ORIGIN);
 }
 
-export { handle as GET, handle as POST, handle as DELETE };
+function post(request: NextRequest) {
+  return guarded("login", () => handle(request));
+}
+
+export { handle as GET, post as POST, handle as DELETE };

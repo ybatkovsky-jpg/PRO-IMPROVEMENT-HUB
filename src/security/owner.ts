@@ -4,7 +4,7 @@ import type { Sql } from "postgres";
 
 const id = (v: unknown): v is string => typeof v === "string" &&
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
-const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0,max) : "";
+const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().length <= max ? v.trim() : "" : "";
 const tokenDigest = (v: string) => createHash("sha256").update(v).digest("hex");
 
 export async function ownerPanel(db: Sql, sid: string, command?: Record<string, unknown>) {
@@ -107,8 +107,8 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         if (!created) return null;
         await tx`INSERT INTO hub_membership(account_id,org_id,is_owner)
           VALUES (${created.id},${org},false)`;
-        await tx`INSERT INTO hub_activation(account_id,org_id,version,digest,expires_at)
-          VALUES (${created.id},${org},${created.auth_version},${tokenDigest(inviteToken)},clock_timestamp()+interval '15 minutes')`;
+        await tx`INSERT INTO hub_activation(account_id,org_id,version,digest,expires_at,purpose)
+          VALUES (${created.id},${org},${created.auth_version},${tokenDigest(inviteToken)},clock_timestamp()+interval '15 minutes','invite')`;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
           VALUES (${org},${actor.account_id},${created.id},'invite',jsonb_build_object('login',${login}::text))`;
         invite = { login, token: inviteToken };
@@ -116,10 +116,13 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         const target = command.target;
         if (!id(target) || target === actor.account_id) return null;
         const [member] = await tx`SELECT m.account_id,m.is_owner,a.login,
-          EXISTS(SELECT 1 FROM hub_activation x WHERE x.account_id=m.account_id AND x.org_id=m.org_id) AS pending
+          EXISTS(SELECT 1 FROM hub_activation x WHERE x.account_id=m.account_id AND x.org_id=m.org_id AND x.purpose='invite') AS pending
           FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
           WHERE m.org_id=${org} AND m.account_id=${target} FOR UPDATE OF m,a`;
         if (!member || member.is_owner || (action === "invite_cancel" && !member.pending)) return null;
+        const [protectedTicket] = await tx`SELECT 1 FROM hub_activation
+          WHERE account_id=${target} AND org_id=${org} AND purpose<>'invite' FOR UPDATE`;
+        if (protectedTicket) return null;
         await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,details)
           VALUES (${org},${actor.account_id},${target},${action}::text,
             jsonb_build_object('login',${member.login}::text))`;
@@ -131,7 +134,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
 
     const [organization] = await tx`SELECT id,name FROM hub_organization WHERE id=${org}`;
     const users = await tx`SELECT a.id,a.login,m.is_owner,a.disabled,
-      EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id) AS pending
+      EXISTS(SELECT 1 FROM hub_activation b WHERE b.account_id=a.id AND b.org_id=m.org_id AND b.purpose='invite') AS pending
       FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
       WHERE m.org_id=${org} ORDER BY a.login`;
     const products = await tx`SELECT id,name,is_active,updated_at FROM hub_product

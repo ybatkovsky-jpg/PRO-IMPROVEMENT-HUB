@@ -42,7 +42,7 @@ export default function Owner(){
   const user=data?.users.find(u=>u.id===selected)??data?.users.find(u=>!u.is_owner)??data?.users[0];
   const sessions=data?.sessions.filter(s=>s.account_id===user?.id)??[];
   async function change(command?:object){
-    setBusy(true);notify("");
+    setBusy(true);setIssued(null);notify("");
     try{
       const result=await load(command);
       setData(result);
@@ -72,7 +72,7 @@ export default function Owner(){
         {data.products.map(p=><form className="admin-row" key={p.id+":"+p.name} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
           <label>{p.is_active?"Активен":"Архив"}<input name="name" defaultValue={p.name} maxLength={80} minLength={2} required disabled={busy||!p.is_active}/></label>
           {p.is_active&&<button disabled={busy}>Переименовать</button>}
-          <button type="button" disabled={busy} onClick={()=>void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}>{p.is_active?"В архив":"Восстановить"}</button>
+          <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта. После восстановления их придётся назначить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
         </form>)}
       </section>
       <div className="admin-grid">
@@ -93,7 +93,7 @@ export default function Owner(){
             <h3>Роли по продуктам</h3>
             {data.products.filter(p=>p.is_active).map(p=>{
               const role=data.grants.find(g=>g.product_id===p.id&&g.account_id===user.id)?.role??"none";
-              return <form className="admin-row" key={p.id+role} onSubmit={e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("role");if(value!==role&&confirm("Изменить доступ для "+user.login+" к "+p.name+"?"))void change({action:"role",target:user.id,product:p.id,role:value});}}>
+              return <form className="admin-row" key={user.id+p.id+role} onSubmit={e=>{e.preventDefault();const value=new FormData(e.currentTarget).get("role");if(value!==role&&confirm("Изменить доступ для "+user.login+" к "+p.name+"?"))void change({action:"role",target:user.id,product:p.id,role:value});}}>
                 <label>{p.name}<select name="role" defaultValue={role} disabled={busy}>{Object.entries(roles).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><button disabled={busy}>Применить</button>
               </form>;
             })}

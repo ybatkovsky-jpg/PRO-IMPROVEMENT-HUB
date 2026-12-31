@@ -1,8 +1,13 @@
+import { guarded } from "@/security/request-window";
 import { NextResponse } from "next/server";
 import { activate } from "@/security/access";
 import { config } from "@/security/access-db";
 
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return guarded("access", () => handle(request));
+}
+
+async function handle(request: Request) {
   const reply = (status: number, body: unknown = {}) =>
     NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
   try {
