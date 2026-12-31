@@ -144,3 +144,8 @@ The earlier CI #139 503 was resolved by removing nested transaction creation fro
 ## Concurrent API idempotency — implementation in progress — 2027-01-01
 
 The next browser scenario submits two identical feedback mutations concurrently with the same idempotency key through separate HTTP requests. It asserts both receive 201 and the same resource ID, while the database contains exactly one feedback row, one audit event and one idempotency record for that key. This verifies that PostgreSQL transaction-scoped advisory locks serialize independent requests, not merely sequential retries. Full CI is required.
+
+
+## CI #144 failure analysis and fixture correction — 2027-01-01
+
+The concurrent duplicate feedback browser requests both returned 201 with the same item ID; the subsequent checks confirmed exactly two feedback rows and two `feedback.create` audit events across the original and concurrent keys. The harness then raised `ReferenceError: ownerId is not defined` while querying the idempotency-record count. This was a missing test-fixture variable, not an API or lock failure. The harness now resolves the owner account ID from the synthetic organization membership before the scenario and uses it in the scoped idempotency assertion. No product checks are weakened; full CI rerun required.

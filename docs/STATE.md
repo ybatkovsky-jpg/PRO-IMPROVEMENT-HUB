@@ -386,3 +386,10 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 ## SP-03B concurrent idempotency test — current candidate — 2027-01-01
 
 Added a concurrent duplicate-submission browser scenario: two simultaneous feedback POSTs with the same actor/org/operation/key/payload must both return 201 with the same item ID; exactly one feedback row, one audit event and one idempotency row are persisted for that key. This verifies cross-connection serialization by PostgreSQL advisory lock. Current exact-head CI is required; no acceptance until green.
+
+
+## SP-03B CI #144 — concurrent idempotency fixture correction — 2027-01-01
+
+- Exact PR #21 HEAD `cde16dd9ab0ebffc114660bc5e96c3334a30d6b6`; CI #144 / run `53030363921` — FAILURE after concurrent duplicate POSTs had returned 201 with the same resource ID, and the harness had verified two feedback rows and two audit events.
+- Failure was `ReferenceError: ownerId is not defined` in the final idempotency-row count assertion. The browser fixture now resolves the owner account ID from `hub_membership` for the synthetic organization before issuing the idempotency assertions.
+- No application code or security check changed; the missing fixture reference is corrected and the same count assertion remains. Full CI on corrected exact HEAD required.

@@ -60,6 +60,8 @@ try {
   cleanupDb = postgres(retentionRuntime.href,{max:1});
   const first = await issue(db,"bootstrap",login,"Browser test organization");
   org = first.organizationId;
+  const [ownerMembership] = await db`SELECT account_id FROM hub_membership WHERE org_id=${org} AND is_owner`;
+  const ownerId = ownerMembership.account_id;
   await assert.rejects(issue(db,"bootstrap",login,"Duplicate owner"));
   assert.equal((await db`SELECT id FROM hub_organization`).length,1);
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='bootstrap'`).length,1);
