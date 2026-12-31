@@ -36,19 +36,22 @@ async function post(request:NextRequest,requestId:string){
     return invalidInput(loaded.value,"Decision fields are invalid");
   if(!["OWNER_REVIEW","OWNER_ACCEPTANCE"].includes(loaded.value.item.status))
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Owner decisions require OWNER_REVIEW or OWNER_ACCEPTANCE");
-  if(["ACCEPT","ACCEPT_WITH_CONDITIONS"].includes(b.decisionType)&&loaded.value.item.status!=="OWNER_ACCEPTANCE")
+  if(["ACCEPT","ACCEPT_WITH_CONDITIONS"].includes(decisionType)&&loaded.value.item.status!=="OWNER_ACCEPTANCE")
     return apiError(loaded.value.requestId,409,"DECISION_STATE","Acceptance decisions require OWNER_ACCEPTANCE");
+  const requirementVersionId=b.requirementVersionId as string;
+  const decisionType=b.decisionType as typeof decisionTypes[number];
+  const rationale=(b.rationale as string).trim();
   const key=request.headers.get("idempotency-key")??"";if(!keyPattern.test(key))return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try{
     const result=await executeIdempotent(loaded.value.db,{
       orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,actorId:loaded.value.principal.userId,
-      idempotencyKey:key,operation:"request.owner_decision",payload:{requestId,...b},
+      idempotencyKey:key,operation:"request.owner_decision",payload:{requestId,requirementVersionId,decisionType,rationale},
     },async tx=>{
       const [row]=await tx`INSERT INTO hub_owner_decision(request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id)
-        VALUES (${requestId},${b.requirementVersionId},${loaded.value.principal.organizationId},${loaded.value.item.product_id},
-          ${b.decisionType},${b.rationale.trim()},${loaded.value.principal.userId}) RETURNING *`;
+        VALUES (${requestId},${requirementVersionId},${loaded.value.principal.organizationId},${loaded.value.item.product_id},
+          ${decisionType},${rationale},${loaded.value.principal.userId}) RETURNING *`;
       await tx`INSERT INTO hub_audit_event(org_id,product_id,actor_type,actor_id,action,target_type,target_id,after_digest,reason)
-        VALUES (${row.org_id},${row.product_id},'USER',${loaded.value.principal.userId},'request.owner_decision','request',${requestId},${digest(row)},${b.rationale.trim()})`;
+        VALUES (${row.org_id},${row.product_id},'USER',${loaded.value.principal.userId},'request.owner_decision','request',${requestId},${digest(row)},${rationale})`;
       return {status:201,body:{decision:row}};
     });
     return apiSuccess(loaded.value,result.status,result.body);
