@@ -64,7 +64,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner"}[req.url];
-    if (req.method === "POST" && route) {
+    if (req.method === "POST" && route && process.env.HUB_PROXY_KEY) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
       req.headers["x-hub-time"] = time;
@@ -84,6 +84,18 @@ try {
     assert.match(response.headers()["cache-control"],/no-store/);
   }
   await readiness(200);
+  const proxyKey = process.env.HUB_PROXY_KEY;
+  process.env.HUB_PROXY_REQUIRED = "true";
+  delete process.env.HUB_PROXY_KEY;
+  await readiness(503);
+  assert.equal((await page.request.post(origin + "/api/session",{data:{}})).status(),503);
+  process.env.HUB_PROXY_KEY = proxyKey;
+  await readiness(200);
+  process.env.HUB_PROXY_REQUIRED = "invalid";
+  await readiness(503);
+  delete process.env.HUB_PROXY_REQUIRED;
+  await readiness(200);
+  console.log("Required proxy mode readiness and POST fail-closed matrix PASS");
   await db`REVOKE INSERT ON hub_owner_event FROM hub_ci_web`;
   await readiness(503);
   await db`GRANT INSERT ON hub_owner_event TO hub_ci_web`;
