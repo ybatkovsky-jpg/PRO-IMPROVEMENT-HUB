@@ -1,0 +1,127 @@
+# SP-03 — Transactional workflow and audit
+
+**Status:** isolated implementation plan; Draft PR #15.  
+**Dependency:** SP-02C–K branch stack.  
+**Source plan:** `PH-02-TECHNICAL-SPIKE.md`, package SP-03.  
+**Environment:** disposable PostgreSQL only. No production data, deployment, connected-product writes or GitHub write integration.
+
+## Objective
+
+Implement the first business-domain workflow in PRO Improvement Hub. The system must preserve original feedback, version requirements, enforce explicit state transitions and record material changes atomically with auditable provenance.
+
+## Scope
+
+- immutable original feedback and separate annotations;
+- explicit feedback-to-request relationships;
+- improvement requests with independent lifecycle;
+- immutable requirement versions and acceptance criteria pinned to an exact version;
+- work items with independent lifecycle;
+- dependency graph with cycle prevention;
+- atomic state transition + append-only audit event;
+- idempotent mutation handling;
+- optimistic concurrency and stale-write conflict;
+- independent reviewer/implementer separation;
+- owner acceptance as a separate command.
+
+Out of scope: attachments/object storage, AI provider, agent runtime, GitHub writes, release/deployment, production identity provider and live data.
+
+## Data model
+
+Use `PH-02-DATA-MODEL.md` as the conceptual baseline. Refine the migration design before writing SQL.
+
+1. `hub_feedback`: organization/product scope, source type, immutable original text, reporter, source metadata, created timestamp.
+2. `hub_feedback_annotation`: additive context; never rewrites original feedback.
+3. `hub_feedback_request_link`: explicit ORIGINATES/SUPPORTS/DUPLICATE_OF/CONTRADICTS/SPLIT_FROM relationship.
+4. `hub_improvement_request`: organization/product scope, request key, problem, desired outcome, priority, request status and optimistic version.
+5. `hub_requirement_version`: immutable versioned scope, assumptions, open questions, risk, rationale, content digest, author and approval metadata.
+6. `hub_acceptance_criterion`: criterion attached to one immutable requirement version, with mandatory flag and verification method.
+7. `hub_work_item`: request and requirement-version reference, title, description, role, assignee, status, optimistic version and implementer identity.
+8. `hub_work_item_dependency`: predecessor/successor and dependency type; reject self-links and cycles.
+9. `hub_audit_event`: actor, organization/product, action, target, before/after digest, reason, correlation ID and timestamp. Append-only for application roles.
+10. `hub_idempotency`: organization/actor/key/operation/request digest and stored result, with unique key and bounded expiry.
+
+Tenant-owned foreign keys and queries must include organization/product scope. Use composite foreign keys where possible. Never trust a browser-supplied UUID without a server-side scoped lookup.
+
+## Lifecycle rules
+
+Request lifecycle is independent from work items:
+
+`DRAFT → TRIAGE → ANALYSIS → NEEDS_CLARIFICATION / READY_FOR_SPECIFICATION → OWNER_REVIEW → APPROVED → PLANNED → IMPLEMENTING → TECHNICAL_VERIFICATION → INDEPENDENT_REVIEW → OWNER_ACCEPTANCE → ACCEPTED → CLOSED`.
+
+Alternative outcomes: `REJECTED`, `DUPLICATE`, `DEFERRED`, `BLOCKED`, `RETURNED_FOR_REWORK`, `CANCELLED`.
+
+Work-item lifecycle is separate:
+
+`TODO → READY → IN_PROGRESS → REVIEW → DONE`, with explicit `BLOCKED` and `CANCELLED` paths.
+
+No arbitrary status PATCH. All transitions are named commands validated against current state, actor permissions, exact requirement version and dependency gates.
+
+## Transaction invariants
+
+1. Successful transition and corresponding audit event commit in the same DB transaction.
+2. Rejected transition changes neither domain state nor audit history.
+3. Every mutation checks `expectedVersion`; stale versions return 409 and do not overwrite newer state.
+4. Idempotency key + operation + actor + organization prevents duplicate writes and duplicate audit events on retry.
+5. Work cannot start until the exact requirement version is approved.
+6. Completing all work items does not automatically accept or close the request.
+7. Mandatory criteria belong to the approved requirement version; later drafts cannot rewrite it.
+8. Review references exact commit/evidence snapshot and cannot be authored by the implementer of that work item.
+9. Owner acceptance is a separate command; it is not inferred from reviewer approval or work-item DONE.
+10. Cross-organization and cross-product access is denied even when a caller guesses a valid UUID.
+11. Dependency graph rejects self-dependency and cycles in a transaction.
+12. Audit records contain digests and metadata, not raw credentials or unredacted sensitive payloads.
+
+## Work packages
+
+### SP-03A — schema and domain service
+- Design migrations and composite tenant constraints.
+- Implement feedback create/annotate/link with immutable source.
+- Implement request creation and requirement versioning/approval.
+- Implement request/work-item transition services with transaction + audit.
+- Add idempotency and optimistic concurrency.
+- Add dependency cycle prevention.
+- No UI yet.
+
+### SP-03B — API and authorization
+- Versioned REST endpoints under `/api/v1`.
+- Load verified principal from current session service.
+- Apply `authorize()` and resource-scoped DB lookup to every route.
+- Use command endpoints for transitions, never arbitrary status updates.
+- Stable error envelope and request ID.
+- No GitHub write routes.
+
+### SP-03C — browser acceptance
+- Minimal feedback intake, request dossier, work-item board and history.
+- Verify owner vs analyst vs implementer vs reviewer behavior.
+- Show request status separately from work-item status.
+- Show provenance and review evidence references.
+
+## Mandatory verification
+
+- Unit tests for each transition matrix and invalid transitions.
+- PostgreSQL integration tests for transaction rollback, audit atomicity, idempotency replay, concurrency/stale version and dependency cycles.
+- Cross-org/product negative tests for every resource family.
+- Immutable feedback and approved requirement-version tests.
+- Reviewer/implementer separation and owner-acceptance separation.
+- Browser critical path: feedback → request → requirement draft → owner approval → work item → evidence → independent review → owner decision.
+- CI uses a fresh disposable PostgreSQL database; no production migration.
+- Record exact SHA, CI run, test counts, artifacts and skipped tests.
+
+## Exit criteria
+
+SP-03 is not accepted until all mandatory invariants and end-to-end browser scenarios pass. Any unimplemented endpoint, missing negative test, skipped mandatory gate or unverified DB behavior remains OPEN. Technical acceptance does not authorize production rollout.
+
+
+## Implementation status (2027-01-01)
+
+SP-03A is split across primary PR #17 and remediation PR #19 (not #18; #18 is SP-02M). PR #17's original CI #97 failed. PR #19 carries the fixes and is being fully revalidated. The remediation must be integrated into the PR #17 head branch and CI rerun before SP-03A is accepted. Do not start SP-03B API work until this exit gate passes.
+
+
+## Stack synchronization — 2027-01-01
+
+The SP-03 parent branch has been synchronized with its SP-02K base via a two-parent merge commit. SP-03A implementation/remediation are on PR #17; PR #19 is incorporated and closed, PR #20's only unique append-only trigger test correction is ported into PR #17 and PR #20 is closed as superseded. PR #17 exact-head CI after the correction is required before SP-03A acceptance. Next package after that gate: SP-03B API and authorization, under its own branch and Draft PR. PR #15 remains a plan-only Draft; no main merge or production rollout.
+
+
+## Current stack status — 2027-01-01
+
+SP-03A remains NOT ACCEPTED pending a full CI run on the exact synchronized PR #17 head and GitHub mergeability confirmation. PR #19 remediation is incorporated in the feature branch; PR #20 is closed as superseded after its unique append-only TRUNCATE probe was ported. Do not start SP-03B implementation until SP-03A exit criteria pass. Main/production remain untouched.

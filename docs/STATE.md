@@ -158,18 +158,37 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - PR #14 remains Draft, stacked on PR #13. No merge, production migration or deployment. Independent security review and owner approval remain required.
 
 
-## SP-02K — final technical acceptance (2027-01-01)
+## SP-03 — transactional workflow and audit (draft PR #15)
+- Next isolated package after SP-02C–K. Scope and acceptance contract: `docs/SP-03-PLAN.md`.
+- Initial commit is plan-only; no schema or runtime changes yet.
+- Implementation will start with SP-03A schema/domain services, then SP-03B API/authorization, then SP-03C browser acceptance.
+- Mandatory invariants: immutable original feedback, immutable approved requirement versions, atomic state transition + audit, idempotency, optimistic concurrency, dependency cycle prevention, reviewer/implementer separation, separate owner acceptance.
+- All work remains on a dedicated branch with disposable PostgreSQL CI; no production/main/live integrations.
 
-**Verdict: ACCEPTED WITH CONDITIONS — isolated technical prototype only.**
 
-- Code candidate: `416d15b3db0158309006468dc12ae076133f37f3`.
-- Documentation/PR head before this closure record: `77c188d1bf81478167f574816a68fc0bd6aee106`.
-- CI #80 / run 53012886408 on code candidate: SUCCESS.
-- CI #81 / run 53013471288 on documentation head: SUCCESS.
-- Both full runs: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build PASS; HTTPS Chrome PASS; production proxy-required/no-direct-fallback matrix PASS; JSON body cap 16 KiB on session/access/owner PASS; DB-backed operator and retention CLI preflight PASS; retention preview/cleanup and audit preservation PASS; 12/12 restored tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
-- CI #73, #77 and #78 are excluded from acceptance evidence for the documented restore-role, invalid-proxy-config and false-green restore-harness defects. Their remediations are covered by CI #79/#80/#81.
-- PR #14 remains Draft and stacked on #13. No merge, production migration, live credentials or deployment.
+## SP-02C–K — VERA second-pass review checkpoint
+- Internal focused security review recorded in `docs/SP-02C-J-STACK-REVIEW.md`. This is separate from the implementation pass, but is not an external penetration test or third-party certification.
+- PR #6–14 remain Draft; a fresh GitHub check found no formal review submissions or inline review threads on the stack.
+- SP-02J code candidate `513cfd7`: CI #67 / 53008422480 SUCCESS; docs head `e5dd5bc2b5ca61b71f7ab184beb3d0c2e1b8f18f`: CI #68 / 53008974844 SUCCESS.
+- SP-02K code candidate `416d15b3db0158309006468dc12ae076133f37f3`: CI #80 / 53012886408 SUCCESS; docs head `77c188d1bf81478167f574816a68fc0bd6aee106`: CI #81 / 53013471288 SUCCESS.
+- CI #80/#81: 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention role preflight, retention/audit checks, 12/12 restore and restored HTTPS MFA login.
+- Verdict: ACCEPTED WITH CONDITIONS for isolated prototype only. Operational pilot remains HOLD pending real reverse proxy, hosting/data residency, key/backup custody, approved retention and external security review.
 
-**External gate (does not block isolated engineering):** independent external security review of PR #6–14, including source/proxy trust boundary, key custody/rotation, database privileges, restore and operational controls. No independent external sign-off is currently recorded. The review must be completed before operational pilot/merge/release; implementation of isolated follow-up packages may continue.
 
-**Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
+## SP-03 parent stack status — 2027-01-01
+
+- Parent plan: PR #15 / `spike/sp-03-transactional-workflow` (Draft, based on SP-02K).
+- SP-03A primary implementation: PR #17 / `spike/sp-03a-workflow-core`, currently original head `28bc016`; CI #97 failed and must not be treated as accepted.
+- SP-03A remediation: PR #19 / `spike/sp-03a-workflow-core-r2`, stacked on PR #17. CI #103/#105/#107 exposed and corrected the approval trigger and test-fixture defects; current candidate `95b9024`, CI #109 running. No SP-03A acceptance until full current-head CI and PR #17 synchronized CI are green.
+- SP-02L PR #16 has a conditional technical acceptance; SP-02M PR #18 has current-head CI #106 SUCCESS for synthetic multi-process quotas. Neither is production approval; external security/operational release gates remain OPEN.
+- No PR merge, main change, production migration or deployment is authorized.
+
+
+## SP-02K synchronized base evidence
+
+SP-02K base branch head `5249b974e3a712bd7b506e2e7417eaba0fd4b29b` includes the final SP-02K acceptance documentation in `docs/SP-02K.md` and `docs/STATE.md`. CI #80 / run 53012886408 and CI #81 / run 53013471288 are SUCCESS; 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention CLI preflight, retention/audit preservation, 12/12 restore and restored HTTPS MFA login/demotion/logout PASS. Independent external security review, real perimeter, hosting/data residency, key/backup custody, RPO/RTO and retention approval remain OPEN. No operational pilot or production release is authorized.
+
+
+## SP-03A synchronization status — 2027-01-01
+
+PR #17 is the child implementation branch. PR #19 is incorporated into its feature branch only. PR #20 is closed as superseded; its unique append-only probe against `hub_feedback_annotation` is present in PR #17. PR #17's previous CI #114 is green only on `8ff8fd0` and predates the final test correction. SP-03A is NOT ACCEPTED until exact-head CI and mergeability are confirmed. Parent PR #15 and child PR #17 remain Draft; no main merge, production migration, deployment or pilot.
