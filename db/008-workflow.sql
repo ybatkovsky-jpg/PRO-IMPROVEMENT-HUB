@@ -114,8 +114,10 @@ CREATE TABLE hub_work_item_dependency (
  FOREIGN KEY(successor_id,org_id,product_id) REFERENCES hub_work_item(id,org_id,product_id) ON DELETE RESTRICT,
  FOREIGN KEY(created_by,org_id) REFERENCES hub_membership(account_id,org_id) ON DELETE RESTRICT
 );
-CREATE FUNCTION hub_guard_dependency_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION hub_guard_dependency_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $
 BEGIN
+ -- Serialize edge creation so two concurrent opposite edges cannot both pass the cycle check.
+ LOCK TABLE public.hub_work_item_dependency IN SHARE ROW EXCLUSIVE MODE;
  IF NEW.dependency_type='BLOCKS' AND EXISTS (
   WITH RECURSIVE reachable(id) AS (
    SELECT d.successor_id FROM public.hub_work_item_dependency d
@@ -206,7 +208,20 @@ CREATE TRIGGER hub_evidence_record_immutable BEFORE UPDATE OR DELETE OR TRUNCATE
 CREATE TRIGGER hub_work_review_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_work_review FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 CREATE TRIGGER hub_owner_decision_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_owner_decision FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 CREATE TRIGGER hub_audit_event_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_audit_event FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
-CREATE TRIGGER hub_idempotency_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON hub_idempotency FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
+CREATE FUNCTION hub_idempotency_guard() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF TG_OP='UPDATE' OR TG_OP='TRUNCATE' THEN
+  RAISE EXCEPTION 'Idempotency record is immutable' USING ERRCODE='42501';
+ END IF;
+ IF OLD.expires_at > clock_timestamp() THEN
+  RAISE EXCEPTION 'Unexpired idempotency record cannot be deleted' USING ERRCODE='42501';
+ END IF;
+ RETURN OLD;
+END $;
+CREATE TRIGGER hub_idempotency_guard BEFORE UPDATE OR DELETE ON hub_idempotency
+ FOR EACH ROW EXECUTE FUNCTION hub_idempotency_guard();
+CREATE TRIGGER hub_idempotency_no_truncate BEFORE TRUNCATE ON hub_idempotency
+ FOR EACH STATEMENT EXECUTE FUNCTION hub_domain_append_only();
 
 -- Database-level authority and lifecycle guards complement the service layer.
 CREATE FUNCTION hub_require_owner_actor() RETURNS trigger LANGUAGE plpgsql
@@ -216,6 +231,10 @@ BEGIN
    SELECT 1 FROM public.hub_membership m
     WHERE m.account_id=NEW.approved_by AND m.org_id=NEW.org_id AND m.is_owner
  ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
+ IF NEW.version <> (SELECT max(v.version) FROM public.hub_requirement_version v
+   WHERE v.request_id=NEW.request_id AND v.org_id=NEW.org_id AND v.product_id=NEW.product_id) THEN
+   RAISE EXCEPTION 'Only the latest requirement version can be approved' USING ERRCODE='23514';
+ END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER hub_requirement_approval_owner BEFORE INSERT ON hub_requirement_approval
@@ -228,6 +247,14 @@ BEGIN
    SELECT 1 FROM public.hub_membership m
     WHERE m.account_id=NEW.actor_id AND m.org_id=NEW.org_id AND m.is_owner
  ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
+ IF NEW.decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS') AND (
+   NOT EXISTS (SELECT 1 FROM public.hub_work_item w
+     WHERE w.request_id=NEW.request_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id)
+   OR EXISTS (SELECT 1 FROM public.hub_work_item w
+     WHERE w.request_id=NEW.request_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id
+       AND (w.status<>'DONE' OR NOT EXISTS (SELECT 1 FROM public.hub_work_review r
+         WHERE r.work_item_id=w.id AND r.org_id=w.org_id AND r.product_id=w.product_id AND r.verdict='ACCEPTED')))
+ ) THEN RAISE EXCEPTION 'All work items need accepted reviews before owner acceptance' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER hub_owner_decision_owner BEFORE INSERT ON hub_owner_decision
@@ -241,6 +268,11 @@ BEGIN
     WHERE a.requirement_version_id=NEW.requirement_version_id
       AND a.request_id=NEW.request_id AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id
  ) THEN RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.hub_improvement_request q
+   WHERE q.id=NEW.request_id AND q.org_id=NEW.org_id AND q.product_id=NEW.product_id
+     AND q.status IN ('APPROVED','PLANNED','IMPLEMENTING')) THEN
+   RAISE EXCEPTION 'Request must be approved before work item creation' USING ERRCODE='23514';
+ END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER hub_work_item_approval_required BEFORE INSERT ON hub_work_item
@@ -255,6 +287,9 @@ BEGIN
   WHERE w.id=NEW.work_item_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id;
  IF implementer IS NULL OR implementer=NEW.reviewer_id THEN
   RAISE EXCEPTION 'Independent reviewer required' USING ERRCODE='42501';
+ END IF;
+ IF NEW.verdict='ACCEPTED' AND (NEW.reviewed_commit_sha IS NULL OR jsonb_array_length(NEW.evidence_snapshot)=0) THEN
+  RAISE EXCEPTION 'Accepted review requires commit and evidence snapshot' USING ERRCODE='23514';
  END IF;
  SELECT EXISTS (
    SELECT 1 FROM public.hub_membership m WHERE m.account_id=NEW.reviewer_id AND m.org_id=NEW.org_id AND m.is_owner
