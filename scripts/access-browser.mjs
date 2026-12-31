@@ -72,7 +72,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/")) ? "workItems" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname]);
+    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/")) ? "workItems" : (pathname === "/api/v1/feedback" || pathname.startsWith("/api/v1/feedback/") ? "feedback" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner"}[pathname]));
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
@@ -285,6 +285,43 @@ try {
   const [requestAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
     WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.create'`;
   assert.equal(Number(requestAudit.total),1);
+  const feedbackId = feedbackPayload.data.item.id;
+  const annotationsApiOrigin = origin + "/api/v1/feedback/" + feedbackId + "/annotations";
+  const annotationBody = {body:"Synthetic annotation from the browser acceptance scenario."};
+  const annotationHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-annotation-browser-0001"};
+  const annotationCreate = await page.request.post(annotationsApiOrigin,{data:annotationBody,headers:annotationHeaders});
+  assert.equal(annotationCreate.status(),201);
+  const annotationPayload = await annotationCreate.json();
+  const annotationReplay = await page.request.post(annotationsApiOrigin,{data:annotationBody,headers:annotationHeaders});
+  assert.equal(annotationReplay.status(),201);
+  assert.equal((await annotationReplay.json()).data.annotation.id,annotationPayload.data.annotation.id);
+  const linksApiOrigin = origin + "/api/v1/feedback/" + feedbackId + "/links";
+  const linkBody = {requestId,linkType:"ORIGINATES"};
+  const linkHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-link-browser-0001"};
+  const linkCreate = await page.request.post(linksApiOrigin,{data:linkBody,headers:linkHeaders});
+  assert.equal(linkCreate.status(),201);
+  const linkPayload = await linkCreate.json();
+  const linkReplay = await page.request.post(linksApiOrigin,{data:linkBody,headers:linkHeaders});
+  assert.equal(linkReplay.status(),201);
+  assert.equal((await linkReplay.json()).data.link.id,linkPayload.data.link.id);
+  const feedbackDetail = await page.request.get(origin + "/api/v1/feedback/" + feedbackId);
+  assert.equal(feedbackDetail.status(),200);
+  const feedbackDetailPayload = await feedbackDetail.json();
+  assert.equal(feedbackDetailPayload.data.annotations.length,1);
+  assert.equal(feedbackDetailPayload.data.links.length,1);
+  const [annotationRows] = await db`SELECT count(*)::int AS total FROM hub_feedback_annotation
+    WHERE feedback_id=${feedbackId} AND org_id=${org}`;
+  assert.equal(Number(annotationRows.total),1);
+  const [linkRows] = await db`SELECT count(*)::int AS total FROM hub_feedback_request_link
+    WHERE feedback_id=${feedbackId} AND request_id=${requestId} AND org_id=${org}`;
+  assert.equal(Number(linkRows.total),1);
+  const [annotationAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.annotate'`;
+  assert.equal(Number(annotationAudit.total),1);
+  const [linkAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.link'`;
+  assert.equal(Number(linkAudit.total),1);
+  console.log("SP-03B feedback annotations, request links and detail API PASS");
 
   const requirementsApiOrigin = origin + "/api/v1/requests/" + requestId + "/requirements";
   const requirementBody = {
@@ -355,16 +392,17 @@ try {
   const workItemsList = await page.request.get(workItemsOrigin);
   assert.equal(workItemsList.status(),200);
   assert.equal((await workItemsList.json()).data.items.length,1);
-  const readyUrl = origin + "/api/v1/work-items/" + workItemId + "/transition";
+  const transitionUrl = origin + "/api/v1/work-items/" + workItemId + "/transition";
   const readyHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-ready-browser-0001"};
-  const ready = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Owner confirms work is ready"},headers:readyHeaders});
+  const readyBody = {expectedVersion:1,nextStatus:"READY",reason:"Owner confirms work is ready"};
+  const ready = await page.request.post(transitionUrl,{data:readyBody,headers:readyHeaders});
   assert.equal(ready.status(),200);
-  const readyReplay = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Owner confirms work is ready"},headers:readyHeaders});
+  const readyReplay = await page.request.post(transitionUrl,{data:readyBody,headers:readyHeaders});
   assert.equal(readyReplay.status(),200);
   const startHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-start-browser-0001"};
-  const startWork = await page.request.post(readyUrl,{data:{expectedVersion:2,nextStatus:"IN_PROGRESS",reason:"Approved requirement and dependencies verified"},headers:startHeaders});
+  const startWork = await page.request.post(transitionUrl,{data:{expectedVersion:2,nextStatus:"IN_PROGRESS",reason:"Approved requirement and dependencies verified"},headers:startHeaders});
   assert.equal(startWork.status(),200);
-  const stale = await page.request.post(readyUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Stale version must fail"},headers:{...readyHeaders,"Idempotency-Key":"work-item-stale-browser-0001"}});
+  const stale = await page.request.post(transitionUrl,{data:{expectedVersion:1,nextStatus:"READY",reason:"Stale version must fail"},headers:{...readyHeaders,"Idempotency-Key":"work-item-stale-browser-0001"}});
   assert.equal(stale.status(),409);
   const [workItemRow] = await db`SELECT status,version FROM hub_work_item WHERE id=${workItemId} AND org_id=${org}`;
   assert.equal(workItemRow.status,"IN_PROGRESS");

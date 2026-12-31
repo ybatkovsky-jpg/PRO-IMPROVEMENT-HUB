@@ -126,10 +126,8 @@ export async function authorizeWorkItem(
       assignedToUserId:item.assignee_id,implementedByUserId:item.implementer_id,
     });
     if (!decision.allowed) return {ok:false,response:apiError(context.requestId,403,"FORBIDDEN","Action is not permitted")};
-    return {ok:true,value:{
-      workItemId:item.id,productId:item.product_id,requestId:item.request_id,
-      assignedToUserId:item.assignee_id,implementedByUserId:item.implementer_id,
-    }};
+    return {ok:true,value:{workItemId:item.id,productId:item.product_id,requestId:item.request_id,
+      assignedToUserId:item.assignee_id,implementedByUserId:item.implementer_id}};
   } catch {
     return {ok:false,response:apiError(context.requestId,503,"UNAVAILABLE","Service unavailable")};
   }
