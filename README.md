@@ -13,9 +13,9 @@
 
 ## Текущий этап
 
-SP-02C–K — изолированный прототип локальной аутентификации, MFA, управления доступом, лимитов, retention и защиты операторских команд. SP-02K CI #80 прошёл: 68/68 тестов, npm audit 0, HTTPS Chrome, restricted operator/retention roles, 12/12 restore и MFA login после восстановления. PR #6–14 остаются Draft, без merge/deploy. Эксплуатационный пилот HOLD до реального trusted proxy, утверждённых operational policies, независимой внешней проверки и решения владельца.
+SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями: PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS (77/77 tests, 6 workers, 300 requests, 180/120 boundary, DB fail-closed, 12/12 restore and MFA). PR #6–18 остаются Draft; production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
 
-Следующий этап — SP-03: транзакционный workflow и audit. План: [SP-03](docs/SP-03-PLAN.md). SP-03A schema/domain services в работе: [PR #17](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/17), remediation [PR #18](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/18). Production и main не затрагиваются.
+SP-03A schema/domain services технически приняты с условиями: [PR #17](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/17), CI #114 SUCCESS (78/78 unit + 2/2 integration, PostgreSQL invariants, 26/26 restore, MFA). Remediation PR #19 интегрирован в feature branch PR #17; PR #18 — отдельный SP-02M. Следующий пакет SP-03B — API и authorization, контракт: [SP-03B](docs/SP-03B.md). PR #15/#17 остаются Draft; main и production не затрагиваются.
 
 ## Требования
 

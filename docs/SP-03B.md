@@ -1,0 +1,61 @@
+# SP-03B — versioned API and resource authorization
+
+**Status:** implementation package ready; new branch and Draft PR.
+**Dependency:** SP-03A accepted with conditions at PR #17 head 8ff8fd0.
+**Environment:** disposable PostgreSQL only. No production/main/live integrations.
+
+## Objective
+
+Expose the SP-03A transactional workflow through versioned REST endpoints while preserving the verified identity boundary, deny-by-default authorization and tenant/product isolation. Browser input must never establish actor identity or authorize resource access.
+
+## Scope
+
+- Versioned API under /api/v1.
+- Load verified principal from existing server-side session service only.
+- Call authorize() for every operation and enforce scoped SQL lookups for org/product/request/work item.
+- Named command endpoints for lifecycle transitions; no generic status PATCH.
+- Stable error envelope with request/correlation ID and safe messages.
+- Request-body limits and method/content-type validation.
+- Runtime DB role receives only required table/column privileges; no owner-level DDL, no broad table grants.
+- Audit remains atomic with each successful mutation.
+- No GitHub writes, AI-provider calls, agent execution or production data.
+
+## Resource/route families
+
+1. Feedback: create, list/search scoped, annotate, link to request. Original feedback immutable.
+2. Requests: create, read, list, transition command.
+3. Requirements: create immutable version, list versions, owner approve exact latest version.
+4. Work items: create, list/read, add dependency, transition command.
+5. Evidence/review: append evidence, independent reviewer submits review, owner records decision.
+6. Audit: read-only scoped timeline; no update/delete API.
+
+Every route must:
+- reject missing/invalid session (401);
+- reject unauthorized role/action (403);
+- return 404 for out-of-scope resource without confirming cross-tenant existence;
+- validate path/body/query schemas and reject unknown fields;
+- pass tenant/product IDs from verified principal/resource context, never trust body-supplied scope;
+- use transactions and expectedVersion where applicable;
+- return 409 for stale version/idempotency conflict;
+- return 429/503 fail-closed when policy/quota/database guard requires.
+
+## Acceptance criteria
+
+- [ ] Route inventory and API contract documented for every endpoint/method.
+- [ ] Every route proves verified principal and calls authorize(); no direct user ID/org/product from request body.
+- [ ] Cross-org and cross-product negative tests for each resource family, including guessed valid UUIDs.
+- [ ] Role matrix: owner, analyst, implementer, reviewer, contributor, unauthenticated and revoked membership.
+- [ ] Reviewer cannot review own implementation; owner decisions are owner-only.
+- [ ] Transition routes use named commands + expectedVersion; arbitrary status updates rejected.
+- [ ] Successful mutation and audit append commit atomically; rejected commands leave both unchanged.
+- [ ] Idempotency replay returns same result without duplicate domain/audit rows; changed payload returns 409.
+- [ ] Input validation, 16 KiB or tighter route-specific limits, content-type and method checks.
+- [ ] Stable error envelope; no SQL, secrets, stack traces or cross-tenant existence leaks.
+- [ ] Runtime DB role is non-superuser and has least-privilege grants; negative privilege tests for DDL, cross-tenant reads/writes and audit mutation.
+- [ ] CI: npm audit, lint, typecheck, unit, production build, HTTPS Chrome, PostgreSQL API integration, restore 26/26 tables and restored MFA login.
+- [ ] Evidence exact SHA, CI run, counts and skipped tests; no mandatory skip.
+- [ ] Docs include endpoint table, role/action matrix, data scoping, error contract and operator notes.
+
+## Explicit non-goals
+
+No UI package (SP-03C), attachments, AI/agent runtime, GitHub write integration, external identity provider, public deployment or production migration. External security review and owner release gates remain separate.

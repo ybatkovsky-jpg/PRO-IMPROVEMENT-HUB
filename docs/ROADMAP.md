@@ -50,3 +50,10 @@ This roadmap is a proposal. Each phase requires discovery, acceptance criteria, 
 ## MVP exit criteria
 
 A pilot product completes one request end-to-end: feedback → drafted/approved requirement → scoped work item → implementation in authorized branch → test evidence → independent review → owner acceptance. All steps are auditable; no production action occurs implicitly.
+
+## Current implementation state — 2027-01-01
+
+- SP-02L: ACCEPTED WITH CONDITIONS, isolated trusted-proxy reference implementation; PR #16.
+- SP-02M: ACCEPTED WITH CONDITIONS, synthetic multiprocess quota verification; PR #18.
+- SP-03A: ACCEPTED WITH CONDITIONS, schema/domain services; PR #17 synchronized head 8ff8fd0, CI #114 SUCCESS. PR #19 remediation is incorporated into PR #17 feature branch, not main.
+- Next: SP-03B API/authorization, contract docs/SP-03B.md.

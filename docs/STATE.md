@@ -223,3 +223,22 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - HTTPS browser flows and database fail-closed checks: PASS.
 - Cross-cluster restore: 26/26 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
 - PR #19 remains Draft until remediation is synchronized into PR #17. No merge to main, production migration or deployment.
+
+
+## SP-03A — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain service layer in isolated prototype only.**
+
+- Synchronized PR #17 head: 8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3.
+- PR #19 remediation was fast-forwarded into PR #17's feature branch; PR #19 is closed as incorporated. No merge to main occurred.
+- CI #113 / run 53022352192 on remediation candidate and CI #114 / run 53022864700 on synchronized PR #17 head — SUCCESS.
+- npm audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build: PASS.
+- Unit suite: 78/78 across 10 files; dedicated service integration suite: 2/2.
+- PostgreSQL workflow invariants PASS: tenant-scoped foreign keys, immutable feedback and requirement versions, latest-version-only owner approval, stale-version rejection, independent reviewer, work evidence, dependency-cycle and blocking gates, lifecycle transitions, atomic audit and idempotency.
+- HTTPS Chrome and database fail-closed checks PASS.
+- Cross-cluster restore: 26/26 tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- PR #17 remains Draft; no main merge, production migration, live credentials or deployment. Independent external security review and owner operational gates remain release gates.
+
+### Next package: SP-03B
+
+API and authorization layer, separate branch/Draft PR. No endpoint may bypass verified session principal, authorize() and tenant/product-scoped DB access. See the new docs/SP-03B.md acceptance contract.
