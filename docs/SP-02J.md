@@ -123,3 +123,8 @@ CI #67 is the current evidence for the SP-02J branch head. CI #62 remains explic
 ## SP-02K CI remediation note
 
 CI #73 validated the DB-backed operator preflight, including that the authorized non-superuser role can lock the target tables and that superuser/web roles or a mismatched DB confirmation are rejected. The run failed later during restore because the dump included ACL entries for the new disposable `hub_ci_operator` role, which the restore target had not created. The restore setup now provisions that role before `pg_restore`. CI #73 is not a pass; the corrected run is required.
+
+
+## SP-02K retention operator hardening
+
+The retention CLI requires an interactive TTY, explicit database confirmation and a non-superuser primary role that is a member of `hub_retention_operator`. Preflight verifies SELECT/DELETE on the three telemetry tables and rejects DELETE access to account and audit tables. The direct `retention(db,...)` function remains available to tests; the executable CLI is guarded. CI verifies the dedicated retention login passes and web/superuser roles are rejected.

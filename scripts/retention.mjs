@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { pathToFileURL } from "node:url";
+import { assertRetentionTarget } from "./operator-preflight.mjs";
 
 export async function retention(db, days, apply = false) {
   if (!Number.isInteger(days) || days < 1 || days > 3650 || typeof apply !== "boolean")
@@ -22,9 +23,11 @@ export async function retention(db, days, apply = false) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , days, mode] = process.argv;
-  if (!process.env.DATABASE_URL || process.argv.length > 4 || (mode && mode !== "--apply"))
-    throw Error("Expected days [--apply] and DATABASE_URL");
+  if (!process.env.DATABASE_URL || process.argv.length > 4 || (mode && mode !== "--apply") || !process.stdout.isTTY)
+    throw Error("Expected interactive terminal, days [--apply] and DATABASE_URL");
   const db = postgres(process.env.DATABASE_URL);
-  try { console.log(JSON.stringify(await retention(db,Number(days),mode === "--apply"))); }
-  finally { await db.end(); }
+  try {
+    await assertRetentionTarget(db,process.env);
+    console.log(JSON.stringify(await retention(db,Number(days),mode === "--apply")));
+  } finally { await db.end(); }
 }

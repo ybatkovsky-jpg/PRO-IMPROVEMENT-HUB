@@ -11,7 +11,7 @@ import next from "next";
 import { exportHistory } from "./export-history.mjs";
 import { rotate } from "./rotate-mfa.mjs";
 import { issue } from "./issue-access.mjs";
-import { assertIssueAccessTarget, assertRotateMfaTarget } from "./operator-preflight.mjs";
+import { assertIssueAccessTarget, assertRotateMfaTarget, assertRetentionTarget } from "./operator-preflight.mjs";
 
 // Next.js may install an uncaught-exception listener; ensure assertion failures still fail CI.
 process.on("uncaughtException", error => { console.error("Fatal uncaught exception", error); process.exitCode = 1; });
@@ -185,6 +185,10 @@ try {
     await assert.rejects(assertIssueAccessTarget(operatorDb,{...operatorEnv,HUB_OPERATOR_CONFIRM_DB:"wrong"}));
     console.log("Operator CLI database identity, role and confirmation preflight PASS");
   } finally { await operatorDb.end(); }
+  assert.equal(await assertRetentionTarget(cleanupDb,operatorEnv),true);
+  await assert.rejects(assertRetentionTarget(db,operatorEnv));
+  await assert.rejects(assertRetentionTarget(web,operatorEnv));
+  console.log("Retention CLI restricted-role and target preflight PASS");
   const denied = promise => assert.rejects(Promise.resolve(promise),{code:"42501"});
   try {
     await denied(web`DELETE FROM hub_source_window`);

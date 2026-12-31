@@ -30,3 +30,17 @@ export async function assertRotateMfaTarget(db, env) {
     FROM pg_roles r WHERE r.rolname=current_user`;
   return verifyOperatorTarget(target,env);
 }
+
+export async function assertRetentionTarget(db, env) {
+  const [target] = await db`SELECT current_database() AS database, r.rolsuper AS superuser,
+    pg_is_in_recovery() AS recovery,
+    (pg_has_role(current_user,'hub_retention_operator','member')
+     AND has_table_privilege(current_user,'hub_source_window','SELECT,DELETE')
+     AND has_table_privilege(current_user,'hub_request_window','SELECT,DELETE')
+     AND has_table_privilege(current_user,'hub_denial','SELECT,DELETE')
+     AND NOT has_table_privilege(current_user,'hub_account','DELETE')
+     AND NOT has_table_privilege(current_user,'hub_owner_event','DELETE')
+     AND NOT has_table_privilege(current_user,'hub_operator_event','DELETE')) AS can_execute
+    FROM pg_roles r WHERE r.rolname=current_user`;
+  return verifyOperatorTarget(target,env);
+}

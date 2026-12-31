@@ -126,3 +126,9 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - CI #71 on 293c0f passed: 68/68 tests, body-size checks on all three POST routes, operator target preflight, lint/typecheck/build, HTTPS Chrome and restore. This was before DB-backed preflight was added.
 - CI #73 on ff0fe failed during cross-cluster restore because the disposable dump contained ACLs for newly added `hub_ci_operator`, but the restore cluster did not provision that role before `pg_restore`. Operator preflight itself passed, including DB/role/confirmation checks and ACCESS EXCLUSIVE table-lock privilege.
 - Remediation: provision `hub_ci_operator` in the isolated restore cluster before restoring the dump. New CI run required; CI #73 is not acceptance evidence.
+
+
+## SP-02K retention CLI gate
+- The executable retention CLI now requires interactive confirmation of the exact database and a dedicated non-superuser member of `hub_retention_operator`; the role must have SELECT/DELETE only on telemetry tables and no DELETE on accounts or audit histories.
+- CI browser harness verifies the retention role passes and web/superuser roles are rejected. The helper-level function remains directly testable without invoking the CLI.
+- CI #73 remains a failed historical run. Restore role setup was corrected in e914f94; full CI after that change is still required.
