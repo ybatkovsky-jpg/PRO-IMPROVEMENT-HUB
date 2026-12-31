@@ -560,3 +560,13 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - Adds full synthetic HTTP acceptance path: request approval → assigned implementation → machine evidence → independent review → DONE → OWNER_ACCEPTANCE → owner ACCEPT_WITH_CONDITIONS → request ACCEPTED.
 - Adds owner/reviewer vs analyst/implementer/contributor role matrix, stable cursor/filter validation, and migration `012-audit-product-cursor.sql`.
 - Exact-head CI and browser/PostgreSQL evidence pending. No acceptance yet; main/production/live pilot untouched.
+
+## SP-03B.6 audit read and final owner acceptance — exact-head acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — synthetic audit read and final owner acceptance API slice.** Draft PR #31 exact HEAD `3aac564bd32f15cdf478f5573b05b46f3a01108e`; CI #241 / run `53042563539` SUCCESS on exact SHA.
+
+- GET-only product-scoped audit feed; owner and reviewer read allowed, analyst/implementer/contributor denied by policy tests. Opaque cursor pagination (created_at/id), paired target filters, action filter, invalid cursor/filter denial. Metadata/digests only; no raw payloads.
+- Migration `012-audit-product-cursor.sql` adds bounded feed index. No audit mutation API; append-only table unchanged.
+- Full HTTPS owner acceptance path PASS: request approved, distinct implementer assigned, machine evidence attached, independent review accepted, work item DONE, request OWNER_ACCEPTANCE, owner ACCEPT_WITH_CONDITIONS decision, request ACCEPTED.
+- Dependency audit 0 vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files; PostgreSQL restore 26/26; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A invariants PASS; workflow integration tests 3/3.
+- Remaining gates: audit export/advanced retention, external independent security review and production operational gates remain OPEN. PR #31 remains Draft; no main merge, production deployment, live credentials or pilot.
