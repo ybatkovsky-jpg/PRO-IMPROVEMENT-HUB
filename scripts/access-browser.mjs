@@ -292,7 +292,7 @@ try {
   const history = [];
   await exportHistory(db,org,line => history.push(JSON.parse(line)));
   assert.equal(history.every(row => row.org_id === org),true);
-  assert.equal(history.filter(row => row.source === "operator").length,3);
+  assert.equal(history.filter(row => row.source === "operator").length,4);
   assert.equal(history.filter(row => row.source === "owner").length,3);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
