@@ -41,3 +41,8 @@ Database guards enforce owner-only approval/decision, reviewer role and implemen
 - Runtime DB grants for workflow tables must be minimal and scoped before API exposure.
 - GitHub remains read-only; no AI or production integration.
 - The migration must remain isolated until full CI, review and owner release decision.
+
+
+## CI #98 failure analysis and correction
+
+CI #98 completed all prior checks, 26-table restore and restored MFA login, then failed at the negative TRUNCATE test. PostgreSQL returns SQLSTATE `0A000` (feature_not_supported) when a parent table is referenced by a foreign key and the statement omits its dependent table. The test expected only permission/constraint codes and therefore rejected the correct database guard response. The test now expects this exact SQLSTATE for `TRUNCATE hub_feedback`; it does not weaken the invariant or allow the operation. Full CI rerun required.

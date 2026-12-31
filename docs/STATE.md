@@ -181,3 +181,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - DB integration harness `scripts/workflow-db.mjs`; service integration tests `src/domain/workflow-service.integration.ts`.
 - CI #91 failed at the DB fixture after all 26-table restore and restored MFA login passed; SQL used identifier quoting for the password fixture. Fixed in remediation PR #18; new full CI pending.
 - No API or UI yet. SP-03B remains next after SP-03A is accepted.
+
+
+- CI #98 / run 53018208847 on remediation HEAD `666e214`: lint/typecheck/unit/build PASS, HTTPS auth, 26/26 table restore and restored MFA PASS; workflow DB test failed because PostgreSQL correctly returned SQLSTATE 0A000 for TRUNCATE of parent table referenced by FK, but negative-test helper did not list that expected code. Exact-code assertion corrected in follow-up; CI #98 excluded. Full rerun required.

@@ -31,7 +31,8 @@ try {
     VALUES (${feedback.id},${org},${product},${worker.id},'Additional context')`;
   await denied(db`UPDATE hub_feedback SET original_text='rewritten' WHERE id=${feedback.id}`);
   await denied(db`DELETE FROM hub_feedback WHERE id=${feedback.id}`);
-  await denied(db`TRUNCATE hub_feedback`);
+  // PostgreSQL rejects TRUNCATE of a referenced parent table with SQLSTATE 0A000; verify the exact FK guard.
+  await denied(db`TRUNCATE hub_feedback`,["0A000"]);
 
   const [request] = await db`INSERT INTO hub_improvement_request(
     org_id,product_id,request_key,title,problem,desired_outcome,created_by
