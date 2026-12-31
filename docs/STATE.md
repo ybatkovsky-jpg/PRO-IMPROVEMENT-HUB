@@ -143,3 +143,8 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 ## SP-02K proxy-mode validation remediation
 - CI #77 failed in HTTPS Chrome because an invalid explicit `HUB_PROXY_REQUIRED` value was masked by the production forced-required default when a valid key existed. This is a configuration-validation defect; CI #77 is not a pass.
 - Resolver now rejects explicit values other than `true` or `false` in all environments; production still forces required=true when the flag is absent or false. Full CI rerun required.
+
+
+## SP-02K CI failure propagation hardening
+- Added explicit catch/finally paths to both the restored-cluster login child and parent HTTPS browser harness. Assertion/runtime failures now set process.exitCode=1 after resource cleanup rather than relying on Next.js uncaughtException listeners.
+- CI #78 is excluded; CI #79 is running on the signed-proxy restore harness. New CI after this change is required to verify non-zero failure propagation and successful restored login.

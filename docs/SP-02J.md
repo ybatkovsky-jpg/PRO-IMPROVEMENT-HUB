@@ -138,3 +138,8 @@ A second-pass review found that an omitted `HUB_PROXY_REQUIRED` could leave a pr
 ## Invalid proxy-mode environment values
 
 A follow-up CI exposed that production forcing `required=true` could mask an explicitly invalid `HUB_PROXY_REQUIRED` value when a key was present. The resolver now rejects any explicit value other than `true` or `false` in every environment. Production still forces `true` when unset or false. CI #77 exposed this mismatch; it is not acceptance evidence. The corrected full CI must pass all proxy configuration permutations.
+
+
+## Child-process failure propagation
+
+The restored-cluster login harness now catches assertion and runtime errors explicitly, records a non-zero process exit after cleanup, and the parent browser harness also catches failures and sets a non-zero exit code. This closes the Next.js uncaught-exception listener false-success path seen in CI #78. CI #79 validates the signed-proxy restored login; the next full run validates explicit catch/exit propagation.

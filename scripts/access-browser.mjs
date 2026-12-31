@@ -302,6 +302,9 @@ try {
       env:{...childEnv,...restoreCredentials,CI_RESTORE_ORG:org,HUB_SESSION_KEY:randomBytes(32).toString("hex")},
     });
   }
+} catch (error) {
+  console.error("HTTPS access acceptance failed",error);
+  process.exitCode = 1;
 } finally {
   await browser?.close();
   server?.close();

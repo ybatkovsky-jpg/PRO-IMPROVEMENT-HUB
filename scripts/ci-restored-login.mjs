@@ -59,6 +59,9 @@ try {
   assert.equal((await client.delete("/api/session")).status(),200);
   assert.equal((await client.get("/api/session")).status(),401);
   console.log("Restored cluster HTTPS MFA login, demotion and logout PASS");
+} catch (error) {
+  console.error("Restored cluster MFA acceptance failed",error);
+  process.exitCode = 1;
 } finally {
   await client?.dispose();
   server?.close();
