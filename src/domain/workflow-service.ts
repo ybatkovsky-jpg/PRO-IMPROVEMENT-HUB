@@ -265,6 +265,14 @@ export async function transitionWorkItem(db:Sql,input: Parameters<typeof transit
 export async function addWorkItemDependencyInTransaction(tx:Sql,input:ActorScope & {
   predecessorId:string; successorId:string; dependencyType?:"BLOCKS"|"RELATES_TO";
 }) {
+    // Dependencies are meaningful only within one request. Lock both scoped rows
+    // in stable ID order so concurrent edge creation cannot race scope validation.
+    const items=await tx`SELECT id,request_id FROM hub_work_item
+      WHERE id IN (${input.predecessorId},${input.successorId})
+        AND org_id=${input.orgId} AND product_id=${input.productId}
+      ORDER BY id FOR UPDATE`;
+    if(items.length!==2||items[0].request_id!==items[1].request_id)
+      throw new WorkflowError("INVALID_TRANSITION","Dependency endpoints must belong to the same request and product");
     const [row]=await tx`INSERT INTO hub_work_item_dependency(
       org_id,product_id,predecessor_id,successor_id,dependency_type,created_by
     ) VALUES (${input.orgId},${input.productId},${input.predecessorId},${input.successorId},
