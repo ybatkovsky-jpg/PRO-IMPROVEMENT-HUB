@@ -398,6 +398,7 @@ try {
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${target},${org},${apiProduct.id},'implementer')`;
   const workItemImplementerId = target;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
   const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER",assigneeId:target,implementerId:target};
