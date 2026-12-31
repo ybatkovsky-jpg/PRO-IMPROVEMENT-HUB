@@ -223,3 +223,6 @@ SP-02M first implementation: six independent Node worker processes send HTTPS PO
 
 
 - CI #100 / run 53018367548 on `be9af04cb1e4b0557fc2e1653f90c051a0f1c13d` — SUCCESS: 77/77 tests, npm audit 0, lint/typecheck/build, six independent Node worker processes from six distinct loopback peers; 300 requests produce exact 180×401 and 120×429; PostgreSQL aggregate attempts/denied 300; source counters total 180; bounded global denial sample; restart worker remains rate-limited; restore 12/12 and fresh MFA login. Invalid-proxy quota accounting and missing-DB-config 503 are being added.
+
+
+SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), invalid-proxy quota (70 attempts, 60×403/10×429), bounded denial samples and missing-DATABASE_URL 503 all passed. Restore MFA then correctly returned 429 because the restored snapshot inherited the deliberately exhausted login quota from the preceding invalid-proxy test. This is test-state coupling, not an auth failure. The harness now truncates only synthetic request/source minute-window counters after their assertions and before the independent restore/MFA scenario; denial/audit evidence is preserved. CI #102 is excluded; next full CI verifies isolation.

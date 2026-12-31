@@ -40,3 +40,8 @@ SP-02J реализует installation-wide и per-source counters через Po
 ## CI #100 implementation evidence (first multiprocess run)
 
 CI #100 / run 53018367548 on `be9af04cb1e4b0557fc2e1653f90c051a0f1c13d` — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; six independent worker processes and six loopback source peers; exactly 300 owner POST attempts, 180 HTTP 401 handler responses and 120 HTTP 429; PostgreSQL request attempts/denied both 300; source-window increments total 180; one global-limit denial sample; an additional worker after process restart receives 429 without counter reset; 12/12 restore and fresh MFA login. The next iteration adds direct invalid-assertion accounting and missing-DB-config fail-closed verification.
+
+
+## CI #102 isolation correction
+
+CI #102 verified all SP-02M quota assertions, including exact global cap and invalid-assertion accounting, but the subsequent restored-cluster MFA login received 429 because the restore snapshot intentionally contained the exhausted login quota created by the preceding 70-request negative test. The tests were coupled through shared disposable quota state. The harness now clears only `hub_request_window` and `hub_source_window` after asserting their evidence and before the independent restore/MFA scenario. It does not change quota values, remove denial/audit records, or weaken assertions. CI #102 is excluded; new full CI required.

@@ -440,6 +440,9 @@ try {
   assert.equal(Number(ownerAuditAfter.total),Number(ownerAuditBefore.total));
   assert.equal(Number(operatorAuditAfter.total),Number(operatorAuditBefore.total));
   console.log("Denial records, retention preview, bounded cleanup and audit preservation PASS");
+  // Quota-exhaustion evidence has been asserted above. Clear only synthetic minute windows
+  // before the separate restore/MFA scenario so the restored login tests auth, not rate-limit carryover.
+  await db`TRUNCATE hub_source_window,hub_request_window`;
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
     const childEnv = {...process.env};
