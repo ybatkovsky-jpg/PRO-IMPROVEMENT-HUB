@@ -308,30 +308,52 @@ export async function recordEvidence(db:Sql,input: Parameters<typeof recordEvide
   return db.begin(tx=>recordEvidenceInTransaction(tx,input));
 }
 
-export async function recordWorkReview(db:Sql,input:ActorScope & {
+export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; verdict:"ACCEPTED"|"CHANGES_REQUIRED"|"BLOCKED"|"NOT_VERIFIABLE";
-  findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
+  findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string|null;
 }) {
-  return db.begin(async tx=>{
     const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
       AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
+    if(input.verdict==="ACCEPTED"&&(!input.reviewedCommitSha||input.evidenceSnapshot.length===0))
+      throw new WorkflowError("REVIEW_REQUIRED","Accepted review requires a reviewed commit and evidence snapshot");
+    if(input.evidenceSnapshot.length){
+      const ids=input.evidenceSnapshot.map(value=>{
+        if(typeof value==="string") return value;
+        if(!value||typeof value!=="object"||Array.isArray(value)) return null;
+        const entry=value as Record<string,unknown>,id=entry.evidenceId??entry.id;
+        return typeof id==="string"?id:null;
+      });
+      const validIds=ids.filter((id):id is string=>typeof id==="string"&&id.length>0);
+      if(validIds.length!==ids.length||new Set(validIds).size!==validIds.length)
+        throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot must contain unique evidence IDs");
+      const evidence=await tx`SELECT id,target_commit_sha FROM hub_evidence_record
+        WHERE work_item_id=${input.workItemId} AND org_id=${input.orgId}
+          AND product_id=${input.productId} AND id=ANY(${validIds})`;
+      if(evidence.length!==validIds.length)
+        throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot contains an out-of-scope record");
+      if(input.reviewedCommitSha&&evidence.some(row=>row.target_commit_sha!==input.reviewedCommitSha))
+        throw new WorkflowError("REVIEW_COMMIT_MISMATCH","Evidence must target the exact commit being reviewed");
+    }
     const [row]=await tx`INSERT INTO hub_work_review(
       work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
     ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
       ${tx.json(toJsonValue(input.findings??[]))}::jsonb,${tx.json(toJsonValue(input.evidenceSnapshot))}::jsonb,${input.reviewedCommitSha??null})
     RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
-    return row;
-  });
+  return row;
 }
 
-export async function recordOwnerDecision(db:Sql,input:ActorScope & {
+
+export async function recordWorkReview(db:Sql,input: Parameters<typeof recordWorkReviewInTransaction>[1]) {
+  return db.begin(tx=>recordWorkReviewInTransaction(tx,input));
+}
+
+export async function recordOwnerDecisionInTransaction(tx:Sql,input:ActorScope & {
   requestId:string; requirementVersionId:string;
   decisionType:"APPROVE_SCOPE"|"ACCEPT"|"ACCEPT_WITH_CONDITIONS"|"RETURN"|"REJECT"|"DEFER";
   rationale:string;
 }) {
-  return db.begin(async tx=>{
     const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
     assertOwner({isOwner:membership?.is_owner===true});
     if(input.decisionType==="ACCEPT"||input.decisionType==="ACCEPT_WITH_CONDITIONS"){
@@ -344,8 +366,12 @@ export async function recordOwnerDecision(db:Sql,input:ActorScope & {
     ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
       ${input.decisionType},${input.rationale},${input.actorId}) RETURNING *`;
     await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
-    return row;
-  });
+  return row;
+}
+
+
+export async function recordOwnerDecision(db:Sql,input: Parameters<typeof recordOwnerDecisionInTransaction>[1]) {
+  return db.begin(tx=>recordOwnerDecisionInTransaction(tx,input));
 }
 
 export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {

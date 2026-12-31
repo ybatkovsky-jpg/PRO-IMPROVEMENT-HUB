@@ -207,3 +207,14 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 - Earlier lint/typecheck/browser failures remain in history and were corrected without weakening checks, triggers, role guards or grants. Browser fixture reuses the existing synthetic member; owner-session revocation remains covered.
 - Acceptance remains limited to dependency list/create and evidence list/record. Independent review, DONE gate, owner decision, audit read APIs and full role matrix are separate/open scope.
 - PR #25 remains Draft. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.5 independent review and owner decision API — exact-head acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — tested independent review API and non-final owner decision slice.** Implementation SHA `3334174607683bc8b59dc3101b8bc9f78a20e6fa`; Draft PR #29; CI #231 / run `53040896136` SUCCESS on exact HEAD (verify job `164239816684`). Earlier exact-head candidate `9aee1d7e2f9e8f3b226fee1b404f390799b46654` / CI #225 also passed; this record supersedes it for the current PR head.
+
+- 0 dependency vulnerabilities; lint/typecheck/build PASS; 85/85 unit tests across 12 files.
+- HTTPS marker PASS: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`. Browser tests cover accepted review, evidence ID scope, evidence target-commit equality, self-review denial, DONE-before-review denial, DONE-after-review, owner decision DEFER create/list/replay, self-acceptance denial and ACCEPT-before-OWNER_ACCEPTANCE denial.
+- PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A workflow invariants PASS, workflow integration tests 3/3.
+- Reviewer != implementer; accepted evidence snapshots must be scoped to the reviewed work item and match reviewedCommitSha. Owner decision linked to exact requirement version; final acceptance requires owner/implementer separation across all work items.
+- **Open condition:** positive end-to-end HTTP path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. DB/domain guards pass, but full owner-acceptance HTTP scenario is not yet accepted. Audit read APIs, broader concurrency/rollback/tenant-negative API coverage and external security review remain OPEN.
+- PR #29 remains Draft; no main merge, production deployment, live credentials or pilot. Owner operational gates remain OPEN.

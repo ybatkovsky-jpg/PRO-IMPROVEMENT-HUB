@@ -10,7 +10,8 @@ export type WorkItemStatus =
 
 export type WorkflowErrorCode =
   | "INVALID_TRANSITION" | "APPROVED_REQUIREMENT_REQUIRED" | "DEPENDENCIES_INCOMPLETE"
-  | "REVIEW_REQUIRED" | "OWNER_REQUIRED" | "STALE_VERSION" | "IDEMPOTENCY_CONFLICT";
+  | "REVIEW_REQUIRED" | "OWNER_REQUIRED" | "STALE_VERSION" | "IDEMPOTENCY_CONFLICT"
+  | "EVIDENCE_SCOPE" | "REVIEW_COMMIT_MISMATCH";
 
 export class WorkflowError extends Error {
   constructor(readonly code: WorkflowErrorCode, message: string) {
