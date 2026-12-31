@@ -395,9 +395,7 @@ try {
   assert.equal(approvedRequest.status,"APPROVED");
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
-  const workItemImplementerId = randomUUID();
-  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${workItemImplementerId},${"api_work_implementer"},${"fixture"})`;
-  await db`INSERT INTO hub_membership(account_id,org_id,is_owner) VALUES (${workItemImplementerId},${org},false)`;
+  const workItemImplementerId = target;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
   const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER",assigneeId:workItemImplementerId,implementerId:workItemImplementerId};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
