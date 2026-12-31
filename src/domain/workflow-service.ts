@@ -7,6 +7,12 @@ import {
 } from "./workflow";
 
 type Sql = ReturnType<typeof postgres>;
+type JsonValue = null | boolean | number | string | JsonValue[] | { [key:string]: JsonValue };
+function toJsonValue(value:unknown):JsonValue {
+  const serialized=JSON.stringify(value);
+  if(serialized===undefined) throw new TypeError("Value is not JSON serializable");
+  return JSON.parse(serialized) as JsonValue;
+}
 type ActorScope = { orgId:string; productId:string; actorId:string };
 type AuditShape = ActorScope & {
   action:string; targetType:string; targetId:string; before?:unknown; after?:unknown; reason?:string;
@@ -39,7 +45,7 @@ export async function createFeedback(db:Sql,input:ActorScope & {
 }) {
   return db.begin(async tx=>{
     const [row]=await tx`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,source_metadata)
-      SELECT ${input.orgId},${input.productId},${input.sourceType},${input.originalText},${input.actorId},${tx.json(input.sourceMetadata??{})}::jsonb
+      SELECT ${input.orgId},${input.productId},${input.sourceType},${input.originalText},${input.actorId},${tx.json(toJsonValue(input.sourceMetadata??{}))}::jsonb
       WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
       RETURNING *`;
     if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
@@ -84,9 +90,9 @@ export async function createRequirementVersion(db:Sql,input:ActorScope & {
       request_id,org_id,product_id,version,scope_in,scope_out,assumptions,open_questions,risk,rationale,content_sha256,created_by
     ) VALUES (
       ${input.requestId},${input.orgId},${input.productId},${versionRow.version},
-      ${tx.json(input.scopeIn)}::jsonb,${tx.json(input.scopeOut)}::jsonb,
-      ${tx.json(input.assumptions??[])}::jsonb,${tx.json(input.openQuestions??[])}::jsonb,
-      ${tx.json(input.risk??{})}::jsonb,${input.rationale},${digest(content)},${input.actorId}
+      ${tx.json(toJsonValue(input.scopeIn))}::jsonb,${tx.json(toJsonValue(input.scopeOut))}::jsonb,
+      ${tx.json(toJsonValue(input.assumptions??[]))}::jsonb,${tx.json(toJsonValue(input.openQuestions??[]))}::jsonb,
+      ${tx.json(toJsonValue(input.risk??{}))}::jsonb,${input.rationale},${digest(content)},${input.actorId}
     ) RETURNING *`;
     for(let i=0;i<input.criteria.length;i++){
       const c=input.criteria[i];
@@ -226,7 +232,7 @@ export async function recordEvidence(db:Sql,input:ActorScope & {
     ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.evidenceType},${input.provenanceType},
       ${input.actorId},${input.toolName??null},${input.toolVersion??null},${input.sourceUri??null},
       ${input.commandOrScenario??null},${input.targetCommitSha??null},${input.environmentId??null},
-      ${input.exitCode??null},${input.artifactSha256??null},${tx.json(input.limitations??[])}::jsonb) RETURNING *`;
+      ${input.exitCode??null},${input.artifactSha256??null},${tx.json(toJsonValue(input.limitations??[]))}::jsonb) RETURNING *`;
     await appendAudit(tx,{...input,action:"evidence.record",targetType:"evidence",targetId:row.id,after:row});
     return row;
   });
@@ -243,7 +249,7 @@ export async function recordWorkReview(db:Sql,input:ActorScope & {
     const [row]=await tx`INSERT INTO hub_work_review(
       work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
     ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
-      ${tx.json(input.findings??[])}::jsonb,${tx.json(input.evidenceSnapshot)}::jsonb,${input.reviewedCommitSha??null})
+      ${tx.json(toJsonValue(input.findings??[]))}::jsonb,${tx.json(toJsonValue(input.evidenceSnapshot))}::jsonb,${input.reviewedCommitSha??null})
     RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
     return row;
@@ -292,7 +298,7 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
     await tx`INSERT INTO hub_idempotency(
       org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,expires_at
     ) VALUES (${input.orgId},${input.actorId},${input.idempotencyKey},${input.operation},
-      ${requestSha},${result.status},${tx.json(result.body)}::jsonb,now()+interval '24 hours')`;
+      ${requestSha},${result.status},${tx.json(toJsonValue(result.body))}::jsonb,now()+interval '24 hours')`;
     return {...result,replayed:false};
   });
 }

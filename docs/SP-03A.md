@@ -73,3 +73,6 @@ The dedicated Vitest integration suite was discovered and executed. It exposed t
 
 
 CI #111 stopped at TypeScript because postgres-js deliberately requires explicit `tx.json(value)` wrappers for object/array parameters. All JSONB writes now use that helper, preserving the database's object/array constraints and avoiding JSON scalar strings. Full CI rerun required.
+
+
+CI #112 stopped at TypeScript because generic domain inputs (`unknown[]`/records) were not assignable to postgres-js `JSONValue`. A strict normalizer now JSON-serializes and parses inputs before passing them to `tx.json`, rejecting non-serializable values and producing the recursive JSON value type. Full CI rerun required.
