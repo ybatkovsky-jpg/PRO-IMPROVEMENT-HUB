@@ -157,6 +157,11 @@ try {
     assert.equal(account.totp_box.includes(secret), false);
     console.log((mode === "invite" ? "bootstrap" : mode) + " Chrome HTTPS PASS");
   }
+  const [apiProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${org},gen_random_uuid(),'Мебель') RETURNING id`;
+  const second = await issue(db,"bootstrap","other.owner","Separate organization");
+  const [foreignProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${second.organizationId},gen_random_uuid(),'Foreign product') RETURNING id`;
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
   const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
@@ -178,10 +183,9 @@ try {
   assert.equal(forgedScope.status(),400);
   const crossTenantRead = await page.request.get(origin + "/api/v1/feedback?productId=" + foreignProduct.id);
   assert.equal(crossTenantRead.status(),404);
-  const noSessionRead = await page.request.get(origin + "/api/v1/feedback?productId=" + apiProduct.id,{
-    headers:{Cookie:""},
-  });
-  assert.equal(noSessionRead.status(),401);
+  const noSessionStatus = await page.evaluate(async url =>
+    (await fetch(url,{credentials:"omit"})).status,apiOrigin);
+  assert.equal(noSessionStatus,401);
   console.log("SP-03B feedback API auth, scope, validation and audit path PASS");
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
@@ -242,11 +246,6 @@ try {
     await readiness(200);
     console.log("Membership and history guards, restricted columns and readiness PASS");
   } finally { await web.end(); }
-  const [apiProduct] = await db`INSERT INTO hub_product(org_id,id,name)
-    VALUES (${org},gen_random_uuid(),'Мебель') RETURNING id`;
-  const second = await issue(db,"bootstrap","other.owner","Separate organization");
-  const [foreignProduct] = await db`INSERT INTO hub_product(org_id,id,name)
-    VALUES (${second.organizationId},gen_random_uuid(),'Foreign product') RETURNING id`;
   await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
     VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
   await page.reload();
