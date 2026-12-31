@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveSourceTag, normalizePeerAddress, sanitizeClientHeaders, signProxyAssertion } from "./trusted-proxy.mjs";
+import { createTrustedProxyServer, deriveSourceTag, normalizePeerAddress, sanitizeClientHeaders, signProxyAssertion } from "./trusted-proxy.mjs";
 
 const signingKey = "a".repeat(64);
 const sourceKey = "b".repeat(64);
@@ -22,11 +22,23 @@ describe("trusted proxy primitives",() => {
   it("strips client assertion, forwarding and hop-by-hop headers",() => {
     const result = sanitizeClientHeaders({
       host:"example.test","content-type":"application/json",
-      "x-hub-source":"f".repeat(64),"x-hub-signature":"e".repeat(64),
-      "x-forwarded-for":"203.0.113.5","forwarded":"for=203.0.113.5",
+      "x-hub-source":"f".repeat(64),"x-hub-signature":"e".repeat(64),"x-hub-time":"1700000000",
+      "x-forwarded-for":"203.0.113.5","x-forwarded-host":"attacker.invalid","forwarded":"for=203.0.113.5",
       "x-real-ip":"203.0.113.5",connection:"keep-alive",authorization:"Bearer test",
     });
     expect(result).toEqual({host:"example.test","content-type":"application/json",authorization:"Bearer test"});
+  });
+  it("refuses non-loopback upstream targets and shared signing/source keys",() => {
+    expect(() => createTrustedProxyServer({
+      tlsKey:Buffer.from("key"),tlsCert:Buffer.from("cert"),
+      upstreamHost:"example.com",upstreamPort:3000,
+      signingKey,sourceKey,externalHost:"example.test",
+    })).toThrow();
+    expect(() => createTrustedProxyServer({
+      tlsKey:Buffer.from("key"),tlsCert:Buffer.from("cert"),
+      upstreamHost:"127.0.0.1",upstreamPort:3000,
+      signingKey,sourceKey:signingKey,externalHost:"example.test",
+    })).toThrow();
   });
   it("binds assertions to route, timestamp and pseudonym",() => {
     const signature = signProxyAssertion("login","1700000000","c".repeat(64),signingKey);

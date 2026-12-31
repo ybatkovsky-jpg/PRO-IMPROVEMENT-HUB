@@ -194,3 +194,6 @@ SP-02L CI #87 failed one unit assertion: the initial header deny-list regex matc
 
 
 SP-02L CI #88 integration review: parent browser harness keeps the Next upstream bound to 127.0.0.1:3444 while the restored-cluster child process also attempted to bind its HTTPS edge to 3444. The child edge/upstream have been moved to 3446/3447 and both harnesses now reject listen errors explicitly. CI #88 is not acceptance evidence; next full CI validates this port isolation.
+
+
+- CI #89 / run 53016269326 on `6b6b248a6b7adbdbe1a788ab8e53a1082f910d97` — SUCCESS: 76/76 tests; npm audit 0; lint/typecheck/build; independent HTTPS proxy in browser and restored-login flows; spoofed header stripping/source pseudonym/edge Content-Length cap; 12/12 restore and fresh MFA login. Next iteration adds chunked-edge, wrong-Host and upstream-failure scenarios; SP-02L is not yet accepted.

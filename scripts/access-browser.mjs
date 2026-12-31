@@ -2,6 +2,7 @@ import { retention } from "./retention.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createTrustedProxyServer, deriveSourceTag } from "../proxy/trusted-proxy.mjs";
 import { strict as assert } from "node:assert";
@@ -105,8 +106,36 @@ try {
     data:"x".repeat(16*1024+1),headers:{"Origin":origin,"Content-Type":"application/json"},
   });
   assert.equal(oversizedAtEdge.status(),413);
+  const chunkedAtEdge = await new Promise((resolve,reject) => {
+    const req = httpsRequest(origin + "/api/session",{
+      method:"POST",rejectUnauthorized:false,
+      headers:{"Origin":origin,"Content-Type":"application/json","Transfer-Encoding":"chunked"},
+    },response => { response.resume(); resolve(response.statusCode); });
+    req.once("error",reject);
+    req.write("x".repeat(9000));
+    req.write("x".repeat(9000));
+    req.end();
+  });
+  assert.equal(chunkedAtEdge,413);
+  const wrongHost = await page.request.get(origin + "/api/ready",{headers:{Host:"spoofed.invalid"}});
+  assert.equal(wrongHost.status(),421);
+  const unavailableProxy = createTrustedProxyServer({
+    tlsKey:await readFile(dir + "/key.pem"),tlsCert:await readFile(dir + "/cert.pem"),
+    upstreamHost:"127.0.0.1",upstreamPort:1,
+    signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
+    externalHost:"127.0.0.1:3448",
+  });
+  await new Promise((resolve,reject) => {
+    unavailableProxy.once("error",reject);
+    unavailableProxy.listen(3448,"127.0.0.1",resolve);
+  });
+  try {
+    const upstreamFailure = await page.request.get("https://127.0.0.1:3448/api/ready",{headers:{Host:"127.0.0.1:3448"}});
+    assert.equal(upstreamFailure.status(),502);
+  } finally { await new Promise(resolve => unavailableProxy.close(resolve)); }
   console.log("Trusted proxy strips spoofed headers and pseudonymizes peer PASS");
-  console.log("Trusted proxy edge body limit PASS");
+  console.log("Trusted proxy fixed-length and chunked body limits PASS");
+  console.log("Trusted proxy host and upstream failure guards PASS");
   const proxyKey = process.env.HUB_PROXY_KEY;
   process.env.HUB_PROXY_REQUIRED = "true";
   delete process.env.HUB_PROXY_KEY;

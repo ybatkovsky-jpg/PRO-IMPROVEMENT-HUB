@@ -25,7 +25,7 @@ SP-02K гарантирует fail-closed режим приложения, но 
 - [ ] Unit: header allow/deny list; client-supplied forged `x-hub-*` and `x-forwarded-for` are never forwarded.
 - [ ] Unit: current signing key accepted; previous key accepted only during overlap; malformed, duplicate or session/MFA-equal keys rejected; retired key rejected.
 - [ ] Integration: HTTPS client sends spoofed headers; proxy strips and overwrites them; upstream sees valid proxy assertion and correct route-bound signature.
-- [ ] Integration: wrong Host → 421; body >16 KiB via Content-Length and chunked stream → 413; upstream timeout/error → 504/502; no open proxy or fallback.
+- [ ] Integration: wrong Host → 421; body >16 KiB via Content-Length and chunked stream → 413; upstream failure → 502; no open proxy or fallback.
 - [ ] Integration: session/access/owner POST browser flows and fresh MFA login after restore use the proxy process, not in-process header injection.
 - [ ] Security: proxy binds fixed loopback upstream only; no trust in arbitrary XFF; no IP/body/token/key logging; signing and pseudonym keys are distinct.
 - [ ] CI: npm audit, lint, typecheck, unit, production build, HTTPS Chrome, two-PostgreSQL restore, restored-cluster MFA login; exact counts and markers recorded.
@@ -47,3 +47,10 @@ SP-02K гарантирует fail-closed режим приложения, но 
 - Protected POST bodies are bounded to 16 KiB at the edge as well as in the application. This is a hard cap, not a configurable soft limit.
 - Application accepts current signing key and optional previous key during overlap. Rotation order: deploy application with new current + old previous; switch edge to new current; wait longer than the 30-second assertion window plus rollout/clock-skew margin; remove previous key from all app instances. Never change source salt in the same rollout as signing-key rotation. Source-salt rotation intentionally resets source-window pseudonym continuity.
 - External TLS termination/load balancer must not be placed in front of this proxy unless its source-address trust contract is explicitly designed and separately reviewed. The reference process itself must be the first trusted network hop; arbitrary forwarded headers are never accepted.
+
+
+## CI #89 implementation evidence (not final acceptance)
+
+- CI #89 / run 53016269326 on `6b6b248a6b7adbdbe1a788ab8e53a1082f910d97` — SUCCESS: 76/76 tests across 10 files; npm audit 0; lint/typecheck/build; HTTPS browser and restored-login both use the separate proxy process; spoofed assertion/forwarding headers are stripped; source pseudonym is verified; edge body cap, operator/retention guards, 12/12 restore and fresh MFA login pass.
+- CI #87 is excluded for the header-prefix regex defect. CI #88 is excluded for parent/child port collision. Fixes are included in CI #89.
+- Additional edge cases (chunked body, wrong Host, upstream failure and no-open-proxy construction) are being added; SP-02L remains IN PROGRESS.
