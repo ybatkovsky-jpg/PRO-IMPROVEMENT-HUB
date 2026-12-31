@@ -517,10 +517,24 @@ try {
   const firstReviewBody={verdict:"ACCEPTED",findings:[],evidenceSnapshot:[{evidenceId:firstEvidenceId}],
     reviewedCommitSha:"c32f133e491e32fb21848d474609d8f80468d239"};
   const firstReviewHeaders={Origin:origin,"Content-Type":"application/json","Idempotency-Key":"independent-review-first-0001"};
+  const foreignEvidenceReview=await page.request.post(firstReviewUrl,{
+    data:{...firstReviewBody,evidenceSnapshot:[{evidenceId:randomUUID()}]},
+    headers:{...firstReviewHeaders,"Idempotency-Key":"independent-review-foreign-evidence-0001"},
+  });
+  assert.equal(foreignEvidenceReview.status(),409);
+  const mismatchedCommitReview=await page.request.post(firstReviewUrl,{
+    data:{...firstReviewBody,reviewedCommitSha:"f".repeat(40)},
+    headers:{...firstReviewHeaders,"Idempotency-Key":"independent-review-wrong-commit-0001"},
+  });
+  assert.equal(mismatchedCommitReview.status(),409);
   const firstReview=await page.request.post(firstReviewUrl,{data:firstReviewBody,headers:firstReviewHeaders});
   assert.equal(firstReview.status(),201);
   const firstReviewReplay=await page.request.post(firstReviewUrl,{data:firstReviewBody,headers:firstReviewHeaders});
   assert.equal(firstReviewReplay.status(),201);
+  const firstReviewConflict=await page.request.post(firstReviewUrl,{
+    data:{...firstReviewBody,verdict:"CHANGES_REQUIRED"},headers:firstReviewHeaders,
+  });
+  assert.equal(firstReviewConflict.status(),409);
   assert.equal((await page.request.get(firstReviewUrl)).status(),200);
   const firstDone=await page.request.post(firstTransition,{
     data:{expectedVersion:4,nextStatus:"DONE",reason:"Independent review accepted"},
@@ -587,6 +601,10 @@ try {
   assert.equal(ownerDecision.status(),201);
   const ownerDecisionReplay=await page.request.post(decisionsUrl,{data:decisionBody,headers:decisionHeaders});
   assert.equal(ownerDecisionReplay.status(),201);
+  const ownerDecisionConflict=await page.request.post(decisionsUrl,{
+    data:{...decisionBody,rationale:"Changed owner rationale must conflict with same key."},headers:decisionHeaders,
+  });
+  assert.equal(ownerDecisionConflict.status(),409);
   assert.equal((await page.request.get(decisionsUrl)).status(),200);
   const requestAccepted=await page.request.post(origin+"/api/v1/requests/"+requestId+"/transition",{
     data:{expectedVersion:11,nextStatus:"ACCEPTED",reason:"Owner decision recorded"},
