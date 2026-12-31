@@ -738,11 +738,16 @@ try {
     await rolePage.locator('input[name="code"]').fill(await freshCode(otp));
     await rolePage.getByRole("button",{name:"Сохранить доступ",exact:true}).click();
     await rolePage.getByText(/Доступ настроен/).waitFor();
+    const selectedOrg=await rolePage.locator('[name="organizationId"]').inputValue();
+    if(selectedOrg!==org) console.log("SP-03B.7 role login organization diagnostic",loginName,selectedOrg,org);
+    assert.equal(selectedOrg,org);
     await rolePage.locator('input[name="password"]').fill(password);
     await rolePage.locator('input[name="code"]').fill(await freshCode(otp));
     await rolePage.getByRole("button",{name:"Войти",exact:true}).click();
-    await rolePage.waitForFunction(async()=> (await fetch("/api/session")).status===200);
-    assert.equal(await rolePage.evaluate(async()=> (await fetch("/api/session")).status),200);
+    await rolePage.waitForTimeout(150);
+    const roleSessionStatus=await rolePage.evaluate(async()=> (await fetch("/api/session")).status);
+    if(roleSessionStatus!==200) console.log("SP-03B.7 role login failure diagnostic",loginName,roleSessionStatus,await rolePage.locator("body").innerText());
+    assert.equal(roleSessionStatus,200);
     return rolePage;
   }
   const reviewerPage=await signedInRole("audit.reviewer","reviewer");
