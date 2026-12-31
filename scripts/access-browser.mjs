@@ -741,7 +741,7 @@ try {
     await rolePage.locator('input[name="password"]').fill(password);
     await rolePage.locator('input[name="code"]').fill(await freshCode(otp));
     await rolePage.getByRole("button",{name:"Войти",exact:true}).click();
-    await rolePage.getByText("Вход выполнен").waitFor();
+    await rolePage.waitForLoadState("domcontentloaded");
     assert.equal(await rolePage.evaluate(async()=> (await fetch("/api/session")).status),200);
     return rolePage;
   }
