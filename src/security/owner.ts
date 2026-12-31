@@ -87,7 +87,7 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
             WHERE org_id=${org} AND id=${product}`;
           await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
             VALUES (${org},${actor.account_id},${actor.account_id},'product_update',${product},
-              jsonb_build_object('before',${old.name},'after',${name}))`;
+              jsonb_build_object('before',${old.name}::text,'after',${name}::text))`;
         } else {
           const active = action === "product_activate";
           if (old.is_active === active) return null;
