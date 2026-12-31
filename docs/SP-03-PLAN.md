@@ -194,3 +194,7 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 - CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
 - Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
 - PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.5 — independent review and owner decision API — IN PROGRESS
+
+Draft PR #27 adds scoped GET/POST APIs for work-item reviews and request-level owner decisions. Enforce reviewer != implementer; require every accepted review evidence ID to belong to the reviewed work item and its target commit to match reviewedCommitSha. Owner final acceptance is denied if any work item lacks an implementer distinct from owner, or if request is not OWNER_ACCEPTANCE. Database guards remain authoritative for REVIEW, DONE, OWNER_ACCEPTANCE and ACCEPTED. Mutations use transaction-scoped domain functions, idempotency and audit. Full HTTPS/PostgreSQL exact-head CI is required; no main/production changes.
