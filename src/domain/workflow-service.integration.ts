@@ -79,7 +79,7 @@ describe("SP-03A transactional workflow service",()=>{
     const evidenceA=await recordEvidence(db,{...scope,workItemId:workA,evidenceType:"TEST",
       provenanceType:"MACHINE_VERIFIED",targetCommitSha:"a".repeat(40),exitCode:0});
     await transitionWorkItem(db,{...scope,workItemId:workA,expectedVersion:3,nextStatus:"REVIEW",reason:"submit"});
-    await expect(recordWorkReview(db,{...scope,workItemId:workA,verdict:"ACCEPTED",
+    await expect(recordWorkReview(db,{...scope,actorId:workerId,workItemId:workA,verdict:"ACCEPTED",
       evidenceSnapshot:[{id:evidenceA.id}],reviewedCommitSha:"a".repeat(40)}))
       .rejects.toMatchObject({code:"42501"});
     await recordWorkReview(db,{...scope,actorId:reviewerId,workItemId:workA,verdict:"ACCEPTED",
