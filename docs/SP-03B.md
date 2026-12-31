@@ -141,6 +141,6 @@ Verified: expired idempotency keys are reclaimed before digest comparison; same 
 The earlier CI #139 503 was resolved by removing nested transaction creation from the idempotent callback. CI #140 is the current evidence. API-level concurrent duplicate submission and all remaining SP-03B resource/command routes remain OPEN. No production exposure is authorized.
 
 
-## SP-03B.1 — request collection API implementation — 2027-01-01
+## Concurrent API idempotency — implementation in progress — 2027-01-01
 
-Draft follow-on branch `spike/sp-03b-request-api` (PR #22) builds on the accepted feedback vertical slice. Scope: `GET/POST /api/v1/requests?productId=...`, verified-session principal, product-scoped lookup, `request:draft` authorization, strict allowlist/schema, same-origin JSON, bounded request body, required idempotency key, atomic request+audit+idempotency transaction, 409 replay conflict, cross-tenant 404, and dedicated bounded proxy quota route. No generic status PATCH; lifecycle transitions and requirement versions are not part of this slice. Fresh disposable PostgreSQL and HTTPS browser CI required.
+The next browser scenario submits two identical feedback mutations concurrently with the same idempotency key through separate HTTP requests. It asserts both receive 201 and the same resource ID, while the database contains exactly one feedback row, one audit event and one idempotency record for that key. This verifies that PostgreSQL transaction-scoped advisory locks serialize independent requests, not merely sequential retries. Full CI is required.

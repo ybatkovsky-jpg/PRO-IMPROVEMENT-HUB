@@ -383,10 +383,6 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - PR #21 remains Draft/mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
 
 
-## SP-03B.1 — request collection API — IN PROGRESS — 2027-01-01
+## SP-03B concurrent idempotency test — current candidate — 2027-01-01
 
-- Draft PR #22 branch `spike/sp-03b-request-api`, based on PR #21 accepted feedback slice.
-- Implemented request collection GET/POST route and `createRequestInTransaction` so request, audit and idempotency result can share one transaction.
-- Added quota route `request` (120/min global, 40/min per trusted source) and migration `010-request-api-rate-limit.sql`; existing feedback/login/access/owner limits unchanged.
-- Browser CI includes create/replay/changed-payload conflict/list, exactly one request audit row, forged scope rejection and cross-tenant 404. Exact-head full CI pending.
-- No main/production changes. SP-03B overall remains IN PROGRESS.
+Added a concurrent duplicate-submission browser scenario: two simultaneous feedback POSTs with the same actor/org/operation/key/payload must both return 201 with the same item ID; exactly one feedback row, one audit event and one idempotency row are persisted for that key. This verifies cross-connection serialization by PostgreSQL advisory lock. Current exact-head CI is required; no acceptance until green.
