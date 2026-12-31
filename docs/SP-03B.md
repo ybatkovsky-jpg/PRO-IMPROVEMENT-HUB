@@ -1,7 +1,7 @@
 # SP-03B — versioned API and resource authorization
 
-**Status:** IN PROGRESS on branch `spike/sp-03b-api-authorization`; Draft PR #20.
-**Dependency:** SP-03A accepted with conditions at PR #17 head 8ff8fd0.
+**Status:** IN PROGRESS on branch `spike/sp-03b-api-authorization`; Draft PR #21.
+**Dependency:** SP-03A accepted with conditions after full CI #126 on synchronized PR #17 HEAD; exact SHA is recorded in PR #17 and docs/STATE.md.
 **Environment:** disposable PostgreSQL only. No production/main/live integrations.
 
 ## Objective

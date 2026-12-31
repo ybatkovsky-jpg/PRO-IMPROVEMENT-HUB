@@ -177,7 +177,7 @@ try {
   assert.equal(feedbackList.status(),200);
   assert.equal((await feedbackList.json()).data.items.length,1);
   const forgedScope = await page.request.post(apiOrigin,{
-    data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:target},
+    data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
     headers:{Origin:origin,"Content-Type":"application/json"},
   });
   assert.equal(forgedScope.status(),400);

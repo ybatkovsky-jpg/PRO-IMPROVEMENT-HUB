@@ -247,7 +247,7 @@ API and authorization layer, separate branch/Draft PR. No endpoint may bypass ve
 ## SP-03B — implementation started (2027-01-01)
 
 - Branch: `spike/sp-03b-api-authorization`, based on SP-03A accepted-with-conditions candidate `d5b12a3b6ebb985faa917ef1edad3db8f51e09b6`.
-- Draft PR planned; no API code changes have been made yet.
+- Draft PR #21 exists; initial feedback API vertical slice is implemented and under validation.
 - Acceptance contract: `docs/SP-03B.md`.
 - Initial implementation order: inspect existing session/principal and authorization APIs; map route inventory; add typed request/response schemas and shared route guard; implement one vertical slice at a time; add cross-tenant/role tests before expanding endpoints.
 - No production/main/live integrations.
@@ -260,3 +260,7 @@ API and authorization layer, separate branch/Draft PR. No endpoint may bypass ve
 - Verified principal is resolved only from the HttpOnly session cookie via LocalSessions; org ID and actor ID are server-derived. Product ID is query/path input but checked against org-scoped product row and authorize().
 - POST rejects cross-origin/wrong content type, oversized/malformed JSON, unknown fields (including orgId/actorId/productId), invalid source type and invalid metadata.
 - CI browser harness covers owner create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400. CI pending.
+
+
+- SP-03B feedback API review: fixed a browser-test temporal-dead-zone bug in the forged-scope probe by using an explicit attacker-controlled value. The route rejects the extra `actorId` field before any domain write; the test now reaches that assertion instead of throwing in the harness.
+- SP-03B branch still requires synchronization with the final SP-03A head before its full CI can be considered current.
