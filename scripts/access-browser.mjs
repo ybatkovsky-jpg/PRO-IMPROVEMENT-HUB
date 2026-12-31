@@ -1,7 +1,7 @@
 import { retention } from "./retention.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createServer as createHttpServer } from "node:http";
+import { Agent as HttpAgent, createServer as createHttpServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createTrustedProxyServer, deriveSourceTag } from "../proxy/trusted-proxy.mjs";
@@ -318,6 +318,116 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
+  // Six independent Node processes, each on a distinct loopback peer, share one PostgreSQL minute window.
+  const minuteOffset = Date.now() % 60000;
+  if (minuteOffset > 45000) await new Promise(resolve => setTimeout(resolve,61000-minuteOffset));
+  await db`DELETE FROM hub_source_window WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  await db`DELETE FROM hub_request_window WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  const rateStartedAt = new Date();
+  const [denialsBeforeRateTest] = await db`SELECT count(*)::int AS total FROM hub_denial WHERE route='owner'`;
+  async function runRateWorker(localAddress,count) {
+    return await new Promise((resolve,reject) => {
+      const child = spawn(process.execPath,["scripts/ci-rate-limit-worker.mjs"],{
+        env:{
+          PATH:process.env.PATH,
+          NODE_ENV:process.env.NODE_ENV,
+          HUB_RATE_TEST_ORIGIN:origin,
+          HUB_RATE_TEST_LOCAL_ADDRESS:localAddress,
+          HUB_RATE_TEST_COUNT:String(count),
+        },
+        stdio:["ignore","pipe","pipe"],
+      });
+      let stdout="",stderr="";
+      child.stdout.on("data",chunk => { stdout += chunk; });
+      child.stderr.on("data",chunk => { stderr += chunk; });
+      child.once("error",reject);
+      child.once("close",code => {
+        if (code !== 0) return reject(new Error("rate worker failed: " + stderr));
+        try { resolve(JSON.parse(stdout.trim())); }
+        catch (error) { reject(new Error("invalid rate worker output: " + stdout + " " + error)); }
+      });
+    });
+  }
+  const rateWorkers = await Promise.all(
+    [2,3,4,5,6,7].map(last => runRateWorker("127.0.0." + last,50)),
+  );
+  const rateStatuses = rateWorkers.flatMap(worker => worker.statuses);
+  assert.equal(rateStatuses.length,300);
+  assert.equal(rateStatuses.filter(status => status === 401).length,180);
+  assert.equal(rateStatuses.filter(status => status === 429).length,120);
+  assert.equal(rateStatuses.every(status => status === 401 || status === 429),true);
+  const [quotaWindow] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(quotaWindow.attempts),300);
+  assert.equal(Number(quotaWindow.denied),300);
+  const sourceWindows = await db`SELECT source_tag,attempts FROM hub_source_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(sourceWindows.reduce((sum,row) => sum + Number(row.attempts),0),180);
+  assert.equal(sourceWindows.every(row => Number(row.attempts) <= 50),true);
+  const [globalDenial] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='owner' AND reason='global_limit' AND happened_at >= ${rateStartedAt}`;
+  assert.equal(Number(globalDenial.total),1);
+  const [denialsAfterRateTest] = await db`SELECT count(*)::int AS total FROM hub_denial WHERE route='owner'`;
+  assert.equal(Number(denialsAfterRateTest.total)-Number(denialsBeforeRateTest.total),181);
+  const restartWorker = await runRateWorker("127.0.0.2",1);
+  assert.deepEqual(restartWorker.statuses,[429]);
+  const [quotaAfterRestart] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(quotaAfterRestart.attempts),301);
+  assert.equal(Number(quotaAfterRestart.denied),301);
+  console.log("Six-process shared global quota 180/300, six source peers and exact 401/429 boundary PASS");
+  console.log("Rate-limit counters survive worker restart; denial sample remains bounded PASS");
+  const loginMinuteOffset = Date.now() % 60000;
+  if (loginMinuteOffset > 45000) await new Promise(resolve => setTimeout(resolve,61000-loginMinuteOffset));
+  await db`DELETE FROM hub_source_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  await db`DELETE FROM hub_request_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  const invalidStartedAt = new Date();
+  const [proxyDenialsBefore] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit')`;
+  const directAgent = new HttpAgent({keepAlive:true,maxSockets:20});
+  const invalidStatuses = await Promise.all(Array.from({length:70},() => new Promise((resolve,reject) => {
+    const req = httpRequest("http://127.0.0.1:3444/api/session",{
+      method:"POST",agent:directAgent,
+      headers:{
+        Origin:origin,"Content-Type":"application/json","Content-Length":"2",
+        "x-hub-source":"0".repeat(64),"x-hub-time":String(Math.floor(Date.now()/1000)),
+        "x-hub-signature":"0".repeat(64),
+      },
+    },response => { response.resume(); resolve(response.statusCode); });
+    req.once("error",reject);
+    req.end("{}");
+  })));
+  directAgent.destroy();
+  assert.equal(invalidStatuses.filter(status => status === 403).length,60);
+  assert.equal(invalidStatuses.filter(status => status === 429).length,10);
+  const [invalidWindow] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(invalidWindow.attempts),70);
+  assert.equal(Number(invalidWindow.denied),70);
+  const invalidSourceRows = await db`SELECT 1 FROM hub_source_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(invalidSourceRows.length,0);
+  const [proxyDenialsAfter] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit') AND happened_at >= ${invalidStartedAt}`;
+  assert.equal(Number(proxyDenialsAfter.total),2);
+  const configuredDatabaseUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const noDatabaseConfig = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(noDatabaseConfig.status(),503);
+  } finally { process.env.DATABASE_URL = configuredDatabaseUrl; }
+  await db`REVOKE INSERT,UPDATE ON hub_request_window FROM hub_ci_web`;
+  try {
+    const databaseDenied = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(databaseDenied.status(),503);
+  } finally {
+    await db`GRANT SELECT,INSERT,UPDATE ON hub_request_window TO hub_ci_web`;
+  }
+  console.log("Invalid proxy assertions consume installation quota; DB config absence and DB permission failure fail closed PASS");
   const [ownerAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
   const [operatorAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
   await denied(cleanupDb`DELETE FROM hub_owner_event`);
@@ -339,6 +449,9 @@ try {
   assert.equal(Number(ownerAuditAfter.total),Number(ownerAuditBefore.total));
   assert.equal(Number(operatorAuditAfter.total),Number(operatorAuditBefore.total));
   console.log("Denial records, retention preview, bounded cleanup and audit preservation PASS");
+  // Quota-exhaustion evidence has been asserted above. Clear only synthetic minute windows
+  // before the separate restore/MFA scenario so the restored login tests auth, not rate-limit carryover.
+  await db`TRUNCATE hub_source_window,hub_request_window`;
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
     const childEnv = {...process.env};
