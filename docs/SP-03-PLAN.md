@@ -112,6 +112,23 @@ No arbitrary status PATCH. All transitions are named commands validated against 
 SP-03 is not accepted until all mandatory invariants and end-to-end browser scenarios pass. Any unimplemented endpoint, missing negative test, skipped mandatory gate or unverified DB behavior remains OPEN. Technical acceptance does not authorize production rollout.
 
 
-## Current exit status — 2027-01-01
+## Implementation status (2027-01-01)
 
-SP-03A is ACCEPTED WITH CONDITIONS in the isolated prototype. PR #19 remediation is incorporated into PR #17's feature branch. Synchronized PR #17 head 8ff8fd0, CI #114 SUCCESS: 78 unit tests + 2 service integration tests, PostgreSQL invariants, HTTPS browser, 26/26 restore and restored MFA login. No production/main merge. Next implementation package is SP-03B API and authorization; its contract is in docs/SP-03B.md.
+SP-03A implementation and PR #19 remediation are synchronized in PR #17. PR #20's only unique append-only TRUNCATE test correction was ported to PR #17; PR #20 is closed as superseded. CI #114 passed on the preceding head, but a full CI on the corrected exact HEAD and parent-stack synchronization are mandatory before SP-03A is accepted. SP-03B is the next package, but implementation begins only after this exit gate passes.
+
+
+## Parent/child stack synchronization — 2027-01-01
+
+PR #17 now records PR #15's parent-only commit as its second parent at synchronization HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; its tree retains the newer SP-03A implementation and docs. PR #20 is closed as superseded after its unique append-only TRUNCATE test correction was ported. CI #114 is historical evidence for `8ff8fd0`, not the corrected/synchronized head. Exact-head CI and mergeability remain OPEN; do not begin SP-03B implementation or claim SP-03A acceptance until both pass.
+
+
+## SP-03A acceptance evidence update — 2027-01-01
+
+PR #17 exact candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7` passed full CI #121 / run `53024284875`: 78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS browser/security matrix, 26/26 restore and restored MFA. SP-03A is technically accepted with conditions for isolated schema/domain services only. PR #15 CI #119 exposed a stale SQL test fixture in the parent branch (`"fixture"` quoted as an identifier); corrected without weakening checks and undergoing full CI #122. The stacked PR #17 must be synchronized to the corrected parent and pass a fresh exact-head CI before SP-03B implementation proceeds.
+
+
+## Final SP-03A acceptance and next-stage gate — 2027-01-01
+
+SP-03A is **ACCEPTED WITH CONDITIONS** for the isolated schema/domain-service prototype only. Parent PR #15 HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1` passed CI #125 / run `53025193677`; child PR #17 exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec` passed CI #126 / run `53025503299`. The child run verified 78/78 unit tests, service integration 2/2, PostgreSQL workflow invariants, HTTPS Chrome/security matrix, 26/26 restore and restored MFA/demotion/logout. Parent run verified 76/76 unit tests and the same parent-level browser/database/restore gates. Historical CI #119/#122 failures are documented and excluded after fixing fixture quoting and approval-trigger version lookup.
+
+PR #17 is 33 commits ahead / 0 behind PR #15; both are mergeable and remain Draft. SP-03B PR #21 may now be synchronized onto this accepted SP-03A baseline. SP-03B still requires its own current-head CI and security tests; SP-03A acceptance does not accept or authorize API exposure, main merge, production migration, deployment or pilot.

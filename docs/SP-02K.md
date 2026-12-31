@@ -64,3 +64,25 @@ CI #73 excluded: restore target lacked `hub_ci_operator`; fixed in restore provi
 - Независимый security review PR #6–14 ещё не выполнен.
 - Регион размещения, сетевой периметр, backup/key custody, RPO/RTO и retention schedule остаются открытыми.
 - Нет production migration, merge или deployment.
+
+
+## Final verdict and acceptance boundary — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — isolated technical prototype only.**
+
+Code candidate `416d15b3db0158309006468dc12ae076133f37f3`; documentation head `77c188d1bf81478167f574816a68fc0bd6aee106`. CI #80 (run 53012886408) and CI #81 (run 53013471288) are SUCCESS. Both runs verified 68/68 tests across 8 files, zero npm audit findings, lint/typecheck/build, HTTPS Chrome, production proxy-required/no-direct-fallback, 16 KiB streamed JSON caps on all three POST routes, DB-backed operator/retention CLI preflight, retention/audit preservation, 12/12 table restore and restored-cluster HTTPS MFA login/demotion/logout.
+
+CI #73, #77 and #78 are historical failed/invalid evidence and explicitly excluded. Corrections are covered by #79, #80 and #81.
+
+### External security review — separate release gate
+
+No independent external security reviewer sign-off is recorded. This remains mandatory before operational pilot, merge or release, but does not stop isolated engineering work in subsequent branches. Reviewer must inspect the full stacked diff #6–14 and evidence, not just this summary.
+
+### Remaining operational gates
+
+- Real reverse-proxy/WAF deployment and external-client spoofed-header/boundary tests.
+- Approved hosting/data region and data-residency decision.
+- Secret custody, source-pseudonym salt and HMAC key rotation/revocation runbook.
+- Encrypted off-site backup, approved RPO/RTO and independent restore drill.
+- Owner-approved retention schedule and DBA provisioning.
+- No production migration, merge, live credential use or deployment is authorized by this verdict.

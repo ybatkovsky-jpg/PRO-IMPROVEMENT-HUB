@@ -13,10 +13,11 @@
 
 ## Текущий этап
 
-SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями: PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS (77/77 tests, 6 workers, 300 requests, 180/120 boundary, DB fail-closed, 12/12 restore and MFA). PR #6–18 остаются Draft; production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
+SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями. PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS. Production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
 
-SP-03A schema/domain services технически приняты с условиями: [PR #17](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/17), CI #126 SUCCESS on the synchronized SP-03A HEAD (78/78 unit + 2/2 integration, PostgreSQL invariants, 26/26 restore, MFA). Remediation PR #19 интегрирован в feature branch PR #17; PR #18 — отдельный SP-02M. Следующий пакет SP-03B — API и authorization, реализация начата в ветке spike/sp-03b-api-authorization; контракт: [SP-03B](docs/SP-03B.md). PR #15/#17 остаются Draft; main и production не затрагиваются.
+SP-03A schema/domain services — **ACCEPTED WITH CONDITIONS** для изолированного синтетического прототипа. PR #17 exact HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`, CI #126 / run 53025503299 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS Chrome, 26/26 restore and restored MFA). Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`, CI #125 / run 53025193677 SUCCESS. PR #15/#17 remain Draft; main and production are untouched.
 
+SP-03B — API and resource authorization, Draft PR #21. First feedback API vertical slice exists on `spike/sp-03b-api-authorization`; branch is synchronized with accepted SP-03A; full current-head CI is pending. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
 ## Требования
 
 - Node.js 22+

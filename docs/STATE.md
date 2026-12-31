@@ -244,23 +244,62 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 API and authorization layer, separate branch/Draft PR. No endpoint may bypass verified session principal, authorize() and tenant/product-scoped DB access. See the new docs/SP-03B.md acceptance contract.
 
 
-## SP-03B — implementation started (2027-01-01)
+## SP-03A final test correction — pending exact-HEAD CI (2027-01-01)
 
-- Branch: `spike/sp-03b-api-authorization`, based on SP-03A accepted-with-conditions candidate `d5b12a3b6ebb985faa917ef1edad3db8f51e09b6`.
-- Draft PR #21 exists; initial feedback API vertical slice is implemented and under validation.
-- Acceptance contract: `docs/SP-03B.md`.
-- Initial implementation order: inspect existing session/principal and authorization APIs; map route inventory; add typed request/response schemas and shared route guard; implement one vertical slice at a time; add cross-tenant/role tests before expanding endpoints.
-- No production/main/live integrations.
+PR #20 was inspected file-by-file. Its only non-duplicate change was the append-only TRUNCATE test correction. The previous probe targeted `hub_feedback`; PostgreSQL rejected it first because dependent foreign keys exist (SQLSTATE 0A000), so the append-only trigger was not exercised. Ported the correction to the unreferenced `hub_feedback_annotation` table in PR #17 at the new candidate head. PR #20 is closed as superseded, not merged; all other remediation is already present via PR #19.
+
+CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 unit tests, service integration 2/2, audit/lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/DB fail-closed, 26/26 restore and MFA). That run predates this final test correction. The earlier unconditional SP-03A acceptance statement is therefore superseded: acceptance remains conditional on a full green CI on the corrected exact HEAD and parent-stack synchronization.
 
 
-## SP-03B initial vertical slice
+## SP-03A current checkpoint — 2027-01-01 05:20 local
 
-- Branch: `spike/sp-03b-api-authorization`, Draft PR #21.
-- Implemented shared API authentication/error helpers and first versioned resource endpoint: GET/POST `/api/v1/feedback?productId=...`.
-- Verified principal is resolved only from the HttpOnly session cookie via LocalSessions; org ID and actor ID are server-derived. Product ID is query/path input but checked against org-scoped product row and authorize().
-- POST rejects cross-origin/wrong content type, oversized/malformed JSON, unknown fields (including orgId/actorId/productId), invalid source type and invalid metadata.
-- CI browser harness covers owner create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400. CI pending.
+- Live GitHub refs rechecked. PR #17 head is `e8a0c3516b97981416132aad472c10e5fe378cfe` on `spike/sp-03a-workflow-core`; it is a two-parent synchronization commit whose first parent is prior SP-03A head `6275290fec024ecb576066e905891ace94d0fd5c` and second parent is PR #15 head `fe4807ff6e4332fd9d55bc87e70c3634e92e905e`. Its tree retains the SP-03A candidate and resolves the parent-only README/status conflicts in favour of the newer SP-03A tree.
+- PR #20 is CLOSED, not merged. Its sole unique code correction (`TRUNCATE hub_feedback_annotation`) is present in `scripts/workflow-db.mjs` on PR #17. The PR #20 documentation/fixture context is superseded by PR #19 and current PR #17 records.
+- PR #19 is MERGED into the SP-03A feature branch only; not into main.
+- CI #114 / run `53022864700` is SUCCESS only for prior head `8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3`; it predates the append-only correction and is not evidence for current HEAD. GitHub API currently returns no workflow run for synchronized HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; combined status has no checks. Exact-HEAD CI is therefore OPEN, not passed.
+- PR #17 still reports `mergeable=false` after synchronization; do not treat stack as clean until GitHub recalculates and reports mergeable, and inspect any conflict if it remains false.
+- SP-03A verdict: NOT ACCEPTED / HOLD pending exact-HEAD full CI and mergeability confirmation. Earlier unconditional acceptance text above is superseded by this checkpoint and the final-append-only gate below.
+- No SP-03B implementation starts until SP-03A exit criteria pass. No main changes, merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
 
 
-- SP-03B feedback API review: fixed a browser-test temporal-dead-zone bug in the forged-scope probe by using an explicit attacker-controlled value. The route rejects the extra `actorId` field before any domain write; the test now reaches that assertion instead of throwing in the harness.
-- SP-03B branch still requires synchronization with the final SP-03A head before its full CI can be considered current.
+## SP-03A technical acceptance — exact candidate 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Exact candidate SHA: `aab650ef3e96447ded5cd0e6a145aa831436b4d7` (PR #17).
+- CI #121 / run `53024284875` — SUCCESS on that exact SHA.
+- Dependency audit, lint, TypeScript, unit tests and production build: PASS.
+- Unit tests: 78/78 across 10 files.
+- PostgreSQL workflow harness: `SP-03A PostgreSQL workflow invariants PASS`.
+- Dedicated service integration: 2/2 passed.
+- HTTPS Chrome: proxy-required/no-direct-fallback, restricted DB role/readiness, bootstrap/recovery, 16 KiB POST limits, operator/retention preflight, membership/history guards, role grant/revocation, session revocation, MFA rotation/rollback, scoped history and retention/audit preservation all emitted PASS markers.
+- Restore: 26/26 tables emitted `Restore <table> PASS`; restored-cluster HTTPS MFA login, demotion and logout emitted PASS.
+- PR #15 CI #119 / run `53024215585` FAILED after the 26-table restore and restored MFA flow due to an older `scripts/workflow-db.mjs` fixture that quoted the literal `fixture` as an SQL identifier. This was a real test-harness defect, not a product invariant failure. The parent branch was updated with the stronger corrected SP-03A DB harness from PR #17; CI #122 / run `53024796700` is validating the corrected parent HEAD `550d7da3fd3fc23725ebf69f2b83d9f6e1034724`.
+- SP-03A acceptance is limited to schema/domain services. API/auth routes and browser workflow UI are not accepted by this package.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain separate OPEN gates. No main merge, production migration, deployment, live credentials or pilot.
+
+This acceptance applies to exact candidate `aab650e` and CI #121. The stacked branch is being synchronized with the corrected parent; a full CI on the resulting exact child HEAD is mandatory before SP-03B implementation continues.
+
+
+## SP-03A exact synchronized-stack acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`; CI #125 / run `53025193677` — SUCCESS. 76/76 unit tests on parent branch; dependency audit (0 vulnerabilities), lint, typecheck, production build, HTTPS Chrome/security checks, workflow DB invariants, 26/26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- Child PR #17 exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` — SUCCESS on exact SHA. Full stack: dependency audit (0 vulnerabilities), lint, TypeScript, unit tests 78/78 across 10 files, production build, dedicated service integration 2/2, PostgreSQL workflow invariants, HTTPS Chrome/security matrix, all 26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- CI #121 / run `53024284875` on candidate `aab650e` and CI #124 / run `53024965908` on pre-final-sync candidate `d5a99fc` also passed. CI #126 is the current exact-head evidence and supersedes the earlier candidate-only checkpoint.
+- Parent historical failures retained: CI #119 exposed a quoted SQL fixture literal; CI #122 exposed an old approval trigger referencing nonexistent `NEW.version`. Both were fixed by porting the bound-parameter fixture and `requirement_version_id`/latest-version guard from SP-03A. No guard or assertion was weakened.
+- PR #17 is 33 commits ahead / 0 behind PR #15; both report `mergeable=true`. PR #19 remediation and PR #20's unique append-only TRUNCATE probe correction are incorporated in PR #17's feature branch only. PR #19 is incorporated; PR #20 is closed as superseded.
+- Acceptance scope is limited to SP-03A schema/domain services. API/auth endpoints and browser workflow UI are not accepted by SP-03A.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain OPEN. No main merge, production migration, deployment, live credentials or pilot.
+
+
+## SP-03B — synchronized with accepted SP-03A — 2027-01-01
+
+- Branch: `spike/sp-03b-api-authorization`; Draft PR #21.
+- Synchronized to SP-03A accepted-with-conditions candidate `ceb6456651a7b2c89113238b8af37989fb972aec` (CI #126 / run `53025503299` SUCCESS); branch also contains the subsequent documentation-only acceptance record commit.
+- Implemented first vertical slice: shared API authentication/error helpers and GET/POST `/api/v1/feedback?productId=...`.
+- Principal is resolved only from the HttpOnly MFA session cookie via LocalSessions. Actor and organization are server-derived; product lookup is organization-scoped before authorize().
+- POST enforces same-origin JSON, 16 KiB body limit, strict key allowlist, source/metadata validation and server-side tenant scope. Browser harness covers create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400.
+- Previous CI #115 / run `53023654975` SUCCESS on older candidate `c7586b2`; subsequent PR #21 documentation/test-fixture changes mean it is historical, not current-head acceptance. Full CI is required on the synchronized branch head.
+- Remaining SP-03B route families and role/tenant/idempotency/atomic-audit tests remain OPEN. No API family is accepted based only on the feedback slice.

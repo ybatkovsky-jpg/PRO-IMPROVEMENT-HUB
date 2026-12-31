@@ -1,7 +1,7 @@
 # SP-03B — versioned API and resource authorization
 
-**Status:** IN PROGRESS on branch `spike/sp-03b-api-authorization`; Draft PR #21.
-**Dependency:** SP-03A accepted with conditions after full CI #126 on synchronized PR #17 HEAD; exact SHA is recorded in PR #17 and docs/STATE.md.
+**Status:** IN PROGRESS on synchronized branch `spike/sp-03b-api-authorization`; Draft PR #21.
+**Dependency:** SP-03A ACCEPTED WITH CONDITIONS at PR #17 exact candidate `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` SUCCESS. This branch is synchronized to the latest SP-03A tree.
 **Environment:** disposable PostgreSQL only. No production/main/live integrations.
 
 ## Objective
@@ -73,3 +73,11 @@ Security contract:
 - request body capped at 16 KiB, rejects unknown keys and scope/actor injection;
 - stable error envelope with generated request ID and no-store headers;
 - CI runtime receives scoped workflow table grants; append-only tables have no UPDATE/DELETE/TRUNCATE grant.
+
+
+## Synchronized baseline and current validation — 2027-01-01
+
+- Parent baseline: PR #17 SP-03A accepted-with-conditions, exact CI candidate `ceb6456651a7b2c89113238b8af37989fb972aec` / CI #126 / run `53025503299` SUCCESS. No main merge or deployment.
+- Draft PR: #21. The branch has been synchronized to the current SP-03A tree while preserving the feedback vertical slice and browser harness.
+- Previous CI #115 / run `53023654975` passed on older candidate `c7586b2`, but it predates the final branch synchronization and documentation/test-fixture changes. It is not current-head evidence. New full CI is required on the synchronized PR #21 HEAD.
+- Implemented scope remains limited to feedback GET/POST. Request/requirements/work-item/dependency/evidence/review/owner-decision/audit read APIs and command APIs remain unimplemented and OPEN.

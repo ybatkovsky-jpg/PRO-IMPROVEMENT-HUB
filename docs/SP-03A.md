@@ -1,6 +1,6 @@
 # SP-03A — schema and transactional domain services
 
-**Status:** implementation candidate; Draft PR #17 / remediation PR #18. No production writes.
+**Status:** ACCEPTED WITH CONDITIONS for the isolated schema/domain-service prototype at candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7` (CI #121 / run 53024284875 SUCCESS). Parent-stack correction and exact synchronized-head CI remain a continuation gate before SP-03B implementation proceeds. No production writes.
 
 ## Migration 008
 
@@ -107,3 +107,46 @@ Synchronized candidate 8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3; CI #114 / run 5
 - 26/26 restore tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
 
 PR #19 was incorporated into PR #17's feature branch by fast-forward and closed as incorporated; neither PR was merged to main. PR #17 remains Draft. Production migrations, live identity/AI/GitHub write integrations and deployment remain out of scope. External security review and owner operational gates remain OPEN.
+
+
+## Final append-only guard verification gate
+
+The TRUNCATE negative test targets the unreferenced append-only `hub_feedback_annotation` table. The prior `hub_feedback` probe was intercepted by dependent foreign keys (SQLSTATE 0A000) before reaching the append-only trigger. PR #20's only unique change was ported into PR #17; PR #20 is closed as superseded. The CI #114 result applies to the preceding head only; a full CI on the corrected HEAD is mandatory before final SP-03A acceptance.
+
+
+## Exact-head synchronization checkpoint — 2027-01-01
+
+PR #20 is closed as superseded, not merged. Its only unique implementation change is verified in PR #17: `scripts/workflow-db.mjs` now probes `TRUNCATE hub_feedback_annotation`, an unreferenced append-only table, so the append-only trigger is exercised rather than being pre-empted by a foreign-key restriction on `hub_feedback`.
+
+PR #17 was synchronized with the one parent-only commit from PR #15 using a two-parent commit. Current candidate HEAD: `e8a0c3516b97981416132aad472c10e5fe378cfe`; first parent `6275290fec024ecb576066e905891ace94d0fd5c`, second parent `fe4807ff6e4332fd9d55bc87e70c3634e92e905e`. The tree preserves the SP-03A implementation and current documentation rather than importing stale parent status text.
+
+CI #114 (`53022864700`) is green only on prior head `8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3`. No workflow run or combined status is currently visible for exact HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`. PR #17 also still reports `mergeable=false`. Accordingly the earlier “Final technical acceptance” section is historical and **superseded**: SP-03A is NOT ACCEPTED until a full green CI on exact HEAD and GitHub confirms the PR is mergeable. No skipped or failed mandatory check may be waived.
+
+
+## Exact candidate technical acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — isolated schema/domain services only.**
+
+Candidate PR #17 HEAD `aab650ef3e96447ded5cd0e6a145aa831436b4d7`; CI #121 / run `53024284875` — SUCCESS. The exact run completed all steps: dependency audit, lint, TypeScript, unit tests, production build and combined HTTPS Chrome/PostgreSQL/restore/MFA step. Evidence in logs:
+- 10 test files passed; 78 tests passed.
+- Proxy-required default and no-direct-fallback PASS; fail-closed readiness/POST matrix PASS; restricted DB role readiness matrix PASS.
+- Bootstrap and recovery Chrome HTTPS PASS; JSON body limits on session/access/owner PASS.
+- Operator CLI DB identity/role/confirmation preflight PASS; retention restricted-role preflight PASS.
+- Membership/history guards, role assignment/revocation, session revocation, audit, demotion, logout and MFA rotation/rollback PASS.
+- Retention preview, bounded cleanup and audit preservation PASS.
+- All 26 restore tables emitted PASS; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- SP-03A PostgreSQL workflow invariants PASS; dedicated service integration suite 2/2 passed.
+
+PR #15 CI #119 / run `53024215585` failed at `scripts/workflow-db.mjs:15`: the parent branch interpolated `"fixture"` as an SQL identifier, producing SQLSTATE 42703 (`column "fixture" does not exist`). All earlier steps and 26-table restore/MFA completed. The test harness has been replaced on the parent branch with the stronger corrected version already passing in PR #17; CI #122 / run `53024796700` is validating that correction. This is a fixture correction only; no assertion, guard or test has been weakened.
+
+PR #19 remediation and PR #20 append-only probe correction are included in PR #17. PR #20 is closed as superseded. No merge to main, production migration or deployment. Independent external security review and owner operational gates remain OPEN.
+
+
+## Final synchronized-stack verification — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — SP-03A schema/domain services in isolated synthetic prototype only.**
+
+- Parent PR #15: HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`; CI #125 / run `53025193677` SUCCESS. Unit 76/76, dependency audit 0, lint/typecheck/build, HTTPS Chrome/security checks, PostgreSQL workflow DB harness, restore 26/26 and restored MFA PASS.
+- Child PR #17: exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` SUCCESS. Unit 78/78 across 10 files, service integration 2/2, dependency audit 0, lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/security matrix, restore 26/26 and restored MFA/demotion/logout PASS.
+- CI #119 and #122 are failed historical runs, explicitly excluded. #119's fixture quoting and #122's stale `NEW.version` trigger reference were corrected. The corrections preserve/strengthen test coverage.
+- PR #17 is synchronized with PR #15 (33 ahead, 0 behind) and both PRs are mergeable. No main merge, production migration or deployment. External security review and owner operational gates remain OPEN.
