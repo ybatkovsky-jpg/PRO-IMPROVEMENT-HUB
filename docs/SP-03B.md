@@ -86,3 +86,8 @@ Security contract:
 ## CI #128 failure analysis and correction — 2027-01-01
 
 The synchronized branch's CI #128 passed dependency audit, lint, typecheck, unit tests, production build and the SP-03B feedback API browser scenarios. The combined browser/database step then failed at the existing scoped-history fixture assertion: it expected 4 exported operator events but the database contained 3. The second synthetic organization bootstrap does not create an operator event; the prior expected value of 4 was incorrect. The harness now verifies the export count equals the actual `hub_operator_event` count for the test organization and separately asserts the known scenario count of 3. This corrects the fixture oracle; no product guard, role check or negative test is weakened. Full CI rerun on the new exact HEAD is required.
+
+
+### Feedback quota persistence migration
+
+The feedback route uses the shared `hub_request_window`, `hub_source_window` and bounded `hub_denial` tables. Their original CHECK constraints allowed only login/access/owner routes. Added `db/009-feedback-rate-limit.sql` to extend all three allowlists with `feedback`; no counter, denial or retention behavior is weakened. The browser harness verifies one valid source-tagged write, one invalid HMAC assertion (403), global attempts=2/denied=1, source attempts=1, and missing proxy key (503 without direct fallback).
