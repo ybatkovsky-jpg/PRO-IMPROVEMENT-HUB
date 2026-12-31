@@ -181,3 +181,15 @@ Added versioned API routes for request create/list/detail and requirement-versio
 - CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
 - Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
 - PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.3 — work-item API implementation slice
+
+Draft PR #24 (`spike/sp-03b-work-item-api`) builds on the accepted feedback/request/requirements API baseline. Scope:
+
+- GET/POST `/api/v1/requests/[requestId]/work-items` — list scoped work items and owner-only idempotent creation against an approved requirement version.
+- POST `/api/v1/work-items/[workItemId]/transition` — idempotent expected-version transition; owner or assigned implementer according to authorization policy.
+- Server derives org, product, actor and assignment. No body-supplied principal fields.
+- All mutations use transaction-aware service functions so state changes and audit/idempotency records commit atomically.
+- Preserve DB guards: approved requirement before IN_PROGRESS, blocking dependencies complete, accepted independent review before DONE, no self-review.
+- Full browser/DB tests for owner create, assigned implementer vs unassigned implementer, cross-tenant 404, stale version conflict, forbidden status transition, idempotency replay/conflict, atomic audit and 26-table restore.

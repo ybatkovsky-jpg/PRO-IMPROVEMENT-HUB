@@ -431,3 +431,10 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
 - Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
 - PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.3 — work-item API — IN PROGRESS — 2027-01-01
+
+- Draft PR #24, branch spike/sp-03b-work-item-api, based on SP-03B API baseline exact candidate 02cd1a1f04835afd7becd8b6859cfbf1488ea3f1 (CI #160 / run 53033053059 SUCCESS).
+- Scope: scoped work-item list/create and status transition endpoints; owner-only create, product-scoped implementer/owner transition, expected-version guard, idempotency and atomic audit.
+- Must preserve approved-requirement prerequisite, dependency guard, accepted-review prerequisite for DONE, assigned-work-item authorization and immutable evidence/review records.
