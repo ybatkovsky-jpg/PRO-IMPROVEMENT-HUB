@@ -585,6 +585,126 @@ try {
   assert.equal(selfReviews.status(),403);
   const selfDecision = await page.request.post(ownerDecisionsUrl,{data:{...ownerDecisionBody,workItemId:selfWorkItemId},headers:{...ownerDecisionHeaders,"Idempotency-Key":"self-owner-decision-denied-browser-0001"}});
   assert.equal(selfDecision.status(),403);
+
+  // SP-03B.6 positive final acceptance path: one request, one distinct implementer,
+  // machine evidence, independent review, DONE, owner acceptance and request ACCEPTED.
+  const finalRequestId=randomUUID();
+  const finalRequirementId=randomUUID();
+  await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,created_by)
+    VALUES (${finalRequestId},${org},${apiProduct.id},${"REQ-FINAL-"+finalRequestId.slice(0,8).toUpperCase()},
+      'Final acceptance API scenario','Synthetic end-to-end owner acceptance','One verified work item accepted',${ownerId})`;
+  await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
+    VALUES (${finalRequirementId},${finalRequestId},${org},${apiProduct.id},1,'Final acceptance approved scope',${"a".repeat(64)},${ownerId})`;
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${finalRequirementId},${finalRequestId},${org},${apiProduct.id},${ownerId})`;
+  const finalRequestTransitionUrl=origin+"/api/v1/requests/"+finalRequestId+"/transition";
+  const requestStates=[
+    {expectedVersion:1,nextStatus:"TRIAGE",reason:"Synthetic request enters triage"},
+    {expectedVersion:2,nextStatus:"ANALYSIS",reason:"Synthetic request enters analysis"},
+    {expectedVersion:3,nextStatus:"READY_FOR_SPECIFICATION",reason:"Scope is ready for specification"},
+    {expectedVersion:4,nextStatus:"OWNER_REVIEW",reason:"Owner review is requested"},
+    {expectedVersion:5,nextStatus:"APPROVED",reason:"Exact requirement version approved"},
+  ];
+  for(const step of requestStates){
+    const response=await page.request.post(finalRequestTransitionUrl,{
+      data:step,headers:{Origin:origin,"Content-Type":"application/json",
+        "Idempotency-Key":"final-request-state-"+step.nextStatus+"-browser-0001"},
+    });
+    assert.equal(response.status(),200);
+  }
+  const finalWorkItemsUrl=origin+"/api/v1/requests/"+finalRequestId+"/work-items";
+  const finalWorkItemCreate=await page.request.post(finalWorkItemsUrl,{
+    data:{requirementVersionId:finalRequirementId,title:"Final acceptance work item",
+      description:"Single synthetic work item for complete owner acceptance",role:"IMPLEMENTER",
+      assigneeId:target,implementerId:target},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-work-item-create-browser-0001"},
+  });
+  assert.equal(finalWorkItemCreate.status(),201);
+  const finalWorkItemId=(await finalWorkItemCreate.json()).data.item.id;
+  const finalWorkTransitionUrl=origin+"/api/v1/work-items/"+finalWorkItemId+"/transition";
+  for(const step of [
+    {expectedVersion:1,nextStatus:"READY",reason:"Work item ready"},
+    {expectedVersion:2,nextStatus:"IN_PROGRESS",reason:"Implementation starts"},
+  ]){
+    const response=await page.request.post(finalWorkTransitionUrl,{
+      data:step,headers:{Origin:origin,"Content-Type":"application/json",
+        "Idempotency-Key":"final-work-state-"+step.nextStatus+"-browser-0001"},
+    });
+    assert.equal(response.status(),200);
+  }
+  const finalEvidenceUrl=origin+"/api/v1/work-items/"+finalWorkItemId+"/evidence";
+  const finalCommitSha="e".repeat(40);
+  const finalEvidence=await page.request.post(finalEvidenceUrl,{
+    data:{evidenceType:"TEST",provenanceType:"MACHINE_VERIFIED",toolName:"Playwright",toolVersion:"1.x",
+      commandOrScenario:"SP-03B.6 full owner acceptance browser scenario",targetCommitSha:finalCommitSha,
+      environmentId:"ci-synthetic",exitCode:0,artifactSha256:"f".repeat(64),limitations:[]},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-evidence-browser-0001"},
+  });
+  assert.equal(finalEvidence.status(),201);
+  const finalEvidenceId=(await finalEvidence.json()).data.item.id;
+  const finalReviewState=await page.request.post(finalWorkTransitionUrl,{
+    data:{expectedVersion:3,nextStatus:"REVIEW",reason:"Evidence submitted for independent review"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-work-review-state-browser-0001"},
+  });
+  assert.equal(finalReviewState.status(),200);
+  const finalReviewsUrl=origin+"/api/v1/work-items/"+finalWorkItemId+"/reviews";
+  const finalReview=await page.request.post(finalReviewsUrl,{
+    data:{verdict:"ACCEPTED",findings:[],evidenceSnapshot:[finalEvidenceId],reviewedCommitSha:finalCommitSha},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-independent-review-browser-0001"},
+  });
+  assert.equal(finalReview.status(),201);
+  const finalDone=await page.request.post(finalWorkTransitionUrl,{
+    data:{expectedVersion:4,nextStatus:"DONE",reason:"Independent review accepted"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-work-done-browser-0001"},
+  });
+  assert.equal(finalDone.status(),200);
+  for(const step of [
+    {expectedVersion:6,nextStatus:"PLANNED",reason:"Approved scope is planned"},
+    {expectedVersion:7,nextStatus:"IMPLEMENTING",reason:"Implementation is complete"},
+    {expectedVersion:8,nextStatus:"TECHNICAL_VERIFICATION",reason:"Technical verification completed"},
+    {expectedVersion:9,nextStatus:"INDEPENDENT_REVIEW",reason:"Independent review completed"},
+    {expectedVersion:10,nextStatus:"OWNER_ACCEPTANCE",reason:"Owner acceptance is requested"},
+  ]){
+    const response=await page.request.post(finalRequestTransitionUrl,{
+      data:step,headers:{Origin:origin,"Content-Type":"application/json",
+        "Idempotency-Key":"final-request-state-"+step.nextStatus+"-browser-0001"},
+    });
+    assert.equal(response.status(),200);
+  }
+  const finalOwnerDecisionsUrl=origin+"/api/v1/requests/"+finalRequestId+"/owner-decisions?productId="+apiProduct.id;
+  const finalOwnerDecision=await page.request.post(finalOwnerDecisionsUrl,{
+    data:{workItemId:finalWorkItemId,requirementVersionId:finalRequirementId,
+      decisionType:"ACCEPT_WITH_CONDITIONS",rationale:"Synthetic evidence and independent review satisfy owner acceptance."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-owner-acceptance-browser-0001"},
+  });
+  assert.equal(finalOwnerDecision.status(),201);
+  const finalRequestAccepted=await page.request.post(finalRequestTransitionUrl,{
+    data:{expectedVersion:11,nextStatus:"ACCEPTED",reason:"Owner acceptance decision recorded"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-request-accepted-browser-0001"},
+  });
+  assert.equal(finalRequestAccepted.status(),200);
+  assert.equal((await finalRequestAccepted.json()).data.item.status,"ACCEPTED");
+  console.log("SP-03B.6 positive owner acceptance HTTP path through DONE, OWNER_ACCEPTANCE and ACCEPTED PASS");
+
+  const auditBase=origin+"/api/v1/audit-events?productId="+apiProduct.id;
+  const auditPage1=await page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1");
+  assert.equal(auditPage1.status(),200);
+  const auditPage1Body=(await auditPage1.json()).data;
+  assert.equal(auditPage1Body.items.length,1);
+  assert.ok(auditPage1Body.nextCursor);
+  const auditPage2=await page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&limit=1&cursor="+encodeURIComponent(auditPage1Body.nextCursor));
+  assert.equal(auditPage2.status(),200);
+  const auditPage2Body=(await auditPage2.json()).data;
+  assert.equal(auditPage2Body.items.length,1);
+  assert.notEqual(auditPage2Body.items[0].id,auditPage1Body.items[0].id);
+  const ownerDecisionAuditRead=await page.request.get(auditBase+"&targetType=request&targetId="+finalRequestId+"&action=request.owner_decision");
+  assert.equal(ownerDecisionAuditRead.status(),200);
+  assert.equal((await ownerDecisionAuditRead.json()).data.items.length,1);
+  const invalidAuditCursor=await page.request.get(auditBase+"&cursor=not-a-valid-cursor");
+  assert.equal(invalidAuditCursor.status(),400);
+  const invalidAuditFilter=await page.request.get(auditBase+"&targetId="+finalRequestId);
+  assert.equal(invalidAuditFilter.status(),400);
+  console.log("SP-03B.6 scoped audit read, filter, stable cursor and validation PASS");
   const [reviewAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.review' AND target_id=${reviewWorkItemId}`;
   const [ownerDecisionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.owner_decision' AND target_id=${requestId}`;
   const [reviewRow] = await db`SELECT verdict FROM hub_work_review WHERE work_item_id=${reviewWorkItemId}`;
