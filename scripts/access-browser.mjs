@@ -395,8 +395,11 @@ try {
   assert.equal(approvedRequest.status,"APPROVED");
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
+  const workItemImplementerId = randomUUID();
+  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${workItemImplementerId},"api_work_implementer","fixture")`;
+  await db`INSERT INTO hub_membership(account_id,org_id,is_owner) VALUES (${workItemImplementerId},${org},false)`;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
-  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
+  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER",assigneeId:workItemImplementerId,implementerId:workItemImplementerId};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
   const workItemCreate = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
   assert.equal(workItemCreate.status(),201);
@@ -481,6 +484,96 @@ try {
   assert.equal(Number(finalWorkQuota.attempts),16);
   assert.equal(Number(finalWorkQuota.denied),6);
   console.log("SP-03B dependency cycle guards and evidence provenance/idempotency/atomic audit PASS");
+
+  // SP-03B.4: independent review and owner decision HTTP gates.
+  const firstEvidenceId=evidencePayload.data.item.id;
+  const firstTransition=origin+"/api/v1/work-items/"+workItemId+"/transition";
+  const firstReviewState=await page.request.post(firstTransition,{
+    data:{expectedVersion:3,nextStatus:"REVIEW",reason:"Machine evidence is attached"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-review-state-first-0001"},
+  });
+  assert.equal(firstReviewState.status(),200);
+  const firstReviewUrl=origin+"/api/v1/work-items/"+workItemId+"/reviews";
+  const firstReviewBody={verdict:"ACCEPTED",findings:[],evidenceSnapshot:[{evidenceId:firstEvidenceId}],
+    reviewedCommitSha:"c32f133e491e32fb21848d474609d8f80468d239"};
+  const firstReviewHeaders={Origin:origin,"Content-Type":"application/json","Idempotency-Key":"independent-review-first-0001"};
+  const firstReview=await page.request.post(firstReviewUrl,{data:firstReviewBody,headers:firstReviewHeaders});
+  assert.equal(firstReview.status(),201);
+  const firstReviewReplay=await page.request.post(firstReviewUrl,{data:firstReviewBody,headers:firstReviewHeaders});
+  assert.equal(firstReviewReplay.status(),201);
+  assert.equal((await page.request.get(firstReviewUrl)).status(),200);
+  const firstDone=await page.request.post(firstTransition,{
+    data:{expectedVersion:4,nextStatus:"DONE",reason:"Independent review accepted"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-done-first-0001"},
+  });
+  assert.equal(firstDone.status(),200);
+
+  const secondTransition=origin+"/api/v1/work-items/"+secondWorkItemId+"/transition";
+  const secondReady=await page.request.post(secondTransition,{
+    data:{expectedVersion:1,nextStatus:"READY",reason:"Dependent item is ready"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-ready-second-0001"},
+  });
+  assert.equal(secondReady.status(),200);
+  const secondStart=await page.request.post(secondTransition,{
+    data:{expectedVersion:2,nextStatus:"IN_PROGRESS",reason:"Blocking predecessor completed"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-start-second-0001"},
+  });
+  assert.equal(secondStart.status(),200);
+  const secondEvidenceUrl=origin+"/api/v1/work-items/"+secondWorkItemId+"/evidence";
+  const secondEvidence=await page.request.post(secondEvidenceUrl,{
+    data:{...evidenceBody,commandOrScenario:"dependent work item verification"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"evidence-second-item-0001"},
+  });
+  assert.equal(secondEvidence.status(),201);
+  const secondEvidenceId=(await secondEvidence.json()).data.item.id;
+  const secondReviewState=await page.request.post(secondTransition,{
+    data:{expectedVersion:3,nextStatus:"REVIEW",reason:"Dependent item evidence attached"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-review-state-second-0001"},
+  });
+  assert.equal(secondReviewState.status(),200);
+  const secondReviewUrl=origin+"/api/v1/work-items/"+secondWorkItemId+"/reviews";
+  const secondReview=await page.request.post(secondReviewUrl,{
+    data:{verdict:"ACCEPTED",findings:[],evidenceSnapshot:[{evidenceId:secondEvidenceId}],
+      reviewedCommitSha:"c32f133e491e32fb21848d474609d8f80468d239"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"independent-review-second-0001"},
+  });
+  assert.equal(secondReview.status(),201);
+  assert.equal((await page.request.get(secondReviewUrl)).status(),200);
+  const secondDone=await page.request.post(secondTransition,{
+    data:{expectedVersion:4,nextStatus:"DONE",reason:"Independent review accepted"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-done-second-0001"},
+  });
+  assert.equal(secondDone.status(),200);
+
+  const requestTransitionToAcceptance=[
+    {expectedVersion:6,nextStatus:"PLANNED",reason:"Approved scope is planned"},
+    {expectedVersion:7,nextStatus:"IMPLEMENTING",reason:"Implementation starts"},
+    {expectedVersion:8,nextStatus:"TECHNICAL_VERIFICATION",reason:"Implementation completed"},
+    {expectedVersion:9,nextStatus:"INDEPENDENT_REVIEW",reason:"Independent verification completed"},
+    {expectedVersion:10,nextStatus:"OWNER_ACCEPTANCE",reason:"Owner decision requested"},
+  ];
+  for(const step of requestTransitionToAcceptance){
+    const response=await page.request.post(origin+"/api/v1/requests/"+requestId+"/transition",{
+      data:step,headers:{Origin:origin,"Content-Type":"application/json",
+        "Idempotency-Key":"request-owner-acceptance-"+step.nextStatus+"-0001"},
+    });
+    assert.equal(response.status(),200);
+  }
+  const decisionsUrl=origin+"/api/v1/requests/"+requestId+"/decisions";
+  const decisionBody={requirementVersionId,decisionType:"ACCEPT_WITH_CONDITIONS",
+    rationale:"Synthetic CI evidence and independent reviews satisfy the tested acceptance conditions."};
+  const decisionHeaders={Origin:origin,"Content-Type":"application/json","Idempotency-Key":"owner-decision-acceptance-0001"};
+  const ownerDecision=await page.request.post(decisionsUrl,{data:decisionBody,headers:decisionHeaders});
+  assert.equal(ownerDecision.status(),201);
+  const ownerDecisionReplay=await page.request.post(decisionsUrl,{data:decisionBody,headers:decisionHeaders});
+  assert.equal(ownerDecisionReplay.status(),201);
+  assert.equal((await page.request.get(decisionsUrl)).status(),200);
+  const requestAccepted=await page.request.post(origin+"/api/v1/requests/"+requestId+"/transition",{
+    data:{expectedVersion:11,nextStatus:"ACCEPTED",reason:"Owner decision recorded"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-accepted-after-owner-decision-0001"},
+  });
+  assert.equal(requestAccepted.status(),200);
+  console.log("SP-03B.4 independent review, accepted DONE gate, owner decision and request acceptance PASS");
 
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
