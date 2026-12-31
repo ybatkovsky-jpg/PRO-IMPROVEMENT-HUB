@@ -741,10 +741,8 @@ try {
     const selectedOrg=await rolePage.locator('[name="organizationId"]').inputValue();
     if(selectedOrg!==org) console.log("SP-03B.7 role login organization diagnostic",loginName,selectedOrg,org);
     assert.equal(selectedOrg,org);
-    // The activation flow requires the next TOTP time-step before the first login.
-    await new Promise(resolve=>setTimeout(resolve,30100-Date.now()%30000));
     await rolePage.locator('input[name="password"]').fill(password);
-    await rolePage.locator('input[name="code"]').fill(otp.generate());
+    await rolePage.locator('input[name="code"]').fill(await freshCode(otp));
     await rolePage.getByRole("button",{name:"Войти",exact:true}).click();
     await rolePage.waitForTimeout(150);
     const roleSessionStatus=await rolePage.evaluate(async()=> (await fetch("/api/session")).status);
