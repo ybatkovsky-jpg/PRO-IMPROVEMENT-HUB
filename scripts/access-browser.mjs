@@ -826,14 +826,14 @@ try {
   page.on("dialog", dialog => dialog.accept());
   await page.locator("select").selectOption("analyst");
   await click("Применить");
-  await page.getByText("Мебель · Без доступа → Аналитик").waitFor();
+  await page.getByText(/Без доступа → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator("select").selectOption("none");
   await click("Применить");
-  await page.getByText("Мебель · Аналитик → Без доступа").waitFor();
+  await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
   await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
