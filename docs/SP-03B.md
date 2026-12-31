@@ -93,3 +93,10 @@ The synchronized branch's CI #128 passed dependency audit, lint, typecheck, unit
 The synchronized branch's CI #130 passed dependency audit, lint, typecheck, unit tests and production build. The HTTPS browser step failed on the first feedback POST: the existing `hub_request_window_route_check` rejected route `feedback`, so the shared quota middleware correctly failed closed with HTTP 503. This exposed a schema allowlist omission, not an API authorization defect.
 
 Added migration `db/009-feedback-api-quotas.sql` to extend the existing route allowlists on `hub_request_window`, `hub_source_window` and `hub_denial` with `feedback`. Existing global/per-source limits, counters, denial aggregation and retention behavior are unchanged. The browser harness now applies migration 009 and explicitly proves a missing trusted-proxy assertion is denied with 403; valid requests continue through the signed proxy and bounded quotas. Full CI rerun required.
+
+
+## CI #130 failure analysis and migration correction — 2027-01-01
+
+The synchronized branch's CI #130 passed dependency audit, lint, typecheck, unit tests and production build. The HTTPS browser step failed on the first feedback POST: the existing `hub_request_window_route_check` rejected route `feedback`, so the shared quota middleware correctly failed closed with HTTP 503. This exposed a schema allowlist omission, not an API authorization defect.
+
+Added migration `db/009-feedback-rate-limit.sql` to extend the existing route allowlists on `hub_request_window`, `hub_source_window` and `hub_denial` with `feedback`. Existing global/per-source limits, counters, denial aggregation and retention behavior are unchanged. The browser harness maps the URL pathname (including query strings) to the signed proxy route, verifies valid source accounting, rejects an invalid HMAC with 403, and confirms production proxy configuration fails closed when the key is absent. Full CI rerun required.

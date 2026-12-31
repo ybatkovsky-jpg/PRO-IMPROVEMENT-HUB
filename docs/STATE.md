@@ -318,3 +318,11 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
 - Added `db/009-feedback-api-quotas.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. Browser harness now applies migration 009 and tests missing trusted-proxy assertion denial (403).
 - Full CI on the corrected exact HEAD is required before SP-03B slice acceptance.
+
+
+## SP-03B CI #130 — quota route schema correction — 2027-01-01
+
+- Exact PR #21 HEAD `dc43dd9307f03e429b4975c255fc7c4f6b76d563`; CI #130 / run `53026746570` — FAILURE in the HTTPS browser step. Audit/lint/typecheck/unit/build passed. First feedback POST returned 503 because `guarded("feedback")` correctly attempted to increment `hub_request_window`, but the DB route CHECK still allowed only `login/access/owner`.
+- Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
+- Added canonical migration `db/009-feedback-rate-limit.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. The browser harness applies migration 009, maps the versioned URL path to the signed proxy route, verifies invalid HMAC denial and global/source counters. Unit tests prove missing production proxy key fails closed.
+- CI #130 is excluded; full CI on the corrected exact HEAD is required before SP-03B slice acceptance.

@@ -41,7 +41,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-api-quotas"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -69,8 +69,9 @@ try {
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
-    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner"}[req.url];
-    if (req.method === "POST" && route && process.env.HUB_PROXY_KEY) {
+    const pathname = new URL(req.url ?? "/",origin).pathname;
+    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname];
+    if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
       req.headers["x-hub-time"] = time;
@@ -185,6 +186,20 @@ try {
   assert.equal(feedbackWithoutProxyAssertion.status(),403);
   process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
   console.log("SP-03B feedback mutation without trusted proxy assertion denied PASS");
+  const invalidProxyFeedback = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"invalid proxy must be denied"},
+    headers:{Origin:origin,"Content-Type":"application/json","X-Hub-Source":"a".repeat(64),
+      "X-Hub-Time":String(Math.floor(Date.now()/1000)),"X-Hub-Signature":"0".repeat(64)},
+  });
+  assert.equal(invalidProxyFeedback.status(),403);
+  const [feedbackWindow] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied
+    FROM hub_request_window WHERE route='feedback'`;
+  const [feedbackSource] = await db`SELECT sum(attempts)::int AS attempts
+    FROM hub_source_window WHERE route='feedback'`;
+  assert.equal(Number(feedbackWindow.attempts),2);
+  assert.equal(Number(feedbackWindow.denied),1);
+  assert.equal(Number(feedbackSource.attempts),1);
+  console.log("SP-03B feedback global/source quota and invalid-proxy denial PASS");
   const forgedScope = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
     headers:{Origin:origin,"Content-Type":"application/json"},
