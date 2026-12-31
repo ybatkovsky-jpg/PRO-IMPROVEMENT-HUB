@@ -1,6 +1,6 @@
 # SP-03A — schema and transactional domain services
 
-**Status:** implementation candidate; Draft PR #17 / remediation PR #18. No production writes.
+**Status:** NOT ACCEPTED / HOLD; Draft PR #17. PR #19 remediation is incorporated; PR #20 is closed as superseded. No production writes.
 
 ## Migration 008
 
@@ -112,3 +112,12 @@ PR #19 was incorporated into PR #17's feature branch by fast-forward and closed 
 ## Final append-only guard verification gate
 
 The TRUNCATE negative test targets the unreferenced append-only `hub_feedback_annotation` table. The prior `hub_feedback` probe was intercepted by dependent foreign keys (SQLSTATE 0A000) before reaching the append-only trigger. PR #20's only unique change was ported into PR #17; PR #20 is closed as superseded. The CI #114 result applies to the preceding head only; a full CI on the corrected HEAD is mandatory before final SP-03A acceptance.
+
+
+## Exact-head synchronization checkpoint — 2027-01-01
+
+PR #20 is closed as superseded, not merged. Its only unique implementation change is verified in PR #17: `scripts/workflow-db.mjs` now probes `TRUNCATE hub_feedback_annotation`, an unreferenced append-only table, so the append-only trigger is exercised rather than being pre-empted by a foreign-key restriction on `hub_feedback`.
+
+PR #17 was synchronized with the one parent-only commit from PR #15 using a two-parent commit. Current candidate HEAD: `e8a0c3516b97981416132aad472c10e5fe378cfe`; first parent `6275290fec024ecb576066e905891ace94d0fd5c`, second parent `fe4807ff6e4332fd9d55bc87e70c3634e92e905e`. The tree preserves the SP-03A implementation and current documentation rather than importing stale parent status text.
+
+CI #114 (`53022864700`) is green only on prior head `8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3`. No workflow run or combined status is currently visible for exact HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`. PR #17 also still reports `mergeable=false`. Accordingly the earlier “Final technical acceptance” section is historical and **superseded**: SP-03A is NOT ACCEPTED until a full green CI on exact HEAD and GitHub confirms the PR is mergeable. No skipped or failed mandatory check may be waived.
