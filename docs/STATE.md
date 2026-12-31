@@ -279,3 +279,16 @@ CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 u
 - External security review, approved operational policies, production DB grants/migration review and owner release decision remain separate OPEN gates. No main merge, production migration, deployment, live credentials or pilot.
 
 This acceptance applies to exact candidate `aab650e` and CI #121. The stacked branch is being synchronized with the corrected parent; a full CI on the resulting exact child HEAD is mandatory before SP-03B implementation continues.
+
+
+## SP-03A exact synchronized-stack acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`; CI #125 / run `53025193677` — SUCCESS. 76/76 unit tests on parent branch; dependency audit (0 vulnerabilities), lint, typecheck, production build, HTTPS Chrome/security checks, workflow DB invariants, 26/26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- Child PR #17 exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` — SUCCESS on exact SHA. Full stack: dependency audit (0 vulnerabilities), lint, TypeScript, unit tests 78/78 across 10 files, production build, dedicated service integration 2/2, PostgreSQL workflow invariants, HTTPS Chrome/security matrix, all 26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- CI #121 / run `53024284875` on candidate `aab650e` and CI #124 / run `53024965908` on pre-final-sync candidate `d5a99fc` also passed. CI #126 is the current exact-head evidence and supersedes the earlier candidate-only checkpoint.
+- Parent historical failures retained: CI #119 exposed a quoted SQL fixture literal; CI #122 exposed an old approval trigger referencing nonexistent `NEW.version`. Both were fixed by porting the bound-parameter fixture and `requirement_version_id`/latest-version guard from SP-03A. No guard or assertion was weakened.
+- PR #17 is 33 commits ahead / 0 behind PR #15; both report `mergeable=true`. PR #19 remediation and PR #20's unique append-only TRUNCATE probe correction are incorporated in PR #17's feature branch only. PR #19 is incorporated; PR #20 is closed as superseded.
+- Acceptance scope is limited to SP-03A schema/domain services. API/auth endpoints and browser workflow UI are not accepted by SP-03A.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain OPEN. No main merge, production migration, deployment, live credentials or pilot.

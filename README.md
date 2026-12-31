@@ -13,10 +13,11 @@
 
 ## Текущий этап
 
-SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями: PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS (77/77 tests, 6 workers, 300 requests, 180/120 boundary, DB fail-closed, 12/12 restore and MFA). PR #6–18 остаются Draft; production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
+SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями. PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS. Production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
 
-SP-03A schema/domain services технически приняты с условиями для изолированного прототипа: PR #17 exact candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7`, CI #121 / run 53024284875 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, Chrome, 26/26 restore and restored MFA). PR #15 CI #119 exposed an older SQL fixture quoting defect in the parent branch; it is corrected without weakening checks and is being revalidated in CI #122. PR #17 is being synchronized with the corrected parent stack; rerun is required on the resulting exact HEAD before SP-03B continues. main and production remain untouched.
+SP-03A schema/domain services — **ACCEPTED WITH CONDITIONS** для изолированного синтетического прототипа. PR #17 exact HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`, CI #126 / run 53025503299 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS Chrome, 26/26 restore and restored MFA). Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`, CI #125 / run 53025193677 SUCCESS. PR #15/#17 remain Draft; main and production are untouched.
 
+SP-03B — API and resource authorization, Draft PR #21. First feedback API vertical slice exists on `spike/sp-03b-api-authorization`; branch synchronization with accepted SP-03A and fresh CI is in progress. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
 ## Требования
 
 - Node.js 22+

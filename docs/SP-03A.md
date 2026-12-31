@@ -140,3 +140,13 @@ Candidate PR #17 HEAD `aab650ef3e96447ded5cd0e6a145aa831436b4d7`; CI #121 / run 
 PR #15 CI #119 / run `53024215585` failed at `scripts/workflow-db.mjs:15`: the parent branch interpolated `"fixture"` as an SQL identifier, producing SQLSTATE 42703 (`column "fixture" does not exist`). All earlier steps and 26-table restore/MFA completed. The test harness has been replaced on the parent branch with the stronger corrected version already passing in PR #17; CI #122 / run `53024796700` is validating that correction. This is a fixture correction only; no assertion, guard or test has been weakened.
 
 PR #19 remediation and PR #20 append-only probe correction are included in PR #17. PR #20 is closed as superseded. No merge to main, production migration or deployment. Independent external security review and owner operational gates remain OPEN.
+
+
+## Final synchronized-stack verification — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — SP-03A schema/domain services in isolated synthetic prototype only.**
+
+- Parent PR #15: HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`; CI #125 / run `53025193677` SUCCESS. Unit 76/76, dependency audit 0, lint/typecheck/build, HTTPS Chrome/security checks, PostgreSQL workflow DB harness, restore 26/26 and restored MFA PASS.
+- Child PR #17: exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` SUCCESS. Unit 78/78 across 10 files, service integration 2/2, dependency audit 0, lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/security matrix, restore 26/26 and restored MFA/demotion/logout PASS.
+- CI #119 and #122 are failed historical runs, explicitly excluded. #119's fixture quoting and #122's stale `NEW.version` trigger reference were corrected. The corrections preserve/strengthen test coverage.
+- PR #17 is synchronized with PR #15 (33 ahead, 0 behind) and both PRs are mergeable. No main merge, production migration or deployment. External security review and owner operational gates remain OPEN.
