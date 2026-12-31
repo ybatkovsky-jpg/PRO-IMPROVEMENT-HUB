@@ -310,11 +310,31 @@ export async function recordEvidence(db:Sql,input: Parameters<typeof recordEvide
 
 export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; verdict:"ACCEPTED"|"CHANGES_REQUIRED"|"BLOCKED"|"NOT_VERIFIABLE";
-  findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
+  findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string|null;
 }) {
     const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
       AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
+    if(input.verdict==="ACCEPTED"&&(!input.reviewedCommitSha||input.evidenceSnapshot.length===0))
+      throw new WorkflowError("REVIEW_REQUIRED","Accepted review requires a reviewed commit and evidence snapshot");
+    if(input.evidenceSnapshot.length){
+      const ids=input.evidenceSnapshot.map(value=>{
+        if(typeof value==="string") return value;
+        if(!value||typeof value!=="object"||Array.isArray(value)) return null;
+        const entry=value as Record<string,unknown>,id=entry.evidenceId??entry.id;
+        return typeof id==="string"?id:null;
+      });
+      const validIds=ids.filter((id):id is string=>typeof id==="string"&&id.length>0);
+      if(validIds.length!==ids.length||new Set(validIds).size!==validIds.length)
+        throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot must contain unique evidence IDs");
+      const evidence=await tx`SELECT id,target_commit_sha FROM hub_evidence_record
+        WHERE work_item_id=${input.workItemId} AND org_id=${input.orgId}
+          AND product_id=${input.productId} AND id=ANY(${validIds})`;
+      if(evidence.length!==validIds.length)
+        throw new WorkflowError("EVIDENCE_SCOPE","Evidence snapshot contains an out-of-scope record");
+      if(input.reviewedCommitSha&&evidence.some(row=>row.target_commit_sha!==input.reviewedCommitSha))
+        throw new WorkflowError("REVIEW_COMMIT_MISMATCH","Evidence must target the exact commit being reviewed");
+    }
     const [row]=await tx`INSERT INTO hub_work_review(
       work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
     ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
