@@ -308,11 +308,10 @@ export async function recordEvidence(db:Sql,input: Parameters<typeof recordEvide
   return db.begin(tx=>recordEvidenceInTransaction(tx,input));
 }
 
-export async function recordWorkReview(db:Sql,input:ActorScope & {
+export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; verdict:"ACCEPTED"|"CHANGES_REQUIRED"|"BLOCKED"|"NOT_VERIFIABLE";
   findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
 }) {
-  return db.begin(async tx=>{
     const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
       AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
@@ -326,12 +325,16 @@ export async function recordWorkReview(db:Sql,input:ActorScope & {
   });
 }
 
-export async function recordOwnerDecision(db:Sql,input:ActorScope & {
+
+export async function recordWorkReview(db:Sql,input: Parameters<typeof recordWorkReviewInTransaction>[1]) {
+  return db.begin(tx=>recordWorkReviewInTransaction(tx,input));
+}
+
+export async function recordOwnerDecisionInTransaction(tx:Sql,input:ActorScope & {
   requestId:string; requirementVersionId:string;
   decisionType:"APPROVE_SCOPE"|"ACCEPT"|"ACCEPT_WITH_CONDITIONS"|"RETURN"|"REJECT"|"DEFER";
   rationale:string;
 }) {
-  return db.begin(async tx=>{
     const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
     assertOwner({isOwner:membership?.is_owner===true});
     if(input.decisionType==="ACCEPT"||input.decisionType==="ACCEPT_WITH_CONDITIONS"){
@@ -346,6 +349,11 @@ export async function recordOwnerDecision(db:Sql,input:ActorScope & {
     await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
     return row;
   });
+}
+
+
+export async function recordOwnerDecision(db:Sql,input: Parameters<typeof recordOwnerDecisionInTransaction>[1]) {
+  return db.begin(tx=>recordOwnerDecisionInTransaction(tx,input));
 }
 
 export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {

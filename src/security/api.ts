@@ -119,8 +119,6 @@ export async function authorizeWorkItem(
     const [item]=await context.db`SELECT id,org_id,product_id,request_id,assignee_id,implementer_id
       FROM hub_work_item WHERE id=${workItemId} AND org_id=${context.principal.organizationId}`;
     if (!item) return {ok:false,response:apiError(context.requestId,404,"NOT_FOUND","Resource not found")};
-    const product=await authorizeProduct(context,item.product_id,action);
-    if (!product.ok) return product;
     const decision=authorize(context.principal,action,{
       organizationId:context.principal.organizationId,productId:item.product_id,workItemId:item.id,
       assignedToUserId:item.assignee_id,implementedByUserId:item.implementer_id,
