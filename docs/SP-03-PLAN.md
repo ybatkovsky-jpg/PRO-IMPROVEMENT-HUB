@@ -132,3 +132,10 @@ PR #17 exact candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7` passed full CI
 SP-03A is **ACCEPTED WITH CONDITIONS** for the isolated schema/domain-service prototype only. Parent PR #15 HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1` passed CI #125 / run `53025193677`; child PR #17 exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec` passed CI #126 / run `53025503299`. The child run verified 78/78 unit tests, service integration 2/2, PostgreSQL workflow invariants, HTTPS Chrome/security matrix, 26/26 restore and restored MFA/demotion/logout. Parent run verified 76/76 unit tests and the same parent-level browser/database/restore gates. Historical CI #119/#122 failures are documented and excluded after fixing fixture quoting and approval-trigger version lookup.
 
 PR #17 is 33 commits ahead / 0 behind PR #15; both are mergeable and remain Draft. SP-03B PR #21 may now be synchronized onto this accepted SP-03A baseline. SP-03B still requires its own current-head CI and security tests; SP-03A acceptance does not accept or authorize API exposure, main merge, production migration, deployment or pilot.
+
+
+## SP-03B feedback API vertical slice — exact-head acceptance — 2027-01-01
+
+The feedback GET/POST slice is **ACCEPTED WITH CONDITIONS** for the isolated synthetic prototype only. PR #21 exact candidate `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd` passed CI #140 / run `53029504099`: audit 0, lint/typecheck/build PASS, 85/85 unit tests, PostgreSQL service integration 3/3, SP-03A DB invariants, HTTPS browser/security checks, 26/26 restore and restored MFA login/demotion/logout. Feedback create/replay/conflict/list, single-row/single-audit atomicity, proxy fail-closed, quota counters and cross-tenant/forged-scope denials were verified.
+
+This is not whole SP-03B acceptance. Annotation/link, request, requirement, work-item, dependency, evidence, review, owner-decision and audit APIs remain OPEN. Continue SP-03B API resource families before SP-03C browser acceptance. No main merge, production migration or deployment is authorized.

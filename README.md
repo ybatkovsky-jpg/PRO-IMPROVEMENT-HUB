@@ -17,7 +17,7 @@ SP-02L/02M — изолированный HTTPS proxy и синтетическ�
 
 SP-03A schema/domain services — **ACCEPTED WITH CONDITIONS** для изолированного синтетического прототипа. PR #17 exact HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`, CI #126 / run 53025503299 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS Chrome, 26/26 restore and restored MFA). Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`, CI #125 / run 53025193677 SUCCESS. PR #15/#17 remain Draft; main and production are untouched.
 
-SP-03B — API and resource authorization, Draft PR #21. First feedback API vertical slice exists on `spike/sp-03b-api-authorization`; branch is synchronized with accepted SP-03A; CI #128 exposed an operator-history fixture count and CI #130 exposed missing feedback route values in quota-table CHECK constraints. Both are corrected without weakening checks; full rerun is pending. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
+SP-03B — API and resource authorization, Draft PR #21. Feedback GET/POST vertical slice ACCEPTED WITH CONDITIONS on exact HEAD `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`, CI #140 / run `53029504099` SUCCESS (85 unit tests, 3 service integration, auth/scope/idempotency/proxy/quota browser checks, 26/26 restore). Remaining resource/command APIs are OPEN; overall SP-03B is IN PROGRESS. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
 ## Требования
 
 - Node.js 22+
