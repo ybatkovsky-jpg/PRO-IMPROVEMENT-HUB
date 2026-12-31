@@ -192,36 +192,39 @@ export async function createWorkItem(db:Sql,input: Parameters<typeof createWorkI
   return db.begin(tx=>createWorkItemInTransaction(tx,input));
 }
 
+export async function transitionRequestInTransaction(tx:Sql,input:ActorScope & {
+  requestId:string; expectedVersion:number; nextStatus:RequestStatus; reason:string;
+}) {
+  const [row]=await tx`SELECT * FROM hub_improvement_request
+    WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+  if(!row) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
+  assertExpectedVersion(Number(row.version),input.expectedVersion);
+  assertRequestTransition(row.status as RequestStatus,input.nextStatus);
+  if(input.nextStatus==="APPROVED"){
+    const [approval]=await tx`SELECT 1 FROM hub_requirement_approval
+      WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
+    if(!approval) throw new WorkflowError("APPROVED_REQUIREMENT_REQUIRED","Owner-approved requirement is required");
+  }
+  if(input.nextStatus==="ACCEPTED"){
+    const [counts]=await tx`SELECT count(*)::int AS total,
+      count(*) FILTER(WHERE status='DONE')::int AS done
+      FROM hub_work_item WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
+    const [decision]=await tx`SELECT 1 FROM hub_owner_decision
+      WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}
+        AND decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS')`;
+    if(Number(counts.total)===0||Number(counts.total)!==Number(counts.done)||!decision)
+      throw new WorkflowError("OWNER_REQUIRED","All work must be reviewed and completed before owner acceptance");
+  }
+  const [updated]=await tx`UPDATE hub_improvement_request SET status=${input.nextStatus}
+    WHERE id=${row.id} AND version=${input.expectedVersion} RETURNING *`;
+  if(!updated) throw new WorkflowError("STALE_VERSION","The request changed during transition");
+  await appendAudit(tx,{...input,action:"request.transition",targetType:"request",targetId:row.id,before:row,after:updated,reason:input.reason});
+  return updated;
+}
 export async function transitionRequest(db:Sql,input:ActorScope & {
   requestId:string; expectedVersion:number; nextStatus:RequestStatus; reason:string;
 }) {
-  return db.begin(async tx=>{
-    const [row]=await tx`SELECT * FROM hub_improvement_request
-      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
-    if(!row) throw new WorkflowError("INVALID_TRANSITION","Request not found in this product scope");
-    assertExpectedVersion(Number(row.version),input.expectedVersion);
-    assertRequestTransition(row.status as RequestStatus,input.nextStatus);
-    if(input.nextStatus==="APPROVED"){
-      const [approval]=await tx`SELECT 1 FROM hub_requirement_approval
-        WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
-      if(!approval) throw new WorkflowError("APPROVED_REQUIREMENT_REQUIRED","Owner-approved requirement is required");
-    }
-    if(input.nextStatus==="ACCEPTED"){
-      const [counts]=await tx`SELECT count(*)::int AS total,
-        count(*) FILTER(WHERE status='DONE')::int AS done
-        FROM hub_work_item WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}`;
-      const [decision]=await tx`SELECT 1 FROM hub_owner_decision
-        WHERE request_id=${row.id} AND org_id=${input.orgId} AND product_id=${input.productId}
-          AND decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS')`;
-      if(Number(counts.total)===0||Number(counts.total)!==Number(counts.done)||!decision)
-        throw new WorkflowError("OWNER_REQUIRED","All work must be reviewed and completed before owner acceptance");
-    }
-    const [updated]=await tx`UPDATE hub_improvement_request SET status=${input.nextStatus}
-      WHERE id=${row.id} AND version=${input.expectedVersion} RETURNING *`;
-    if(!updated) throw new WorkflowError("STALE_VERSION","The request changed during transition");
-    await appendAudit(tx,{...input,action:"request.transition",targetType:"request",targetId:row.id,before:row,after:updated,reason:input.reason});
-    return updated;
-  });
+  return db.begin(tx=>transitionRequestInTransaction(tx,input));
 }
 
 export async function transitionWorkItemInTransaction(tx:Sql,input:ActorScope & {

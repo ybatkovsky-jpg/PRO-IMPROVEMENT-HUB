@@ -15,9 +15,10 @@ async function post(request:NextRequest,workItemId:string) {
   if(!isRecord(parsed.value)||!hasOnlyKeys(parsed.value,["expectedVersion","nextStatus","reason"]))
     return invalidInput(auth.value,"Transition body contains unsupported fields");
   const body=parsed.value;
+  const reason=body.reason;
   if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<1||
     typeof body.nextStatus!=="string"||!statuses.includes(body.nextStatus as typeof statuses[number])||
-    typeof body.reason!=="string"||body.reason.trim().length<3||body.reason.length>1000)
+    typeof reason!=="string"||reason.trim().length<3||reason.length>1000)
     return invalidInput(auth.value,"Expected version, next status or reason is invalid");
   const scope=await authorizeWorkItem(auth.value,workItemId,"work:update");
   if(!scope.ok) return scope.response;
@@ -25,7 +26,7 @@ async function post(request:NextRequest,workItemId:string) {
   if(!keyPattern.test(key)) return invalidInput(auth.value,"A valid Idempotency-Key header is required");
   const input={orgId:auth.value.principal.organizationId,productId:scope.value.productId,
     actorId:auth.value.principal.userId,workItemId:scope.value.workItemId,
-    expectedVersion:Number(body.expectedVersion),nextStatus:body.nextStatus as WorkItemStatus,reason:body.reason.trim()};
+    expectedVersion:Number(body.expectedVersion),nextStatus:body.nextStatus as WorkItemStatus,reason:reason.trim()};
   try {
     const result=await executeIdempotent(auth.value.db,{
       orgId:input.orgId,productId:input.productId,actorId:input.actorId,idempotencyKey:key,
