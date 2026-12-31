@@ -173,3 +173,11 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - SP-02K code candidate `416d15b3db0158309006468dc12ae076133f37f3`: CI #80 / 53012886408 SUCCESS; docs head `77c188d1bf81478167f574816a68fc0bd6aee106`: CI #81 / 53013471288 SUCCESS.
 - CI #80/#81: 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention role preflight, retention/audit checks, 12/12 restore and restored HTTPS MFA login.
 - Verdict: ACCEPTED WITH CONDITIONS for isolated prototype only. Operational pilot remains HOLD pending real reverse proxy, hosting/data residency, key/backup custody, approved retention and external security review.
+
+
+## SP-03A — implementation candidate
+- Migration `db/008-workflow.sql`: tenant-scoped feedback, requests, requirement versions/criteria/approvals, work items/dependencies, evidence/reviews/owner decisions, audit and idempotency.
+- Typed lifecycle rules in `src/domain/workflow.ts`; transactional services in `src/domain/workflow-service.ts`.
+- DB integration harness `scripts/workflow-db.mjs`; service integration tests `src/domain/workflow-service.integration.ts`.
+- CI #91 failed at the DB fixture after all 26-table restore and restored MFA login passed; SQL used identifier quoting for the password fixture. Fixed in remediation PR #18; new full CI pending.
+- No API or UI yet. SP-03B remains next after SP-03A is accepted.

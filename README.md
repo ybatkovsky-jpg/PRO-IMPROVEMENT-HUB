@@ -15,7 +15,7 @@
 
 SP-02C–K — изолированный прототип локальной аутентификации, MFA, управления доступом, лимитов, retention и защиты операторских команд. SP-02K CI #80 прошёл: 68/68 тестов, npm audit 0, HTTPS Chrome, restricted operator/retention roles, 12/12 restore и MFA login после восстановления. PR #6–14 остаются Draft, без merge/deploy. Эксплуатационный пилот HOLD до реального trusted proxy, утверждённых operational policies, независимой внешней проверки и решения владельца.
 
-Следующий этап — SP-03: транзакционный workflow и audit. См. [SP-03 plan](docs/SP-03-PLAN.md). Production и main не затрагиваются.
+Следующий этап — SP-03: транзакционный workflow и audit. План: [SP-03](docs/SP-03-PLAN.md). SP-03A schema/domain services в работе: [PR #17](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/17), remediation [PR #18](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/18). Production и main не затрагиваются.
 
 ## Требования
 

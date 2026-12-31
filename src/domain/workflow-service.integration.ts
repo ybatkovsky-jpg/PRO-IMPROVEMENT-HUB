@@ -51,10 +51,17 @@ describe("SP-03A transactional workflow service",()=>{
       .rejects.toMatchObject({code:"STALE_VERSION"});
     await transitionRequest(db,{...scope,requestId,expectedVersion:2,nextStatus:"ANALYSIS",reason:"analysis"});
 
-    const requirement=await createRequirementVersion(db,{...scope,requestId,rationale:"Scoped requirement",
+    const requirement=await createRequirementVersion(db,{...scope,requestId,rationale:"Initial requirement",
       scopeIn:["in"],scopeOut:["out"],criteria:[{key:"AC-01",scenario:"Given a request",
       expectedResult:"A valid state change",verificationMethod:"PostgreSQL integration"}]});
-    requirementVersionId=requirement.id;
+    await approveRequirementVersion(db,{...scope,requestId,requirementVersionId:requirement.id});
+    const latest=await createRequirementVersion(db,{...scope,requestId,rationale:"Revised latest requirement",
+      scopeIn:["in","revision"],scopeOut:["out"],criteria:[{key:"AC-01",scenario:"Given a revised request",
+      expectedResult:"A valid revised state change",verificationMethod:"PostgreSQL integration"}]});
+    requirementVersionId=latest.id;
+    await expect(createWorkItem(db,{...scope,requestId,requirementVersionId:requirement.id,
+      title:"Stale requirement task",role:"IMPLEMENTER",assigneeId:workerId,implementerId:workerId}))
+      .rejects.toMatchObject({code:"23514"});
     await approveRequirementVersion(db,{...scope,requestId,requirementVersionId});
 
     await transitionRequest(db,{...scope,requestId,expectedVersion:3,nextStatus:"READY_FOR_SPECIFICATION",reason:"spec ready"});
@@ -125,5 +132,12 @@ describe("SP-03A transactional workflow service",()=>{
     expect(calls).toBe(0);
     await expect(executeIdempotent(db,{...input,payload:{value:2}},async()=>({status:201,body:{}})))
       .rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+    const failedKey="sp03a-idempotency-failure-001";
+    await expect(executeIdempotent(db,{...input,idempotencyKey:failedKey,operation:"test.rollback"},async()=>{
+      throw Error("transaction must roll back");
+    })).rejects.toThrow("transaction must roll back");
+    const [notStored]=await db`SELECT 1 FROM hub_idempotency WHERE org_id=${scope.orgId}
+      AND actor_id=${scope.actorId} AND idempotency_key=${failedKey}`;
+    expect(notStored).toBeUndefined();
   },30000);
 });
