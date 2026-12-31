@@ -29,11 +29,13 @@ export async function sessionHttp(request: NextRequest, service: () => LocalSess
     const parsed = await readJsonBody(request);
     if (!parsed.ok) return reply(parsed.status);
     const body = parsed.value;
-    if (!body || typeof body !== "object" || Array.isArray(body) ||
-        !["login", "password", "organizationId", "code"].every(k => typeof body[k] === "string")) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return reply(400);
+    const data = body as Record<string, unknown>;
+    if (!["login", "password", "organizationId", "code"].every(k => typeof data[k] === "string")) {
       return reply(400);
     }
-    const jwt = await auth.login(body.login, body.password, body.organizationId, body.code);
+    const jwt = await auth.login(data.login as string, data.password as string,
+      data.organizationId as string, data.code as string);
     if (!jwt) return reply(401);
     await auth.logout(token);
     response.cookies.set(name, jwt, { ...options, maxAge: lifetime });
