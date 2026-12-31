@@ -104,6 +104,8 @@ export async function approveRequirementVersion(db:Sql,input:ActorScope & {reque
   return db.begin(async tx=>{
     const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
     assertOwner({isOwner:membership?.is_owner===true});
+    await tx`SELECT id FROM hub_improvement_request
+      WHERE id=${input.requestId} AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
     const [version]=await tx`SELECT * FROM hub_requirement_version
       WHERE id=${input.requirementVersionId} AND request_id=${input.requestId}
         AND org_id=${input.orgId} AND product_id=${input.productId} FOR SHARE`;
@@ -235,6 +237,9 @@ export async function recordWorkReview(db:Sql,input:ActorScope & {
   findings?:unknown[]; evidenceSnapshot:unknown[]; reviewedCommitSha?:string;
 }) {
   return db.begin(async tx=>{
+    const [work]=await tx`SELECT status FROM hub_work_item WHERE id=${input.workItemId}
+      AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+    if(work?.status!=="REVIEW") throw new WorkflowError("REVIEW_REQUIRED","Work item must be in REVIEW before review submission");
     const [row]=await tx`INSERT INTO hub_work_review(
       work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha
     ) VALUES (${input.workItemId},${input.orgId},${input.productId},${input.actorId},${input.verdict},
@@ -253,6 +258,11 @@ export async function recordOwnerDecision(db:Sql,input:ActorScope & {
   return db.begin(async tx=>{
     const [membership]=await tx`SELECT is_owner FROM hub_membership WHERE account_id=${input.actorId} AND org_id=${input.orgId}`;
     assertOwner({isOwner:membership?.is_owner===true});
+    if(input.decisionType==="ACCEPT"||input.decisionType==="ACCEPT_WITH_CONDITIONS"){
+      const [request]=await tx`SELECT status FROM hub_improvement_request WHERE id=${input.requestId}
+        AND org_id=${input.orgId} AND product_id=${input.productId} FOR UPDATE`;
+      if(request?.status!=="OWNER_ACCEPTANCE") throw new WorkflowError("OWNER_REQUIRED","Request must be in OWNER_ACCEPTANCE before owner decision");
+    }
     const [row]=await tx`INSERT INTO hub_owner_decision(
       request_id,requirement_version_id,org_id,product_id,decision_type,rationale,actor_id
     ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
