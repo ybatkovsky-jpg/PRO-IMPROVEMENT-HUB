@@ -13,7 +13,7 @@
 
 ## Текущий этап
 
-SP-02L — реализация доверенной reverse-proxy границы, псевдонимизация источника и безопасная ротация HMAC-ключей. Draft PR #15 stacked on SP-02K / PR #14; implementation in progress. SP-02K technical verdict: ACCEPTED WITH CONDITIONS. Production не затрагивается. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
+SP-02L — доверенный HTTPS proxy, псевдонимизация источника и ротация HMAC-ключей. PR #16 Draft; техническая реализация принята как изолированный прототип с условиями. CI #90: 77/77 tests, npm audit 0, lint/typecheck/build, HTTPS proxy boundary, 12/12 restore and fresh MFA login. External security review and real perimeter remain release gates. Production не затрагивается. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
 
 ## Требования
 

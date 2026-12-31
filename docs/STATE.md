@@ -197,3 +197,15 @@ SP-02L CI #88 integration review: parent browser harness keeps the Next upstream
 
 
 - CI #89 / run 53016269326 on `6b6b248a6b7adbdbe1a788ab8e53a1082f910d97` — SUCCESS: 76/76 tests; npm audit 0; lint/typecheck/build; independent HTTPS proxy in browser and restored-login flows; spoofed header stripping/source pseudonym/edge Content-Length cap; 12/12 restore and fresh MFA login. Next iteration adds chunked-edge, wrong-Host and upstream-failure scenarios; SP-02L is not yet accepted.
+
+
+## SP-02L — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated reference proxy and synthetic boundary tests only.**
+
+- Candidate: `c87bc14bf8e7d258d9b2239d6796a62526b48435`.
+- CI #90 / run 53016827332 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; HTTPS Chrome through a separate proxy process; spoofed header stripping and HMAC source pseudonym; Content-Length/chunked edge body limits; wrong Host 421; upstream error 502; key overlap/retirement tests; operator/retention guards; 12/12 restore; fresh MFA login after restore.
+- CI #87 excluded: header-prefix regex defect. CI #88 excluded: restore child port collision/timeout. Fixes are included and verified by #89/#90.
+- PR #16 remains Draft, stacked on #14. No merge, production deployment, live credentials or owner release approval.
+
+External security review, real public perimeter/WAF/DDoS controls, hosting/data region, secret custody, off-site encrypted backup/RPO/RTO and DBA-approved retention remain external/owner gates. They do not block isolated engineering.
