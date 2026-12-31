@@ -59,6 +59,35 @@ export async function createFeedback(db:Sql,input:ActorScope & {
   return db.begin(tx=>createFeedbackInTransaction(tx,input));
 }
 
+export async function annotateFeedbackInTransaction(tx:Sql,input:ActorScope & {
+  feedbackId:string; body:string;
+}) {
+  const [row]=await tx`INSERT INTO hub_feedback_annotation(org_id,product_id,feedback_id,author_id,body)
+    SELECT ${input.orgId},${input.productId},${input.feedbackId},${input.actorId},${input.body}
+    WHERE EXISTS (SELECT 1 FROM hub_feedback f
+      WHERE f.id=${input.feedbackId} AND f.org_id=${input.orgId} AND f.product_id=${input.productId})
+    RETURNING *`;
+  if(!row) throw new WorkflowError("INVALID_TRANSITION","Feedback not found in this product scope");
+  await appendAudit(tx,{...input,action:"feedback.annotate",targetType:"feedback",targetId:input.feedbackId,after:row});
+  return row;
+}
+
+export async function linkFeedbackToRequestInTransaction(tx:Sql,input:ActorScope & {
+  feedbackId:string; requestId:string;
+  linkType:"ORIGINATES"|"SUPPORTS"|"DUPLICATE_OF"|"CONTRADICTS"|"SPLIT_FROM";
+}) {
+  const [row]=await tx`INSERT INTO hub_feedback_request_link(org_id,product_id,feedback_id,request_id,link_type,created_by)
+    SELECT ${input.orgId},${input.productId},${input.feedbackId},${input.requestId},${input.linkType},${input.actorId}
+    WHERE EXISTS (SELECT 1 FROM hub_feedback f JOIN hub_improvement_request r
+      ON r.org_id=f.org_id AND r.product_id=f.product_id
+      WHERE f.id=${input.feedbackId} AND f.org_id=${input.orgId} AND f.product_id=${input.productId}
+        AND r.id=${input.requestId})
+    RETURNING *`;
+  if(!row) throw new WorkflowError("INVALID_TRANSITION","Feedback or request not found in this product scope");
+  await appendAudit(tx,{...input,action:"feedback.link",targetType:"feedback_request_link",targetId:row.id,after:row});
+  return row;
+}
+
 export async function createRequestInTransaction(tx:Sql,input:ActorScope & {
   requestKey:string; title:string; problem:string; desiredOutcome:string;
   priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
