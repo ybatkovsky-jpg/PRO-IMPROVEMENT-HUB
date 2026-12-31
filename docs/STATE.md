@@ -242,3 +242,10 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 ### Next package: SP-03B
 
 API and authorization layer, separate branch/Draft PR. No endpoint may bypass verified session principal, authorize() and tenant/product-scoped DB access. See the new docs/SP-03B.md acceptance contract.
+
+
+## SP-03A final test correction — pending exact-HEAD CI (2027-01-01)
+
+PR #20 was inspected file-by-file. Its only non-duplicate change was the append-only TRUNCATE test correction. The previous probe targeted `hub_feedback`; PostgreSQL rejected it first because dependent foreign keys exist (SQLSTATE 0A000), so the append-only trigger was not exercised. Ported the correction to the unreferenced `hub_feedback_annotation` table in PR #17 at the new candidate head. PR #20 is closed as superseded, not merged; all other remediation is already present via PR #19.
+
+CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 unit tests, service integration 2/2, audit/lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/DB fail-closed, 26/26 restore and MFA). That run predates this final test correction. The earlier unconditional SP-03A acceptance statement is therefore superseded: acceptance remains conditional on a full green CI on the corrected exact HEAD and parent-stack synchronization.

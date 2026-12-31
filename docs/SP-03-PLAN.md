@@ -112,6 +112,6 @@ No arbitrary status PATCH. All transitions are named commands validated against 
 SP-03 is not accepted until all mandatory invariants and end-to-end browser scenarios pass. Any unimplemented endpoint, missing negative test, skipped mandatory gate or unverified DB behavior remains OPEN. Technical acceptance does not authorize production rollout.
 
 
-## Current exit status — 2027-01-01
+## Implementation status (2027-01-01)
 
-SP-03A is ACCEPTED WITH CONDITIONS in the isolated prototype. PR #19 remediation is incorporated into PR #17's feature branch. Synchronized PR #17 head 8ff8fd0, CI #114 SUCCESS: 78 unit tests + 2 service integration tests, PostgreSQL invariants, HTTPS browser, 26/26 restore and restored MFA login. No production/main merge. Next implementation package is SP-03B API and authorization; its contract is in docs/SP-03B.md.
+SP-03A implementation and PR #19 remediation are synchronized in PR #17. PR #20's only unique append-only TRUNCATE test correction was ported to PR #17; PR #20 is closed as superseded. CI #114 passed on the preceding head, but a full CI on the corrected exact HEAD and parent-stack synchronization are mandatory before SP-03A is accepted. SP-03B is the next package, but implementation begins only after this exit gate passes.

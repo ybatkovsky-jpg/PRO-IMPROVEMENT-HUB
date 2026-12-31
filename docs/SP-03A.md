@@ -107,3 +107,8 @@ Synchronized candidate 8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3; CI #114 / run 5
 - 26/26 restore tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
 
 PR #19 was incorporated into PR #17's feature branch by fast-forward and closed as incorporated; neither PR was merged to main. PR #17 remains Draft. Production migrations, live identity/AI/GitHub write integrations and deployment remain out of scope. External security review and owner operational gates remain OPEN.
+
+
+## Final append-only guard verification gate
+
+The TRUNCATE negative test targets the unreferenced append-only `hub_feedback_annotation` table. The prior `hub_feedback` probe was intercepted by dependent foreign keys (SQLSTATE 0A000) before reaching the append-only trigger. PR #20's only unique change was ported into PR #17; PR #20 is closed as superseded. The CI #114 result applies to the preceding head only; a full CI on the corrected HEAD is mandatory before final SP-03A acceptance.
