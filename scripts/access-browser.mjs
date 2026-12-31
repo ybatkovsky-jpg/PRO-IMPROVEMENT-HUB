@@ -737,6 +737,12 @@ try {
   await page.goto(origin+"/audit?productId="+apiProduct.id);
   await page.getByText("request.owner_decision",{exact:true}).first().waitFor();
 
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByLabel("Источник").selectOption("WEB");
+  await page.getByLabel("Исходный текст").fill("SP-03C UI feedback intake scenario");
+  await page.getByRole("button",{name:"Сохранить замечание",exact:true}).click();
+  await page.getByText("Замечание сохранено.",{exact:true}).waitFor();
+  await page.getByText("SP-03C UI feedback intake scenario",{exact:true}).waitFor();
   await page.goto(origin+"/requests?productId="+apiProduct.id);
   await page.getByLabel("Название").fill("SP-03C UI workflow request");
   await page.getByLabel("Проблема").fill("Проверить создание запроса через браузерный интерфейс.");
