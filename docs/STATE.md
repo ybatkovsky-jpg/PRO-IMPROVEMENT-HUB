@@ -1,7 +1,7 @@
 # Project State
 
 **As of:** 2026-12-31  
-**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02I remain isolated prototypes/review pending.
+**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02J remain isolated prototypes/review pending.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
@@ -88,3 +88,11 @@
 - Review SP-02C–I as a coherent stacked series before merging.
 - Establish hosting/data region, identity sources, recovery, session policy and pilot membership before live use.
 - Confirm restricted hosting, operator access, retention, backup/restore and source-level request limits before pilot.
+
+
+## SP-02J — draft PR #13
+- Source-aware POST quotas using short-lived HMAC assertions from a trusted reverse proxy; installation-wide fallback quotas remain active.
+- Denial telemetry records route, status, reason and pseudonymous source tag only; no IP address, credentials or request bodies.
+- Operator retention CLI supports dry-run preview and bounded deletion (10,000 rows per table per run) for request/source counters and denial telemetry. Audit histories are excluded.
+- Initial CI run 52998179423 passed on c727a4cae78eda10ab1ecc71b5814e3279f11909. Independent review identified that invalid proxy assertions could bypass the global quota and create unbounded per-request denial rows. A remediation is being added before SP-02J can be considered accepted.
+- No production migration, merge, or deployment. Source-tag derivation, trusted-proxy deployment, retention period and operational authorization remain owner decisions.

@@ -66,17 +66,25 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect(sourceTag(h,"login",key)).toBe(false);
   });
 
-  it("isolates source limits and records refusals before application work", async () => {
+  it("counts invalid proxy traffic globally and bounds denial-log writes", async () => {
+    await db`DELETE FROM hub_denial`;
+    await db`DELETE FROM hub_source_window`;
+    await db`DELETE FROM hub_request_window`;
     const run = vi.fn(async () => new Response(null,{status:200}));
+    for (let i=0;i<5;i++)
+      expect((await counted(db,"login",run,false)).status).toBe(403);
     const tag = "d".repeat(64);
-    await db`INSERT INTO hub_source_window(minute,route,source_tag,attempts)
-      SELECT date_trunc('minute',now())+n*interval '1 minute','login',${tag},10 FROM generate_series(0,1) n`;
-    expect((await counted(db,"login",run,tag)).status).toBe(429);
-    expect((await counted(db,"login",run,false)).status).toBe(403);
-    expect((await counted(db,"login",run,"e".repeat(64))).status).toBe(200);
-    expect(run).toHaveBeenCalledTimes(1);
+    for (let i=0;i<12;i++)
+      expect((await counted(db,"login",run,tag)).status).toBe(i<10?200:429);
+    expect(run).toHaveBeenCalledTimes(10);
     const rows = await db`SELECT reason,source_tag FROM hub_denial WHERE reason IN ('source_limit','proxy') ORDER BY id`;
-    expect([...rows]).toEqual([{reason:"source_limit",source_tag:tag},{reason:"proxy",source_tag:null}]);
+    expect([...rows]).toEqual([
+      {reason:"proxy",source_tag:null},
+      {reason:"source_limit",source_tag:tag}
+    ]);
+    const [window] = await db`SELECT attempts,denied FROM hub_request_window WHERE route='login'`;
+    expect(Number(window.attempts)).toBe(17);
+    expect(Number(window.denied)).toBe(7);
   });
 
   it("protects recovery from membership deletion and cancellation across organizations", async () => {
