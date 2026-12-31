@@ -185,7 +185,6 @@ export async function createWorkItemInTransaction(tx:Sql,input:ActorScope & {
     RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.create",targetType:"work_item",targetId:row.id,after:row});
     return row;
-  });
 }
 
 
@@ -253,7 +252,6 @@ export async function transitionWorkItemInTransaction(tx:Sql,input:ActorScope & 
     if(!updated) throw new WorkflowError("STALE_VERSION","The work item changed during transition");
     await appendAudit(tx,{...input,action:"work_item.transition",targetType:"work_item",targetId:row.id,before:row,after:updated,reason:input.reason});
     return updated;
-  });
 }
 
 
