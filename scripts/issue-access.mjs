@@ -47,6 +47,6 @@ if (process.argv[1]?.endsWith("/issue-access.mjs")) {
       FROM pg_roles r WHERE r.rolname=current_user`;
     verifyOperatorTarget(target,process.env);
     const result = await issue(db, ...process.argv.slice(2));
-    process.stdout.write((typeof result === "string" ? result : JSON.stringify(result)) + "\\n");
+    process.stdout.write((typeof result === "string" ? result : JSON.stringify(result)) + "\n");
   } finally { await db.end(); }
 }
