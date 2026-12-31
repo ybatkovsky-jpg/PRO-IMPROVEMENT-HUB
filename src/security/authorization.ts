@@ -45,6 +45,7 @@ export type DenialCode =
   | "PRODUCT_ACCESS_REQUIRED"
   | "ROLE_NOT_PERMITTED"
   | "WORK_ITEM_NOT_ASSIGNED"
+  | "IMPLEMENTER_REQUIRED"
   | "SELF_REVIEW_FORBIDDEN"
   | "OWNER_ROLE_REQUIRED";
 
@@ -115,6 +116,8 @@ export function authorize(
     return deny("ORGANIZATION_MISMATCH");
   }
 
+  if (!OWNER_ACTIONS.includes(action)) return deny("ROLE_NOT_PERMITTED");
+
   const isOrgOwner = principal.organizationRole === "owner";
   const grant = principal.productGrants.find(
     (item) => item.productId === context.productId,
@@ -124,23 +127,19 @@ export function authorize(
     return deny("PRODUCT_ACCESS_REQUIRED");
   }
 
-  if (action === "owner:accept" || action === "profile:manage" || action === "request:approve" || action === "work:create") {
-    return isOrgOwner
-      ? { allowed: true, reasonCode: "ALLOWED" }
-      : deny("OWNER_ROLE_REQUIRED");
+  if (!isOrgOwner && ["owner:accept", "profile:manage", "request:approve", "work:create"].includes(action)) {
+    return deny("OWNER_ROLE_REQUIRED");
   }
 
-  if (isOrgOwner) {
-    if (
-      action === "review:record" &&
-      context.implementedByUserId === principal.userId
-    ) {
-      return deny("SELF_REVIEW_FORBIDDEN");
-    }
-    return { allowed: true, reasonCode: "ALLOWED" };
+  if (action === "review:record" || action === "owner:accept") {
+    const implementer = context.implementedByUserId?.trim();
+    if (!implementer) return deny("IMPLEMENTER_REQUIRED");
+    if (implementer === principal.userId) return deny("SELF_REVIEW_FORBIDDEN");
   }
 
-  if (!grant || !ROLE_ACTIONS[grant.role].includes(action)) {
+  if (isOrgOwner) return { allowed: true, reasonCode: "ALLOWED" };
+
+  if (!grant || !Object.hasOwn(ROLE_ACTIONS, grant.role) || !ROLE_ACTIONS[grant.role].includes(action)) {
     return deny("ROLE_NOT_PERMITTED");
   }
 
@@ -153,13 +152,6 @@ export function authorize(
           grant.assignedWorkItemIds.includes(context.workItemId));
       if (!isAssigned) return deny("WORK_ITEM_NOT_ASSIGNED");
     }
-  }
-
-  if (
-    action === "review:record" &&
-    context.implementedByUserId === principal.userId
-  ) {
-    return deny("SELF_REVIEW_FORBIDDEN");
   }
 
   return { allowed: true, reasonCode: "ALLOWED" };

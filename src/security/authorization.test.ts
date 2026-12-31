@@ -94,7 +94,23 @@ describe("authorize", () => {
       ...context,
       implementedByUserId: "user-2",
     }).allowed).toBe(true);
-    expect(authorize(principal("owner"), "owner:accept", context).allowed).toBe(true);
+    expect(authorize(principal("owner"), "owner:accept", { ...context, implementedByUserId: "user-2" }).allowed).toBe(true);
+  });
+
+  it("rejects unknown runtime actions even for owners", () => {
+    expect(authorize(principal("owner"), "unknown" as never, context).allowed).toBe(false);
+  });
+
+  for (const action of ["owner:accept", "review:record"] as const) {
+    it(`requires a known independent implementer for ${action}`, () => {
+      for (const implementedByUserId of [undefined, " ", "user-1", " user-1 "]) {
+        expect(authorize(principal("owner"), action, { ...context, implementedByUserId }).allowed).toBe(false);
+      }
+    });
+  }
+
+  it("rejects incomplete review context", () => {
+    expect(authorize(principal("reviewer"), "review:record", context).reasonCode).toBe("IMPLEMENTER_REQUIRED");
   });
 
   it("denies owner-only actions to product-level roles", () => {
