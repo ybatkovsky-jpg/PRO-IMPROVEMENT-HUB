@@ -1,8 +1,8 @@
 # SP-03B.5 — Independent review and owner decision API
 
 Status: ACCEPTED WITH CONDITIONS for the tested API slice; Draft PR #29.
-Implementation candidate tested: `9aee1d7e2f9e8f3b226fee1b404f390799b46654`.
-CI #225 / run `53040204840`: SUCCESS on exact PR HEAD.
+Implementation candidate tested: `3334174607683bc8b59dc3101b8bc9f78a20e6fa`.
+CI #231 / run `53040896136`: SUCCESS on exact PR HEAD (verify job `164239816684`).
 
 ## Routes
 
@@ -24,7 +24,7 @@ GET owner decisions requires a productId query parameter. POST includes workItem
 
 ## CI evidence
 
-- CI #225 / run `53040204840` SUCCESS on `9aee1d7e2f9e8f3b226fee1b404f390799b46654`.
+- CI #231 / run `53040896136` SUCCESS on `3334174607683bc8b59dc3101b8bc9f78a20e6fa`.
 - 0 dependency vulnerabilities; lint, TypeScript, build PASS; unit tests 85/85 across 12 files.
 - HTTPS marker: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`.
 - PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A invariants PASS, workflow integration tests 3/3.
