@@ -15,7 +15,7 @@
 
 SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями: PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS (77/77 tests, 6 workers, 300 requests, 180/120 boundary, DB fail-closed, 12/12 restore and MFA). PR #6–18 остаются Draft; production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
 
-SP-03A — НЕ ПРИНЯТ: PR #17 содержит финальную append-only TRUNCATE-проверку из PR #20 и синхронизирован с родительским коммитом PR #15 на HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`. CI #114 SUCCESS на предыдущем HEAD `8ff8fd0`, до этой проверки; на точном текущем HEAD нет подтверждённого CI run. Приёмка остаётся OPEN до полного зелёного CI на точном HEAD и проверки mergeability PR #17. PR #15/#17 остаются Draft; main и production не затрагиваются.
+SP-03A schema/domain services технически приняты с условиями для изолированного прототипа: PR #17 exact candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7`, CI #121 / run 53024284875 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, Chrome, 26/26 restore and restored MFA). PR #15 CI #119 exposed an older SQL fixture quoting defect in the parent branch; it is corrected without weakening checks and is being revalidated in CI #122. PR #17 is being synchronized with the corrected parent stack; rerun is required on the resulting exact HEAD before SP-03B continues. main and production remain untouched.
 
 ## Требования
 
