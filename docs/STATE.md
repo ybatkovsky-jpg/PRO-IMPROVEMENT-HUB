@@ -573,3 +573,10 @@ Implementation SHA `7554381c0b84768f833cbf81966a1a922a2ae7a2`; Draft PR #32; CI 
 - PostgreSQL restore 26/26; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A PostgreSQL workflow invariants PASS; workflow integration tests 1/1.
 - History fixture count is explicitly 7: three baseline operator events plus four synthetic role-invite events from the HTTP role matrix.
 - Conditions OPEN: independent external security review; broader cursor-tampering and high-volume/concurrent pagination; audit export/advanced retention; owner operational gates. PR #32 remains Draft. No main merge, production deployment, live credentials or pilot.
+
+
+## SP-03C browser workspace — first slice implemented, CI verified — 2027-01-01
+
+PR #33 Draft; implementation SHA `0f5d7968f02a6d639dee91a5e5acdaf02612ba37`; CI #278 / run `53049312898` SUCCESS on exact HEAD. 0 dependency vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files. HTTPS browser marker: `SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS`. Existing SP-03B.6 owner acceptance and SP-03B.7 audit HTTP role/tenant markers PASS. PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A PostgreSQL workflow invariants PASS, workflow integration tests 1/1.
+
+Implemented first read/UI shell slice: authenticated workspace, feedback intake/inbox, role-aware request registry, request dossier, read-only request work board and role-gated audit history. Full SP-03C remains OPEN: UI mutation path, requirement editor/owner approval, work-item create/transitions, evidence/review/owner-decision controls, full role matrix, mobile/error/offline/session-expiry acceptance. PR #33 remains Draft; no main merge, production deployment, live credentials or pilot. External independent security review and owner operational gates remain OPEN.
