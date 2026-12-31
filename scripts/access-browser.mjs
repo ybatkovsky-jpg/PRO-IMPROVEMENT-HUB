@@ -395,8 +395,12 @@ try {
   assert.equal(approvedRequest.status,"APPROVED");
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
+  const target = randomUUID();
+  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
+  await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  const workItemImplementerId = target;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
-  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
+  const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER",assigneeId:workItemImplementerId,implementerId:workItemImplementerId};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
   const workItemCreate = await page.request.post(workItemsOrigin,{data:workItemBody,headers:workItemHeaders});
   assert.equal(workItemCreate.status(),201);
@@ -433,6 +437,74 @@ try {
   assert.equal(Number(workItemQuota.attempts),7);
   assert.equal(Number(workItemQuota.denied),2);
   console.log("SP-03B work-item create/list/replay/conflict, guarded transitions, stale version and atomic audit PASS");
+  const secondWorkItemCreate = await page.request.post(workItemsOrigin,{data:{...workItemBody,title:"Second API work item"},headers:{...workItemHeaders,"Idempotency-Key":"work-item-create-second-browser-0001"}});
+  assert.equal(secondWorkItemCreate.status(),201);
+  const secondWorkItemId = (await secondWorkItemCreate.json()).data.item.id;
+  const dependencyUrl = origin + "/api/v1/work-items/" + secondWorkItemId + "/dependencies";
+  const dependencyBody = {predecessorId:workItemId,dependencyType:"BLOCKS"};
+  const dependencyHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"dependency-create-browser-0001"};
+  const dependencyCreate = await page.request.post(dependencyUrl,{data:dependencyBody,headers:dependencyHeaders});
+  assert.equal(dependencyCreate.status(),201);
+  const dependencyPayload = await dependencyCreate.json();
+  const dependencyReplay = await page.request.post(dependencyUrl,{data:dependencyBody,headers:dependencyHeaders});
+  assert.equal(dependencyReplay.status(),201);
+  assert.equal((await dependencyReplay.json()).data.item.id,dependencyPayload.data.item.id);
+  const dependencyConflict = await page.request.post(dependencyUrl,{data:{...dependencyBody,dependencyType:"RELATES_TO"},headers:dependencyHeaders});
+  assert.equal(dependencyConflict.status(),409);
+  const dependencyList = await page.request.get(dependencyUrl);
+  assert.equal(dependencyList.status(),200);
+  assert.equal((await dependencyList.json()).data.items.length,1);
+  const selfDependency = await page.request.post(dependencyUrl,{data:{predecessorId:secondWorkItemId,dependencyType:"BLOCKS"},headers:{...dependencyHeaders,"Idempotency-Key":"dependency-self-browser-0001"}});
+  assert.equal(selfDependency.status(),409);
+  const cycleUrl = origin + "/api/v1/work-items/" + workItemId + "/dependencies";
+  const cycle = await page.request.post(cycleUrl,{data:{predecessorId:secondWorkItemId,dependencyType:"BLOCKS"},headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cycle-browser-0001"}});
+  assert.equal(cycle.status(),409);
+  // A predecessor from another request in the same product must still be rejected.
+  const crossRequestId=randomUUID();
+  const crossRequirementId=randomUUID();
+  const crossWorkItemId=randomUUID();
+  await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,created_by)
+    VALUES (${crossRequestId},${org},${apiProduct.id},${("REQ-CROSS-"+crossRequestId.slice(0,8)).toUpperCase()},${"Separate request"},${"Scope test"},${"No cross-request dependency"},${ownerId})`;
+  await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
+    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},1,${"Cross-request fixture"},${"e".repeat(64)},${ownerId})`;
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},${ownerId})`;
+  for(const status of ["TRIAGE","ANALYSIS","READY_FOR_SPECIFICATION","OWNER_REVIEW","APPROVED"])
+    await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${crossRequestId}`;
+  await db`INSERT INTO hub_work_item(id,org_id,product_id,request_id,requirement_version_id,title,role,implementer_id,created_by)
+    VALUES (${crossWorkItemId},${org},${apiProduct.id},${crossRequestId},${crossRequirementId},
+      ${"Other request work item"},${"IMPLEMENTER"},${workItemImplementerId},${ownerId})`;
+  const crossRequestDependency=await page.request.post(dependencyUrl,{
+    data:{predecessorId:crossWorkItemId,dependencyType:"BLOCKS"},
+    headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cross-request-browser-0001"},
+  });
+  assert.equal(crossRequestDependency.status(),409);
+  const [dependencyCount] = await db`SELECT count(*)::int AS total FROM hub_work_item_dependency WHERE org_id=${org} AND product_id=${apiProduct.id}`;
+  const [dependencyAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.dependency.add'`;
+  assert.equal(Number(dependencyCount.total),1);
+  assert.equal(Number(dependencyAudit.total),1);
+  const evidenceUrl = origin + "/api/v1/work-items/" + workItemId + "/evidence";
+  const evidenceBody = {evidenceType:"TEST",provenanceType:"MACHINE_VERIFIED",toolName:"Playwright",toolVersion:"1.50",commandOrScenario:"work-item browser acceptance",targetCommitSha:"c32f133e491e32fb21848d474609d8f80468d239",environmentId:"ci-postgres",exitCode:0,artifactSha256:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",limitations:[]};
+  const evidenceHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"evidence-record-browser-0001"};
+  const evidenceCreate = await page.request.post(evidenceUrl,{data:evidenceBody,headers:evidenceHeaders});
+  assert.equal(evidenceCreate.status(),201);
+  const evidencePayload = await evidenceCreate.json();
+  const evidenceReplay = await page.request.post(evidenceUrl,{data:evidenceBody,headers:evidenceHeaders});
+  assert.equal(evidenceReplay.status(),201);
+  assert.equal((await evidenceReplay.json()).data.item.id,evidencePayload.data.item.id);
+  const evidenceConflict = await page.request.post(evidenceUrl,{data:{...evidenceBody,commandOrScenario:"changed evidence"},headers:evidenceHeaders});
+  assert.equal(evidenceConflict.status(),409);
+  const evidenceList = await page.request.get(evidenceUrl);
+  assert.equal(evidenceList.status(),200);
+  assert.equal((await evidenceList.json()).data.items.length,1);
+  const [evidenceCount] = await db`SELECT count(*)::int AS total FROM hub_evidence_record WHERE work_item_id=${workItemId}`;
+  const [evidenceAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='evidence.record'`;
+  assert.equal(Number(evidenceCount.total),1);
+  assert.equal(Number(evidenceAudit.total),1);
+  const [finalWorkQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied FROM hub_request_window WHERE route='workItems'`;
+  assert.equal(Number(finalWorkQuota.attempts),17);
+  assert.equal(Number(finalWorkQuota.denied),7);
+  console.log("SP-03B dependency cycle guards and evidence provenance/idempotency/atomic audit PASS");
 
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
@@ -446,9 +518,6 @@ try {
   assert.deepEqual(oversizedStatuses,[413,413,413]);
   console.log("JSON POST body byte limits on session/access/owner PASS");
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='recover'`).length,1);
-  const target = randomUUID();
-  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
-  await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
   const web = postgres(runtime.href,{max:1});
   const operatorRuntime = new URL(url);
   operatorRuntime.username = "hub_ci_operator";
@@ -501,10 +570,10 @@ try {
   await page.locator("select").selectOption("analyst");
   await click("Применить");
   await page.getByText("Мебель · Без доступа → Аналитик").waitFor();
-  await page.setViewportSize({width:390,height:844});
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator("select").selectOption("none");
   await click("Применить");
   await page.getByText("Мебель · Аналитик → Без доступа").waitFor();

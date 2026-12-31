@@ -262,26 +262,36 @@ export async function transitionWorkItem(db:Sql,input: Parameters<typeof transit
   return db.begin(tx=>transitionWorkItemInTransaction(tx,input));
 }
 
-export async function addWorkItemDependency(db:Sql,input:ActorScope & {
+export async function addWorkItemDependencyInTransaction(tx:Sql,input:ActorScope & {
   predecessorId:string; successorId:string; dependencyType?:"BLOCKS"|"RELATES_TO";
 }) {
-  return db.begin(async tx=>{
+    // Dependencies are meaningful only within one request. Lock both scoped rows
+    // in stable ID order so concurrent edge creation cannot race scope validation.
+    const items=await tx`SELECT id,request_id FROM hub_work_item
+      WHERE id IN (${input.predecessorId},${input.successorId})
+        AND org_id=${input.orgId} AND product_id=${input.productId}
+      ORDER BY id FOR UPDATE`;
+    if(items.length!==2||items[0].request_id!==items[1].request_id)
+      throw new WorkflowError("INVALID_TRANSITION","Dependency endpoints must belong to the same request and product");
     const [row]=await tx`INSERT INTO hub_work_item_dependency(
       org_id,product_id,predecessor_id,successor_id,dependency_type,created_by
     ) VALUES (${input.orgId},${input.productId},${input.predecessorId},${input.successorId},
       ${input.dependencyType??"BLOCKS"},${input.actorId}) RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.dependency.add",targetType:"work_item_dependency",targetId:row.id,after:row});
     return row;
-  });
 }
 
-export async function recordEvidence(db:Sql,input:ActorScope & {
+
+export async function addWorkItemDependency(db:Sql,input: Parameters<typeof addWorkItemDependencyInTransaction>[1]) {
+  return db.begin(tx=>addWorkItemDependencyInTransaction(tx,input));
+}
+
+export async function recordEvidenceInTransaction(tx:Sql,input:ActorScope & {
   workItemId:string; evidenceType:"TEST"|"BUILD"|"LINT"|"TYPECHECK"|"BROWSER"|"MANUAL"|"DOCUMENT";
   provenanceType:"MACHINE_VERIFIED"|"MANUAL_ASSERTION"; toolName?:string; toolVersion?:string;
   sourceUri?:string; commandOrScenario?:string; targetCommitSha?:string; environmentId?:string;
   exitCode?:number|null; artifactSha256?:string|null; limitations?:unknown[];
 }) {
-  return db.begin(async tx=>{
     const [row]=await tx`INSERT INTO hub_evidence_record(
       work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,tool_name,tool_version,
       source_uri,command_or_scenario,target_commit_sha,environment_id,exit_code,artifact_sha256,limitations
@@ -291,7 +301,11 @@ export async function recordEvidence(db:Sql,input:ActorScope & {
       ${input.exitCode??null},${input.artifactSha256??null},${tx.json(toJsonValue(input.limitations??[]))}::jsonb) RETURNING *`;
     await appendAudit(tx,{...input,action:"evidence.record",targetType:"evidence",targetId:row.id,after:row});
     return row;
-  });
+}
+
+
+export async function recordEvidence(db:Sql,input: Parameters<typeof recordEvidenceInTransaction>[1]) {
+  return db.begin(tx=>recordEvidenceInTransaction(tx,input));
 }
 
 export async function recordWorkReview(db:Sql,input:ActorScope & {

@@ -227,3 +227,40 @@ Added `POST /api/v1/requests/{requestId}/transition`. The command requires expec
 - CI #178 / run `53035414552` exposed a genuine precondition in the synthetic scenario: work-item creation correctly failed closed while the request was still DRAFT. The browser test now drives the owner-authorized lifecycle DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED before creating work. No DB trigger, approval guard or API authorization was relaxed.
 - Acceptance scope limited to work-item list/create and READY/IN_PROGRESS transitions. Assigned-implementer negative/positive matrix, dependency APIs, evidence recording, independent review, DONE gate and owner decision APIs remain OPEN.
 - PR #24 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B.4 — dependency and evidence API slice
+
+Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepted work-item list/create/transition APIs.
+
+- GET/POST `/api/v1/work-items/[workItemId]/dependencies` — list scoped dependencies; owner-only idempotent dependency creation. DB rejects self-links and cycles; no dependency update/delete.
+- GET/POST `/api/v1/work-items/[workItemId]/evidence` — list append-only evidence; record evidence with evidence/provenance type, tool/source/command, target commit, environment, exit code, artifact SHA-256 and limitations. Session actor and org/product/work-item are server-derived.
+- Both mutation families use transaction-aware service functions, idempotency and append-only audit in the same transaction. Evidence requires evidence:attach and assigned implementer/reviewer/owner policy.
+- Acceptance: same-key replay, changed-payload 409, one evidence/dependency row and audit, cross-tenant 404, cycle/self dependency denial, invalid SHA/type denial, assigned-role negative tests, 26-table restore and existing HTTPS/DB gates.
+
+
+## SP-03B.4 dependency and evidence APIs — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — work-item dependency list/create and append-only evidence list/record only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- Exact CI-tested implementation HEAD: `9f890bbec86582d8ca1b665a60bbb1d25d70e57b`.
+- Draft PR #25 CI #200 / run `53037242500` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS markers PASS: dependency create/replay/changed-payload conflict/list; self-dependency denial; reverse-cycle denial by DB trigger (SQLSTATE 23514 mapped to 409); exactly one dependency row and one audit event; evidence create/replay/conflict/list; provenance validation for machine-verified evidence; exactly one evidence row and one audit event; final workItems quota 16 attempts/6 denials. Existing feedback, request, requirements and work-item lifecycle markers also pass.
+- All 26 restore tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
+- Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
+- PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+## SP-03B.4 dependency/evidence hardening — exact-head acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — dependency list/create and append-only evidence list/record, including same-request dependency scope.** This supersedes the earlier limited candidate at `9f890bbec86582d8ca1b665a60bbb1d25d70e57b` without rewriting its history.
+
+- Exact PR HEAD: `8b783eef8ec104e47314e8bd88691e496138aaff`; Draft PR #25.
+- CI #226 / run `53040277625` — **SUCCESS** on exact SHA; all workflow steps complete.
+- Dependency audit 0 vulnerabilities; lint, TypeScript, build PASS; unit tests 85/85 across 12 files; PostgreSQL workflow integration 3/3.
+- HTTPS: dependency create/replay/changed-payload conflict/list; self-edge and reverse-cycle rejection; cross-request edge rejection even within same org/product (HTTP 409); exactly one dependency row/audit event; evidence create/replay/conflict/list; machine-verified provenance and SHA validation; exactly one evidence row/audit event; workItems quota 17 attempts/7 denials.
+- Existing feedback/request/requirements/work-item HTTPS markers PASS. Proxy fail-closed and quota checks PASS. PostgreSQL restore 26/26, including dependency/evidence/review/owner-decision tables; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A PostgreSQL invariants PASS.
+- Earlier lint/typecheck/browser failures remain in history and were corrected without weakening checks, triggers, role guards or grants. Browser fixture reuses the existing synthetic member; owner-session revocation remains covered.
+- Acceptance remains limited to dependency list/create and evidence list/record. Independent review, DONE gate, owner decision, audit read APIs and full role matrix are separate/open scope.
+- PR #25 remains Draft. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
