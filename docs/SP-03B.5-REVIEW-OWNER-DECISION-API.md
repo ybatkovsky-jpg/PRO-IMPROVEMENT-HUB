@@ -1,30 +1,36 @@
 # SP-03B.5 — Independent review and owner decision API
 
-Status: Draft implementation slice; PR #26.
-Base: PR #25 dependency/evidence API; synthetic PostgreSQL/HTTPS only.
+Status: ACCEPTED WITH CONDITIONS for the tested API slice; Draft PR #29.
+Implementation candidate tested: `9aee1d7e2f9e8f3b226fee1b404f390799b46654`.
+CI #225 / run `53040204840`: SUCCESS on exact PR HEAD.
 
 ## Routes
 
-| Method | Route | Action | Purpose |
+| Method | Route | Authorization | Purpose |
 |---|---|---|---|
-| GET/POST | /api/v1/work-items/[workItemId]/reviews | product:read / review:record | Read and append independent review |
-| GET/POST | /api/v1/requests/[requestId]/owner-decisions | owner:accept | Read and append owner decision |
+| GET/POST | `/api/v1/work-items/[workItemId]/reviews` | `product:read` / `review:record` | Read and append independent review |
+| GET/POST | `/api/v1/requests/[requestId]/owner-decisions` | Owner-only `owner:accept` with work-item context | Read and append request-level owner decision |
 
-## Invariants
+GET owner decisions requires a productId query parameter. POST includes workItemId and exact requirementVersionId.
 
-- Reviewer must differ from implementer; implementer identity is read from the work item, never request body.
-- Review requires work item status REVIEW and evidence snapshot IDs scoped to the same work item.
-- Review and owner decision records are append-only; no update/delete.
-- ACCEPT/ACCEPT_WITH_CONDITIONS require request state OWNER_ACCEPTANCE and exact requirement version linkage.
-- Mutations require same-origin JSON, strict allowlists, idempotency key and bounded trusted-proxy quota.
-- Each mutation writes record + audit + idempotency response in one transaction.
-- DONE transition remains blocked until accepted independent review exists.
+## Accepted tested slice
 
-## Acceptance
+- Review submission requires work item status REVIEW; reviewer must be owner/reviewer-role and distinct from implementer. Implementer identity comes from the work item, not request payload.
+- ACCEPTED review requires reviewed commit SHA and evidence snapshot. Snapshot IDs are scoped to the same work item, organization and product; each evidence record's target commit must equal reviewedCommitSha.
+- Evidence ownership and commit mismatch are denied. Self-review is denied. DONE is denied before accepted independent review and succeeds after accepted review.
+- Owner decisions are append-only and linked to exact requirement version. Owner identity and work-item implementer context are server-derived. Self-acceptance is denied.
+- DEFER decision create/list/replay is verified; ACCEPT before OWNER_ACCEPTANCE is denied.
+- Mutations use transaction-scoped domain functions, idempotency and append-only audit. Database guards remain authoritative.
 
-- Reviewer role/owner allowed only when not the implementer; implementer self-review denied.
-- Missing/foreign evidence IDs denied; stale work-item state rejected.
-- Owner decision rejects non-owner and self-acceptance; conditional/accept decisions require OWNER_ACCEPTANCE.
-- Same-key replay returns same record; changed payload 409; one row and one audit event.
-- DONE accepted only after accepted independent review; denied before review.
-- 26-table restore, MFA restore, PostgreSQL and HTTPS browser tests pass.
+## CI evidence
+
+- CI #225 / run `53040204840` SUCCESS on `9aee1d7e2f9e8f3b226fee1b404f390799b46654`.
+- 0 dependency vulnerabilities; lint, TypeScript, build PASS; unit tests 85/85 across 12 files.
+- HTTPS marker: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`.
+- PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A invariants PASS, workflow integration tests 3/3.
+
+## Open conditions
+
+- Positive end-to-end API path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. Database/domain guards are tested, but the complete owner-acceptance HTTP scenario is not yet accepted.
+- Audit read APIs, full role matrix, broader concurrency/rollback/tenant-negative API coverage and external independent security review remain OPEN.
+- PR #29 remains Draft. No main merge, production migration/deployment, live credentials or pilot. Owner operational gates remain OPEN.
