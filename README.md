@@ -13,10 +13,11 @@
 
 ## Текущий этап
 
-SP-02C–K — изолированный прототип локальной аутентификации, MFA, управления доступом, лимитов, retention и защиты операторских команд. SP-02K CI #80 прошёл: 68/68 тестов, npm audit 0, HTTPS Chrome, restricted operator/retention roles, 12/12 restore и MFA login после восстановления. PR #6–14 остаются Draft, без merge/deploy. Эксплуатационный пилот HOLD до реального trusted proxy, утверждённых operational policies, независимой внешней проверки и решения владельца.
+SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями. PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS. Production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
 
-Следующий этап — SP-03 transactional workflow. Parent plan: [PR #15](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/15); SP-03A implementation: [PR #17](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/17). SP-03A remains on HOLD until exact-head CI is green and the stacked PR is mergeable. Production и main не затрагиваются.
+SP-03A schema/domain services — **ACCEPTED WITH CONDITIONS** для изолированного синтетического прототипа. PR #17 exact HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`, CI #126 / run 53025503299 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS Chrome, 26/26 restore and restored MFA). Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`, CI #125 / run 53025193677 SUCCESS. PR #15/#17 remain Draft; main and production are untouched.
 
+SP-03B — API and resource authorization, Draft PR #21. First feedback API vertical slice exists on `spike/sp-03b-api-authorization`; branch synchronization with accepted SP-03A and fresh CI is in progress. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
 ## Требования
 
 - Node.js 22+

@@ -175,20 +175,120 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - Verdict: ACCEPTED WITH CONDITIONS for isolated prototype only. Operational pilot remains HOLD pending real reverse proxy, hosting/data residency, key/backup custody, approved retention and external security review.
 
 
-## SP-03 parent stack status — 2027-01-01
-
-- Parent plan: PR #15 / `spike/sp-03-transactional-workflow` (Draft, based on SP-02K).
-- SP-03A primary implementation: PR #17 / `spike/sp-03a-workflow-core`, currently original head `28bc016`; CI #97 failed and must not be treated as accepted.
-- SP-03A remediation: PR #19 / `spike/sp-03a-workflow-core-r2`, stacked on PR #17. CI #103/#105/#107 exposed and corrected the approval trigger and test-fixture defects; current candidate `95b9024`, CI #109 running. No SP-03A acceptance until full current-head CI and PR #17 synchronized CI are green.
-- SP-02L PR #16 has a conditional technical acceptance; SP-02M PR #18 has current-head CI #106 SUCCESS for synthetic multi-process quotas. Neither is production approval; external security/operational release gates remain OPEN.
-- No PR merge, main change, production migration or deployment is authorized.
-
-
-## SP-02K synchronized base evidence
-
-SP-02K base branch head `5249b974e3a712bd7b506e2e7417eaba0fd4b29b` includes the final SP-02K acceptance documentation in `docs/SP-02K.md` and `docs/STATE.md`. CI #80 / run 53012886408 and CI #81 / run 53013471288 are SUCCESS; 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention CLI preflight, retention/audit preservation, 12/12 restore and restored HTTPS MFA login/demotion/logout PASS. Independent external security review, real perimeter, hosting/data residency, key/backup custody, RPO/RTO and retention approval remain OPEN. No operational pilot or production release is authorized.
+## SP-03A — implementation candidate
+- Migration `db/008-workflow.sql`: tenant-scoped feedback, requests, requirement versions/criteria/approvals, work items/dependencies, evidence/reviews/owner decisions, audit and idempotency.
+- Typed lifecycle rules in `src/domain/workflow.ts`; transactional services in `src/domain/workflow-service.ts`.
+- DB integration harness `scripts/workflow-db.mjs`; service integration tests `src/domain/workflow-service.integration.ts`.
+- CI #91 failed at the DB fixture after all 26-table restore and restored MFA login passed; SQL used identifier quoting for the password fixture. Fixed in remediation PR #18; new full CI pending.
+- No API or UI yet. SP-03B remains next after SP-03A is accepted.
 
 
-## SP-03A synchronization status — 2027-01-01
+- CI #98 / run 53018208847 on remediation HEAD `666e214`: lint/typecheck/unit/build PASS, HTTPS auth, 26/26 table restore and restored MFA PASS; workflow DB test failed because PostgreSQL correctly returned SQLSTATE 0A000 for TRUNCATE of parent table referenced by FK, but negative-test helper did not list that expected code. Exact-code assertion corrected in follow-up; CI #98 excluded. Full rerun required.
 
-PR #17 is the child implementation branch. PR #19 is incorporated into its feature branch only. PR #20 is closed as superseded; its unique append-only probe against `hub_feedback_annotation` is present in PR #17. PR #17's previous CI #114 is green only on `8ff8fd0` and predates the final test correction. SP-03A is NOT ACCEPTED until exact-head CI and mergeability are confirmed. Parent PR #15 and child PR #17 remain Draft; no main merge, production migration, deployment or pilot.
+
+- CI #103 / run 53018914792 on `4f9f85b`: migration/restore 26/26 and restored MFA login passed; workflow DB test exposed `NEW.version` reference on approval row (no such field). Trigger now checks `NEW.requirement_version_id` against latest tenant-scoped version; DB test covers stale v1 rejection, v2 approval and non-owner rejection. CI #103 excluded; new full CI required.
+
+
+- CI #103 / run 53018914792 on `4f9f85b`: after exact SQLSTATE 0A000 assertion fix, the DB workflow harness uncovered a real migration defect: approval trigger referenced nonexistent `NEW.version`. The trigger is corrected to join `NEW.requirement_version_id` and compare its version to the latest tenant-scoped version. Added DB test for stale v1 rejection, latest v2 approval (with its own acceptance criterion) and non-owner rejection. CI #103 excluded; full rerun required.
+
+
+- CI #105 / run 53019726257 on `1e46f1d`: migration trigger fix and stale-version v1/v2 approval checks passed, as did restore 26/26 and MFA login. Workflow DB test then found malformed SQL fixture expressions `'a'.repeat(40)` / `'b'.repeat(40)` embedded as SQL text. Replaced with bound 40-character SHA parameters and review snapshots containing actual returned evidence IDs. CI #105 excluded; full rerun required.
+
+
+- CI #107 / run 53020218483: approval trigger fix, stale v1 rejection, latest v2 approval, owner-only approval, 26-table restore and restored MFA login all passed. Workflow DB test then exposed `jsonb_array_length` receiving a scalar snapshot value from the driver parameter encoding. Test now constructs the evidence snapshot with PostgreSQL `jsonb_build_array(jsonb_build_object(...))` using the actual inserted evidence ID. CI #107 excluded; full rerun required.
+
+
+- CI #109 / run 53020695063: all 26-table restore, restored MFA login, SP-03A PostgreSQL DB invariants and all 78 unit tests passed. The final explicit service-integration command found no test files because the filename `workflow-service.integration.ts` does not match Vitest's default `*.test.ts|*.spec.ts` discovery pattern. Added a dedicated `vitest.workflow.config.mts` that explicitly includes this integration file and changed the CI command to use it. CI #109 excluded; full rerun required.
+
+
+- CI #110 / run 53021255168: test discovery is fixed; the dedicated workflow integration suite ran and found two real JSONB binding defects. The service passed JSON.stringify strings into postgres-js for `hub_feedback.source_metadata` and `hub_idempotency.response_body`, which the driver encoded as JSON scalar strings, violating object constraints. The same pattern existed for requirement arrays/objects, evidence limitations and review snapshots. All JSONB parameters now pass typed JS objects/arrays directly to postgres-js; the driver serializes them as JSON values. CI #110 excluded; full rerun required.
+
+
+- CI #111 / run 53021857874: lint passed, TypeScript rejected direct JS object/array interpolation into postgres tagged templates (driver's type requires explicit JSON wrapper). The service now uses the typed `tx.json(value)` helper for all JSONB object/array parameters; this both satisfies TypeScript and forces JSON serialization rather than scalar-string encoding. Also removed an unused feedback ID local in the integration test. CI #111 excluded; full rerun required.
+
+
+- CI #112 / run 53022112274: postgres-js `tx.json` wrapper was correct but its public type requires recursive `JSONValue`, while service inputs are typed as `unknown[]`/records. Added a strict JSON normalization helper: JSON.stringify validates serializability, JSON.parse produces a JSON-compatible value, then `tx.json` binds it. No JSONB constraints changed. CI #112 excluded; full rerun required.
+
+
+## SP-03A remediation PR #19 — validated (2027-01-01)
+
+**PR #19 verdict: ACCEPTED AS REMEDIATION CANDIDATE, pending integration into PR #17 and synchronized PR #17 CI.**
+
+- Candidate: `6c316774fcccaaf781b4d4794a5967396625259a`.
+- CI #113 / run 53022352192 — SUCCESS.
+- npm audit: 0 vulnerabilities; lint, TypeScript, unit tests, production build: PASS.
+- Unit suite: 78/78 across 10 files.
+- Dedicated service integration suite: 2/2.
+- PostgreSQL workflow invariants: PASS, including latest requirement version approval, stale-version rejection, owner-only approvals/decisions, independent reviewer, work evidence, dependency cycle/blocking guards, audit append-only, idempotency lifecycle.
+- HTTPS browser flows and database fail-closed checks: PASS.
+- Cross-cluster restore: 26/26 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
+- PR #19 remains Draft until remediation is synchronized into PR #17. No merge to main, production migration or deployment.
+
+
+## SP-03A — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain service layer in isolated prototype only.**
+
+- Synchronized PR #17 head: 8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3.
+- PR #19 remediation was fast-forwarded into PR #17's feature branch; PR #19 is closed as incorporated. No merge to main occurred.
+- CI #113 / run 53022352192 on remediation candidate and CI #114 / run 53022864700 on synchronized PR #17 head — SUCCESS.
+- npm audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build: PASS.
+- Unit suite: 78/78 across 10 files; dedicated service integration suite: 2/2.
+- PostgreSQL workflow invariants PASS: tenant-scoped foreign keys, immutable feedback and requirement versions, latest-version-only owner approval, stale-version rejection, independent reviewer, work evidence, dependency-cycle and blocking gates, lifecycle transitions, atomic audit and idempotency.
+- HTTPS Chrome and database fail-closed checks PASS.
+- Cross-cluster restore: 26/26 tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- PR #17 remains Draft; no main merge, production migration, live credentials or deployment. Independent external security review and owner operational gates remain release gates.
+
+### Next package: SP-03B
+
+API and authorization layer, separate branch/Draft PR. No endpoint may bypass verified session principal, authorize() and tenant/product-scoped DB access. See the new docs/SP-03B.md acceptance contract.
+
+
+## SP-03A final test correction — pending exact-HEAD CI (2027-01-01)
+
+PR #20 was inspected file-by-file. Its only non-duplicate change was the append-only TRUNCATE test correction. The previous probe targeted `hub_feedback`; PostgreSQL rejected it first because dependent foreign keys exist (SQLSTATE 0A000), so the append-only trigger was not exercised. Ported the correction to the unreferenced `hub_feedback_annotation` table in PR #17 at the new candidate head. PR #20 is closed as superseded, not merged; all other remediation is already present via PR #19.
+
+CI #114 / run 53022864700 passed on the preceding PR #17 head `8ff8fd0` (78/78 unit tests, service integration 2/2, audit/lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/DB fail-closed, 26/26 restore and MFA). That run predates this final test correction. The earlier unconditional SP-03A acceptance statement is therefore superseded: acceptance remains conditional on a full green CI on the corrected exact HEAD and parent-stack synchronization.
+
+
+## SP-03A current checkpoint — 2027-01-01 05:20 local
+
+- Live GitHub refs rechecked. PR #17 head is `e8a0c3516b97981416132aad472c10e5fe378cfe` on `spike/sp-03a-workflow-core`; it is a two-parent synchronization commit whose first parent is prior SP-03A head `6275290fec024ecb576066e905891ace94d0fd5c` and second parent is PR #15 head `fe4807ff6e4332fd9d55bc87e70c3634e92e905e`. Its tree retains the SP-03A candidate and resolves the parent-only README/status conflicts in favour of the newer SP-03A tree.
+- PR #20 is CLOSED, not merged. Its sole unique code correction (`TRUNCATE hub_feedback_annotation`) is present in `scripts/workflow-db.mjs` on PR #17. The PR #20 documentation/fixture context is superseded by PR #19 and current PR #17 records.
+- PR #19 is MERGED into the SP-03A feature branch only; not into main.
+- CI #114 / run `53022864700` is SUCCESS only for prior head `8ff8fd0aea42048d9b6d764b4549ec43e8d66fe3`; it predates the append-only correction and is not evidence for current HEAD. GitHub API currently returns no workflow run for synchronized HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; combined status has no checks. Exact-HEAD CI is therefore OPEN, not passed.
+- PR #17 still reports `mergeable=false` after synchronization; do not treat stack as clean until GitHub recalculates and reports mergeable, and inspect any conflict if it remains false.
+- SP-03A verdict: NOT ACCEPTED / HOLD pending exact-HEAD full CI and mergeability confirmation. Earlier unconditional acceptance text above is superseded by this checkpoint and the final-append-only gate below.
+- No SP-03B implementation starts until SP-03A exit criteria pass. No main changes, merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03A technical acceptance — exact candidate 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Exact candidate SHA: `aab650ef3e96447ded5cd0e6a145aa831436b4d7` (PR #17).
+- CI #121 / run `53024284875` — SUCCESS on that exact SHA.
+- Dependency audit, lint, TypeScript, unit tests and production build: PASS.
+- Unit tests: 78/78 across 10 files.
+- PostgreSQL workflow harness: `SP-03A PostgreSQL workflow invariants PASS`.
+- Dedicated service integration: 2/2 passed.
+- HTTPS Chrome: proxy-required/no-direct-fallback, restricted DB role/readiness, bootstrap/recovery, 16 KiB POST limits, operator/retention preflight, membership/history guards, role grant/revocation, session revocation, MFA rotation/rollback, scoped history and retention/audit preservation all emitted PASS markers.
+- Restore: 26/26 tables emitted `Restore <table> PASS`; restored-cluster HTTPS MFA login, demotion and logout emitted PASS.
+- PR #15 CI #119 / run `53024215585` FAILED after the 26-table restore and restored MFA flow due to an older `scripts/workflow-db.mjs` fixture that quoted the literal `fixture` as an SQL identifier. This was a real test-harness defect, not a product invariant failure. The parent branch was updated with the stronger corrected SP-03A DB harness from PR #17; CI #122 / run `53024796700` is validating the corrected parent HEAD `550d7da3fd3fc23725ebf69f2b83d9f6e1034724`.
+- SP-03A acceptance is limited to schema/domain services. API/auth routes and browser workflow UI are not accepted by this package.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain separate OPEN gates. No main merge, production migration, deployment, live credentials or pilot.
+
+This acceptance applies to exact candidate `aab650e` and CI #121. The stacked branch is being synchronized with the corrected parent; a full CI on the resulting exact child HEAD is mandatory before SP-03B implementation continues.
+
+
+## SP-03A exact synchronized-stack acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — schema/domain-service layer for isolated synthetic prototype only.**
+
+- Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`; CI #125 / run `53025193677` — SUCCESS. 76/76 unit tests on parent branch; dependency audit (0 vulnerabilities), lint, typecheck, production build, HTTPS Chrome/security checks, workflow DB invariants, 26/26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- Child PR #17 exact synchronized HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`; CI #126 / run `53025503299` — SUCCESS on exact SHA. Full stack: dependency audit (0 vulnerabilities), lint, TypeScript, unit tests 78/78 across 10 files, production build, dedicated service integration 2/2, PostgreSQL workflow invariants, HTTPS Chrome/security matrix, all 26 restore tables and restored-cluster MFA login/demotion/logout PASS.
+- CI #121 / run `53024284875` on candidate `aab650e` and CI #124 / run `53024965908` on pre-final-sync candidate `d5a99fc` also passed. CI #126 is the current exact-head evidence and supersedes the earlier candidate-only checkpoint.
+- Parent historical failures retained: CI #119 exposed a quoted SQL fixture literal; CI #122 exposed an old approval trigger referencing nonexistent `NEW.version`. Both were fixed by porting the bound-parameter fixture and `requirement_version_id`/latest-version guard from SP-03A. No guard or assertion was weakened.
+- PR #17 is 33 commits ahead / 0 behind PR #15; both report `mergeable=true`. PR #19 remediation and PR #20's unique append-only TRUNCATE probe correction are incorporated in PR #17's feature branch only. PR #19 is incorporated; PR #20 is closed as superseded.
+- Acceptance scope is limited to SP-03A schema/domain services. API/auth endpoints and browser workflow UI are not accepted by SP-03A.
+- External security review, approved operational policies, production DB grants/migration review and owner release decision remain OPEN. No main merge, production migration, deployment, live credentials or pilot.
