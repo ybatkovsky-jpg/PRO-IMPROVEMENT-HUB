@@ -35,6 +35,13 @@ async function post(request:NextRequest,requestId:string) {
   const scope=await authorizeWorkItem(auth.value,body.workItemId,"owner:accept");
   if(!scope.ok) return scope.response;
   if(scope.value.requestId!==requestId) return apiError(auth.value.requestId,404,"NOT_FOUND","Resource not found");
+  if(decisionType==="ACCEPT"||decisionType==="ACCEPT_WITH_CONDITIONS"){
+    const implementers=await auth.value.db`SELECT implementer_id FROM hub_work_item
+      WHERE request_id=${requestId} AND org_id=${auth.value.principal.organizationId}
+        AND product_id=${scope.value.productId} ORDER BY id`;
+    if(!implementers.length||implementers.some(item=>!item.implementer_id||item.implementer_id===auth.value.principal.userId))
+      return apiError(auth.value.requestId,403,"OWNER_IMPLEMENTER_SEPARATION","Owner acceptance requires every work item to have a different implementer");
+  }
   const [version]=await auth.value.db`SELECT id FROM hub_requirement_version WHERE id=${body.requirementVersionId}
     AND request_id=${requestId} AND org_id=${auth.value.principal.organizationId}
     AND product_id=${scope.value.productId}`;
