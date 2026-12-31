@@ -1,26 +1,34 @@
 # SP-03B.7 — audit API HTTP role and tenant hardening
 
-Status: Draft implementation and exact-head acceptance pending. Child of PR #31.
+Status: **ACCEPTED WITH CONDITIONS**.
 
-## Scope
+- Implementation SHA: `7554381c0b84768f833cbf81966a1a922a2ae7a2`
+- Draft PR: #32 (stacked on accepted SP-03B.6 / PR #31)
+- CI: #259 / run `53046187956` — **SUCCESS** on the exact HEAD
+- Verify job: `164257307853`
 
-- Exercise the audit GET route with real HTTPS sessions for reviewer, analyst, implementer and contributor.
-- Reviewer with an explicit product grant may read that product's audit feed.
-- Analyst, implementer and contributor must receive 403 for the audit feed.
-- Reviewer probing a product in another organization receives non-disclosing 404.
-- Verify invalid limit boundaries, malformed action/target filters and cursor input are rejected.
-- Verify repeated concurrent first-page reads with the same filter return the same first event.
-- Verify response projection exposes metadata/digests only and excludes evidence snapshots, request bodies and raw payloads.
+## Exact-head evidence
 
-## Preserved controls
+- Dependency audit: 0 vulnerabilities.
+- Lint, TypeScript, production build: PASS.
+- Unit tests: 86/86 across 12 files.
+- HTTPS acceptance markers:
+  - `SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS`
+  - `SP-03B.6 scoped audit read, filter, stable cursor and validation PASS`
+  - `SP-03B.6 positive owner acceptance HTTP path through DONE, OWNER_ACCEPTANCE and ACCEPTED PASS`
+  - SP-03B feedback, request lifecycle, work-item transitions, dependency cycle and evidence provenance, independent review, owner decision, role revocation/demotion, logout and MFA rotation markers all PASS.
+- Audit HTTP role matrix: reviewer with explicit product grant reads the feed; analyst, implementer and contributor are denied; reviewer cross-organization product probe returns non-disclosing 404.
+- Feed projection is metadata/digests only; evidence snapshots, request bodies and raw payloads are absent. Limit boundaries and malformed action/target filters are rejected; parallel repeated first-page reads are stable.
+- PostgreSQL restore: 26/26 tables PASS.
+- Restored-cluster HTTPS MFA login, demotion and logout: PASS.
+- SP-03A PostgreSQL workflow invariants: PASS; workflow integration tests: 1/1.
+- The four synthetic role-invite fixtures produce four additional operator events; the history assertion explicitly accounts for these while retaining the exact expected count of seven.
 
-- Owner/reviewer read policy; no write/update/delete audit route.
-- Product/organization scope derives from authenticated session and grant.
-- Trusted-proxy signature, route rate limits, cursor validation and append-only database guards remain enabled.
-- Full SP-03B.6 positive owner acceptance path and restore/MFA checks remain mandatory.
+## Conditions remaining OPEN
 
-## Required exact-head CI
+- Independent external security review.
+- Broader cursor-tampering and high-volume/concurrent pagination testing beyond the exact CI scenarios.
+- Audit export and advanced retention remain separate follow-up scope.
+- Owner operational gates remain OPEN.
 
-Dependency audit, lint, typecheck, unit tests, production build, HTTPS browser acceptance, PostgreSQL guards, restore 26/26 and restored-cluster MFA login/demotion/logout. Required new marker: `SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS`.
-
-No main merge, production deployment, live credentials or pilot. External independent security review remains an owner gate.
+No merge to `main`, production deployment, live credentials or pilot is authorized by this acceptance. PR #32 remains Draft.
