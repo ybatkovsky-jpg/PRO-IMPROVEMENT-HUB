@@ -765,7 +765,7 @@ try {
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
   await page.waitForTimeout(300);
   const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
-  console.log("SP-03C requirement creation DB diagnostic",Number(uiVersionCount.total),await page.evaluate(()=>Array.from(document.querySelectorAll("form")).map(x=>({valid:x.checkValidity(),invalid:Array.from(x.elements).filter(e=>!e.checkValidity()).map(e=>({name:e.name,value:e.value,required:e.required,minLength:e.minLength,validity:e.validity.valid})),text:x.innerText.slice(0,100)}))));
+  console.log("SP-03C requirement creation DB diagnostic",Number(uiVersionCount.total),JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll("form")).map(x=>({valid:x.checkValidity(),invalid:Array.from(x.elements).filter(e=>!e.checkValidity()).map(e=>({name:e.name,value:e.value,required:e.required,minLength:e.minLength,validity:e.validity.valid,validationMessage:e.validationMessage})),text:x.innerText.slice(0,100)})))));
   if(await page.getByText("Версия 1",{exact:false}).count()===0) console.log("SP-03C requirement creation UI diagnostic",await page.locator("body").innerText());
   await page.getByText("Версия 1",{exact:false}).first().waitFor();
   await page.getByRole("button",{name:"READY_FOR_SPECIFICATION",exact:true}).click();
