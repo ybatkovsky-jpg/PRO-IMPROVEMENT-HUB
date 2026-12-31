@@ -227,12 +227,19 @@ CREATE TRIGGER hub_idempotency_no_truncate BEFORE TRUNCATE ON hub_idempotency
 CREATE FUNCTION hub_require_owner_actor() RETURNS trigger LANGUAGE plpgsql
 SET search_path=pg_catalog AS $$
 BEGIN
+ PERFORM 1 FROM public.hub_improvement_request q
+  WHERE q.id=NEW.request_id AND q.org_id=NEW.org_id AND q.product_id=NEW.product_id FOR UPDATE;
  IF NOT EXISTS (
    SELECT 1 FROM public.hub_membership m
     WHERE m.account_id=NEW.approved_by AND m.org_id=NEW.org_id AND m.is_owner
  ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
- IF NEW.version <> (SELECT max(v.version) FROM public.hub_requirement_version v
-   WHERE v.request_id=NEW.request_id AND v.org_id=NEW.org_id AND v.product_id=NEW.product_id) THEN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.hub_requirement_version v
+    WHERE v.id=NEW.requirement_version_id
+      AND v.request_id=NEW.request_id AND v.org_id=NEW.org_id AND v.product_id=NEW.product_id
+      AND v.version=(SELECT max(latest.version) FROM public.hub_requirement_version latest
+        WHERE latest.request_id=NEW.request_id AND latest.org_id=NEW.org_id AND latest.product_id=NEW.product_id)
+ ) THEN
    RAISE EXCEPTION 'Only the latest requirement version can be approved' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -247,6 +254,10 @@ BEGIN
    SELECT 1 FROM public.hub_membership m
     WHERE m.account_id=NEW.actor_id AND m.org_id=NEW.org_id AND m.is_owner
  ) THEN RAISE EXCEPTION 'Organization owner required' USING ERRCODE='42501'; END IF;
+ IF NEW.decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS') AND NOT EXISTS (
+   SELECT 1 FROM public.hub_improvement_request q WHERE q.id=NEW.request_id
+    AND q.org_id=NEW.org_id AND q.product_id=NEW.product_id AND q.status='OWNER_ACCEPTANCE'
+ ) THEN RAISE EXCEPTION 'Request must be in OWNER_ACCEPTANCE state' USING ERRCODE='23514'; END IF;
  IF NEW.decision_type IN ('ACCEPT','ACCEPT_WITH_CONDITIONS') AND (
    NOT EXISTS (SELECT 1 FROM public.hub_work_item w
      WHERE w.request_id=NEW.request_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id)
@@ -265,9 +276,11 @@ SET search_path=pg_catalog AS $$
 BEGIN
  IF NOT EXISTS (
    SELECT 1 FROM public.hub_requirement_approval a
+    JOIN public.hub_requirement_version v ON v.id=a.requirement_version_id
     WHERE a.requirement_version_id=NEW.requirement_version_id
       AND a.request_id=NEW.request_id AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id
- ) THEN RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514'; END IF;
+      AND v.version=(SELECT max(v2.version) FROM public.hub_requirement_version v2 WHERE v2.request_id=NEW.request_id)
+ ) THEN RAISE EXCEPTION 'Latest approved requirement version required' USING ERRCODE='23514'; END IF;
  IF NOT EXISTS (SELECT 1 FROM public.hub_improvement_request q
    WHERE q.id=NEW.request_id AND q.org_id=NEW.org_id AND q.product_id=NEW.product_id
      AND q.status IN ('APPROVED','PLANNED','IMPLEMENTING')) THEN
@@ -284,7 +297,7 @@ DECLARE implementer uuid;
 DECLARE is_reviewer boolean;
 BEGIN
  SELECT w.implementer_id INTO implementer FROM public.hub_work_item w
-  WHERE w.id=NEW.work_item_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id;
+  WHERE w.id=NEW.work_item_id AND w.org_id=NEW.org_id AND w.product_id=NEW.product_id AND w.status='REVIEW';
  IF implementer IS NULL OR implementer=NEW.reviewer_id THEN
   RAISE EXCEPTION 'Independent reviewer required' USING ERRCODE='42501';
  END IF;
@@ -370,8 +383,10 @@ BEGIN
  END IF;
  IF NEW.status='APPROVED' AND NOT EXISTS (
    SELECT 1 FROM public.hub_requirement_approval a
+    JOIN public.hub_requirement_version v ON v.id=a.requirement_version_id
     WHERE a.request_id=NEW.id AND a.org_id=NEW.org_id AND a.product_id=NEW.product_id
- ) THEN RAISE EXCEPTION 'Approved requirement version required' USING ERRCODE='23514'; END IF;
+      AND v.version=(SELECT max(v2.version) FROM public.hub_requirement_version v2 WHERE v2.request_id=NEW.id)
+ ) THEN RAISE EXCEPTION 'Latest approved requirement version required' USING ERRCODE='23514'; END IF;
  IF NEW.status='ACCEPTED' AND (
    EXISTS (SELECT 1 FROM public.hub_work_item w WHERE w.request_id=NEW.id AND w.status<>'DONE')
    OR NOT EXISTS (SELECT 1 FROM public.hub_owner_decision d
