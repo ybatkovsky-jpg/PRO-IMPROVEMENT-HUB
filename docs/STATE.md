@@ -303,3 +303,6 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - POST enforces same-origin JSON, 16 KiB body limit, strict key allowlist, source/metadata validation and server-side tenant scope. Browser harness covers create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400.
 - Previous CI #115 / run `53023654975` SUCCESS on older candidate `c7586b2`; subsequent PR #21 documentation/test-fixture changes mean it is historical, not current-head acceptance. Full CI is required on the synchronized branch head.
 - Remaining SP-03B route families and role/tenant/idempotency/atomic-audit tests remain OPEN. No API family is accepted based only on the feedback slice.
+
+
+- SP-03B security review found the initial feedback POST route bypassed `guarded()`, so it did not enforce trusted-proxy assertions or the installation-wide/per-source request quotas. Fixed by wrapping POST with `guarded("feedback")`, adding explicit feedback quota limits, signing the versioned route path through the HTTPS test edge, and asserting missing proxy configuration returns 503. The route remains session-authenticated and tenant-scoped; no direct-mode fallback. CI must rerun on the new exact head.

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { guarded } from "@/security/request-window";
 import { createFeedback } from "@/domain/workflow-service";
 import {
   apiError, apiSuccess, authenticateApi, authorizeProduct, hasOnlyKeys,
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const auth = await authenticateApi(request);
   if (!auth.ok) return auth.response;
   if (!mutationHeadersAllowed(request)) {
@@ -61,4 +62,9 @@ export async function POST(request: NextRequest) {
   } catch {
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
   }
+}
+
+
+export function POST(request: NextRequest) {
+  return guarded("feedback",request,() => post(request));
 }

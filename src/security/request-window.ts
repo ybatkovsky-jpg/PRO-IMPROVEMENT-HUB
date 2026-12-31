@@ -2,8 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Sql } from "postgres";
 import { config } from "./access-db";
 
-const limits = { login: 60, access: 30, owner: 180 };
-const perSource = { login: 10, access: 8, owner: 60 };
+const limits = { login: 60, access: 30, owner: 180, feedback: 180 };
+const perSource = { login: 10, access: 8, owner: 60, feedback: 60 };
 type Route = keyof typeof limits;
 
 export function proxyModeValid(

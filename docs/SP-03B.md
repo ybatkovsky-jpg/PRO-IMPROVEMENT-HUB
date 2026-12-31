@@ -81,3 +81,8 @@ Security contract:
 - Draft PR: #21. The branch has been synchronized to the current SP-03A tree while preserving the feedback vertical slice and browser harness.
 - Previous CI #115 / run `53023654975` passed on older candidate `c7586b2`, but it predates the final branch synchronization and documentation/test-fixture changes. It is not current-head evidence. New full CI is required on the synchronized PR #21 HEAD.
 - Implemented scope remains limited to feedback GET/POST. Request/requirements/work-item/dependency/evidence/review/owner-decision/audit read APIs and command APIs remain unimplemented and OPEN.
+
+
+### Feedback vertical slice — proxy enforcement correction
+
+The initial feedback POST handler is now wrapped in the existing `guarded("feedback", ...)` path. It receives installation-wide (180/minute) and per-source (60/minute) counters, requires the trusted proxy in production, and fails closed when the proxy key/assertion is unavailable. The HTTPS harness now maps the versioned feedback path by URL pathname (including query strings) and proves missing proxy configuration returns 503. No direct-mode fallback.
