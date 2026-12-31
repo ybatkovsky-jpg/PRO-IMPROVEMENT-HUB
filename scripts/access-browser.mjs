@@ -1,7 +1,7 @@
 import { retention } from "./retention.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createServer as createHttpServer } from "node:http";
+import { Agent as HttpAgent, createServer as createHttpServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createTrustedProxyServer, deriveSourceTag } from "../proxy/trusted-proxy.mjs";
@@ -377,6 +377,48 @@ try {
   assert.equal(Number(quotaAfterRestart.denied),301);
   console.log("Six-process shared global quota 180/300, six source peers and exact 401/429 boundary PASS");
   console.log("Rate-limit counters survive worker restart; denial sample remains bounded PASS");
+  const loginMinuteOffset = Date.now() % 60000;
+  if (loginMinuteOffset > 45000) await new Promise(resolve => setTimeout(resolve,61000-loginMinuteOffset));
+  await db`DELETE FROM hub_source_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  await db`DELETE FROM hub_request_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  const invalidStartedAt = new Date();
+  const [proxyDenialsBefore] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit')`;
+  const directAgent = new HttpAgent({keepAlive:true,maxSockets:20});
+  const invalidStatuses = await Promise.all(Array.from({length:70},() => new Promise((resolve,reject) => {
+    const req = httpRequest("http://127.0.0.1:3444/api/session",{
+      method:"POST",agent:directAgent,
+      headers:{
+        Origin:origin,"Content-Type":"application/json","Content-Length":"2",
+        "x-hub-source":"0".repeat(64),"x-hub-time":String(Math.floor(Date.now()/1000)),
+        "x-hub-signature":"0".repeat(64),
+      },
+    },response => { response.resume(); resolve(response.statusCode); });
+    req.once("error",reject);
+    req.end("{}");
+  })));
+  directAgent.destroy();
+  assert.equal(invalidStatuses.filter(status => status === 403).length,60);
+  assert.equal(invalidStatuses.filter(status => status === 429).length,10);
+  const [invalidWindow] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(invalidWindow.attempts),70);
+  assert.equal(Number(invalidWindow.denied),70);
+  const invalidSourceRows = await db`SELECT 1 FROM hub_source_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(invalidSourceRows.length,0);
+  const [proxyDenialsAfter] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit') AND happened_at >= ${invalidStartedAt}`;
+  assert.equal(Number(proxyDenialsAfter.total),2);
+  const configuredDatabaseUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const noDatabaseConfig = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(noDatabaseConfig.status(),503);
+  } finally { process.env.DATABASE_URL = configuredDatabaseUrl; }
+  console.log("Invalid proxy assertions consume installation quota; DB config absence fails closed PASS");
   const [ownerAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
   const [operatorAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
   await denied(cleanupDb`DELETE FROM hub_owner_event`);

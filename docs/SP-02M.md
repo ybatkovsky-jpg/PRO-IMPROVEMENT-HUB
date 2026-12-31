@@ -35,3 +35,8 @@ SP-02J реализует installation-wide и per-source counters через Po
 - Не ослаблять per-source/global caps и не менять retention policy для удобства теста.
 - PR остаётся Draft до полного CI и независимого внутреннего ревью. Внешний security review — отдельный release gate.
 - No production, main merge, live credentials or deployment.
+
+
+## CI #100 implementation evidence (first multiprocess run)
+
+CI #100 / run 53018367548 on `be9af04cb1e4b0557fc2e1653f90c051a0f1c13d` — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; six independent worker processes and six loopback source peers; exactly 300 owner POST attempts, 180 HTTP 401 handler responses and 120 HTTP 429; PostgreSQL request attempts/denied both 300; source-window increments total 180; one global-limit denial sample; an additional worker after process restart receives 429 without counter reset; 12/12 restore and fresh MFA login. The next iteration adds direct invalid-assertion accounting and missing-DB-config fail-closed verification.
