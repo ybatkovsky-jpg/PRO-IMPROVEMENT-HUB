@@ -115,3 +115,8 @@ SP-03 is not accepted until all mandatory invariants and end-to-end browser scen
 ## Implementation status (2027-01-01)
 
 SP-03A is split across primary PR #17 and remediation PR #19 (not #18; #18 is SP-02M). PR #17's original CI #97 failed. PR #19 carries the fixes and is being fully revalidated. The remediation must be integrated into the PR #17 head branch and CI rerun before SP-03A is accepted. Do not start SP-03B API work until this exit gate passes.
+
+
+## Stack synchronization — 2027-01-01
+
+The SP-03 parent branch has been synchronized with its SP-02K base via a two-parent merge commit. SP-03A implementation/remediation are on PR #17; PR #19 is incorporated and closed, PR #20's only unique append-only trigger test correction is ported into PR #17 and PR #20 is closed as superseded. PR #17 exact-head CI after the correction is required before SP-03A acceptance. Next package after that gate: SP-03B API and authorization, under its own branch and Draft PR. PR #15 remains a plan-only Draft; no main merge or production rollout.

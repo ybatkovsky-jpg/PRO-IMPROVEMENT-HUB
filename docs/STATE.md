@@ -182,3 +182,8 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - SP-03A remediation: PR #19 / `spike/sp-03a-workflow-core-r2`, stacked on PR #17. CI #103/#105/#107 exposed and corrected the approval trigger and test-fixture defects; current candidate `95b9024`, CI #109 running. No SP-03A acceptance until full current-head CI and PR #17 synchronized CI are green.
 - SP-02L PR #16 has a conditional technical acceptance; SP-02M PR #18 has current-head CI #106 SUCCESS for synthetic multi-process quotas. Neither is production approval; external security/operational release gates remain OPEN.
 - No PR merge, main change, production migration or deployment is authorized.
+
+
+## SP-02K synchronized base evidence
+
+SP-02K base branch head `5249b974e3a712bd7b506e2e7417eaba0fd4b29b` includes the final SP-02K acceptance documentation in `docs/SP-02K.md` and `docs/STATE.md`. CI #80 / run 53012886408 and CI #81 / run 53013471288 are SUCCESS; 68/68 tests, npm audit 0, lint/typecheck/build, HTTPS proxy-required and body-limit scenarios, operator/retention CLI preflight, retention/audit preservation, 12/12 restore and restored HTTPS MFA login/demotion/logout PASS. Independent external security review, real perimeter, hosting/data residency, key/backup custody, RPO/RTO and retention approval remain OPEN. No operational pilot or production release is authorized.
