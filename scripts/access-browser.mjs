@@ -456,7 +456,6 @@ try {
   const cycle = await page.request.post(cycleUrl,{data:{predecessorId:secondWorkItemId,dependencyType:"BLOCKS"},headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cycle-browser-0001"}});
   assert.equal(cycle.status(),409);
   // A predecessor from another request in the same product must still be rejected.
-  const workItemImplementerId = target;
   const crossRequestId=randomUUID();
   const crossRequirementId=randomUUID();
   const crossWorkItemId=randomUUID();
