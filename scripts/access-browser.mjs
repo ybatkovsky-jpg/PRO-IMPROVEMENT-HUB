@@ -41,7 +41,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -60,6 +60,8 @@ try {
   cleanupDb = postgres(retentionRuntime.href,{max:1});
   const first = await issue(db,"bootstrap",login,"Browser test organization");
   org = first.organizationId;
+  const [ownerMembership] = await db`SELECT account_id FROM hub_membership WHERE org_id=${org} AND is_owner`;
+  const ownerId = ownerMembership.account_id;
   await assert.rejects(issue(db,"bootstrap",login,"Duplicate owner"));
   assert.equal((await db`SELECT id FROM hub_organization`).length,1);
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='bootstrap'`).length,1);
@@ -69,8 +71,9 @@ try {
   server = createServer({
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
-    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner"}[req.url];
-    if (req.method === "POST" && route && process.env.HUB_PROXY_KEY) {
+    const pathname = new URL(req.url ?? "/",origin).pathname;
+    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/feedback" || pathname.startsWith("/api/v1/feedback/") ? "feedback" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner"}[pathname]));
+    if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
       req.headers["x-hub-time"] = time;
@@ -157,8 +160,270 @@ try {
     assert.equal(account.totp_box.includes(secret), false);
     console.log((mode === "invite" ? "bootstrap" : mode) + " Chrome HTTPS PASS");
   }
+  const [apiProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${org},gen_random_uuid(),'Мебель') RETURNING id`;
+  const second = await issue(db,"bootstrap","other.owner","Separate organization");
+  const [foreignProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${second.organizationId},gen_random_uuid(),'Foreign product') RETURNING id`;
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
+  const [idempotencyUpdatePrivilege] = await db`SELECT has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') AS allowed`;
+  assert.equal(idempotencyUpdatePrivilege.allowed,false);
+  const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
+  const feedbackBody = {sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}};
+  const feedbackIdempotencyKey = "feedback-create-browser-0001";
+  const feedbackHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":feedbackIdempotencyKey};
+  const feedbackCreate = await page.request.post(apiOrigin,{data:feedbackBody,headers:feedbackHeaders});
+  assert.equal(feedbackCreate.status(),201);
+  const feedbackPayload = await feedbackCreate.json();
+  assert.equal(feedbackPayload.data.item.original_text,"API feedback");
+  assert.ok(feedbackPayload.requestId);
+  const feedbackReplay = await page.request.post(apiOrigin,{data:feedbackBody,headers:feedbackHeaders});
+  assert.equal(feedbackReplay.status(),201);
+  assert.equal((await feedbackReplay.json()).data.item.id,feedbackPayload.data.item.id);
+  const feedbackConflict = await page.request.post(apiOrigin,{
+    data:{...feedbackBody,originalText:"different payload"},
+    headers:feedbackHeaders,
+  });
+  assert.equal(feedbackConflict.status(),409);
+  const feedbackList = await page.request.get(apiOrigin);
+  assert.equal(feedbackList.status(),200);
+  assert.equal((await feedbackList.json()).data.items.length,1);
+  const [feedbackAuditCount] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.create'`;
+  assert.equal(Number(feedbackAuditCount.total),1);
+  const proxyKeyForFeedback = process.env.HUB_PROXY_KEY;
+  delete process.env.HUB_PROXY_KEY;
+  process.env.HUB_PROXY_REQUIRED = "true";
+  const feedbackWithoutProxyAssertion = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"must fail closed"},
+    headers:{Origin:origin,"Content-Type":"application/json"},
+  });
+  assert.equal(feedbackWithoutProxyAssertion.status(),503);
+  process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
+  delete process.env.HUB_PROXY_REQUIRED;
+  console.log("SP-03B feedback mutation without proxy key fails closed 503 PASS");
+  const invalidProxyFeedback = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"invalid proxy must be denied"},
+    headers:{Origin:origin,"Content-Type":"application/json","X-Hub-Source":"a".repeat(64),
+      "X-Hub-Time":String(Math.floor(Date.now()/1000)),"X-Hub-Signature":"0".repeat(64)},
+  });
+  assert.equal(invalidProxyFeedback.status(),403);
+  const [feedbackWindow] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied
+    FROM hub_request_window WHERE route='feedback'`;
+  const [feedbackSource] = await db`SELECT sum(attempts)::int AS attempts
+    FROM hub_source_window WHERE route='feedback'`;
+  assert.equal(Number(feedbackWindow.attempts),4);
+  assert.equal(Number(feedbackWindow.denied),2);
+  assert.equal(Number(feedbackSource.attempts),3);
+  console.log("SP-03B feedback global/source quota and invalid-proxy denial PASS");
+  const concurrentBody = {sourceType:"MANUAL",originalText:"Concurrent API feedback",sourceMetadata:{channel:"concurrency"}};
+  const concurrentHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-concurrent-browser-0001"};
+  const [concurrentA,concurrentB] = await Promise.all([
+    page.request.post(apiOrigin,{data:concurrentBody,headers:concurrentHeaders}),
+    page.request.post(apiOrigin,{data:concurrentBody,headers:concurrentHeaders}),
+  ]);
+  assert.equal(concurrentA.status(),201);
+  assert.equal(concurrentB.status(),201);
+  const concurrentPayloadA = await concurrentA.json();
+  const concurrentPayloadB = await concurrentB.json();
+  assert.equal(concurrentPayloadA.data.item.id,concurrentPayloadB.data.item.id);
+  const feedbackListAfterConcurrent = await page.request.get(apiOrigin);
+  assert.equal(feedbackListAfterConcurrent.status(),200);
+  assert.equal((await feedbackListAfterConcurrent.json()).data.items.length,2);
+  const [feedbackAuditCountAfterConcurrent] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.create'`;
+  assert.equal(Number(feedbackAuditCountAfterConcurrent.total),2);
+  const [feedbackRows] = await db`SELECT count(*)::int AS total FROM hub_feedback
+    WHERE org_id=${org} AND product_id=${apiProduct.id}`;
+  assert.equal(Number(feedbackRows.total),2);
+  const [idempotencyRows] = await db`SELECT count(*)::int AS total FROM hub_idempotency
+    WHERE org_id=${org} AND actor_id=${ownerId} AND operation='feedback.create'`;
+  assert.equal(Number(idempotencyRows.total),2);
+  console.log("SP-03B concurrent idempotent feedback submission PASS");
+  const forgedScope = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-forged-scope-0001"},
+  });
+  assert.equal(forgedScope.status(),400);
+  const crossTenantRead = await page.request.get(origin + "/api/v1/feedback?productId=" + foreignProduct.id);
+  assert.equal(crossTenantRead.status(),404);
+  const noSessionStatus = await page.evaluate(async url =>
+    (await fetch(url,{credentials:"omit"})).status,apiOrigin);
+  assert.equal(noSessionStatus,401);
+  console.log("SP-03B feedback API auth, scope, validation and audit path PASS");
+  const requestsApiOrigin = origin + "/api/v1/requests?productId=" + apiProduct.id;
+  const requestBody = {
+    requestKey:"API-REQ-001",
+    title:"API request intake",
+    problem:"The feedback intake needs a traceable improvement request.",
+    desiredOutcome:"Create a tenant-scoped request with immutable requirement versions.",
+    priority:"NORMAL",
+  };
+  const requestHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-create-browser-0001"};
+  const requestCreate = await page.request.post(requestsApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestCreate.status(),201);
+  const requestPayload = await requestCreate.json();
+  const requestId = requestPayload.data.item.id;
+  const requestReplay = await page.request.post(requestsApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestReplay.status(),201);
+  assert.equal((await requestReplay.json()).data.item.id,requestId);
+  const requestConflict = await page.request.post(requestsApiOrigin,{
+    data:{...requestBody,title:"Changed title"},
+    headers:requestHeaders,
+  });
+  assert.equal(requestConflict.status(),409);
+  const requestList = await page.request.get(requestsApiOrigin);
+  assert.equal(requestList.status(),200);
+  assert.equal((await requestList.json()).data.items.length,1);
+  const requestDetail = await page.request.get(origin + "/api/v1/requests/" + requestId);
+  assert.equal(requestDetail.status(),200);
+  assert.equal((await requestDetail.json()).data.item.status,"DRAFT");
+  const [requestRows] = await db`SELECT count(*)::int AS total FROM hub_improvement_request
+    WHERE org_id=${org} AND product_id=${apiProduct.id}`;
+  assert.equal(Number(requestRows.total),1);
+  const [requestAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.create'`;
+  assert.equal(Number(requestAudit.total),1);
+  const feedbackId = feedbackPayload.data.item.id;
+  const annotationsApiOrigin = origin + "/api/v1/feedback/" + feedbackId + "/annotations";
+  const annotationBody = {body:"Synthetic annotation from the browser acceptance scenario."};
+  const annotationHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-annotation-browser-0001"};
+  const annotationCreate = await page.request.post(annotationsApiOrigin,{data:annotationBody,headers:annotationHeaders});
+  assert.equal(annotationCreate.status(),201);
+  const annotationPayload = await annotationCreate.json();
+  const annotationReplay = await page.request.post(annotationsApiOrigin,{data:annotationBody,headers:annotationHeaders});
+  assert.equal(annotationReplay.status(),201);
+  assert.equal((await annotationReplay.json()).data.annotation.id,annotationPayload.data.annotation.id);
+  const linksApiOrigin = origin + "/api/v1/feedback/" + feedbackId + "/links";
+  const linkBody = {requestId,linkType:"ORIGINATES"};
+  const linkHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-link-browser-0001"};
+  const linkCreate = await page.request.post(linksApiOrigin,{data:linkBody,headers:linkHeaders});
+  assert.equal(linkCreate.status(),201);
+  const linkPayload = await linkCreate.json();
+  const linkReplay = await page.request.post(linksApiOrigin,{data:linkBody,headers:linkHeaders});
+  assert.equal(linkReplay.status(),201);
+  assert.equal((await linkReplay.json()).data.link.id,linkPayload.data.link.id);
+  const feedbackDetail = await page.request.get(origin + "/api/v1/feedback/" + feedbackId);
+  assert.equal(feedbackDetail.status(),200);
+  const feedbackDetailPayload = await feedbackDetail.json();
+  assert.equal(feedbackDetailPayload.data.annotations.length,1);
+  assert.equal(feedbackDetailPayload.data.links.length,1);
+  const [annotationRows] = await db`SELECT count(*)::int AS total FROM hub_feedback_annotation
+    WHERE feedback_id=${feedbackId} AND org_id=${org}`;
+  assert.equal(Number(annotationRows.total),1);
+  const [linkRows] = await db`SELECT count(*)::int AS total FROM hub_feedback_request_link
+    WHERE feedback_id=${feedbackId} AND request_id=${requestId} AND org_id=${org}`;
+  assert.equal(Number(linkRows.total),1);
+  const [annotationAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.annotate'`;
+  assert.equal(Number(annotationAudit.total),1);
+  const [linkAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.link'`;
+  assert.equal(Number(linkAudit.total),1);
+  console.log("SP-03B feedback annotations, request links and detail API PASS");
+
+  const requirementsApiOrigin = origin + "/api/v1/requests/" + requestId + "/requirements";
+  const requirementBody = {
+    rationale:"Make the request's scope and verification criteria explicit.",
+    scopeIn:["Tenant-scoped request creation","Immutable requirement version"],
+    scopeOut:["Frontend workflow UI"],
+    assumptions:[],
+    openQuestions:[],
+    risk:{level:"LOW",note:"Synthetic CI scenario"},
+    criteria:[{
+      key:"API-001",
+      scenario:"An owner creates a request and drafts its requirement version.",
+      expectedResult:"The version is stored with one mandatory acceptance criterion.",
+      verificationMethod:"PostgreSQL integration and HTTPS browser API",
+      mandatory:true,
+    }],
+  };
+  const requirementHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"requirement-version-browser-0001"};
+  const requirementCreate = await page.request.post(requirementsApiOrigin,{data:requirementBody,headers:requirementHeaders});
+  assert.equal(requirementCreate.status(),201);
+  const requirementPayload = await requirementCreate.json();
+  const requirementVersionId = requirementPayload.data.item.id;
+  const requirementReplay = await page.request.post(requirementsApiOrigin,{data:requirementBody,headers:requirementHeaders});
+  assert.equal(requirementReplay.status(),201);
+  assert.equal((await requirementReplay.json()).data.item.id,requirementVersionId);
+  const requirementsList = await page.request.get(requirementsApiOrigin);
+  assert.equal(requirementsList.status(),200);
+  const requirementsPayload = await requirementsList.json();
+  assert.equal(requirementsPayload.data.versions.length,1);
+  assert.equal(requirementsPayload.data.criteria.length,1);
+  const approveOrigin = origin + "/api/v1/requests/" + requestId + "/requirements/" + requirementVersionId + "/approve";
+  const approveHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"requirement-approve-browser-0001"};
+  const approval = await page.request.post(approveOrigin,{data:{},headers:approveHeaders});
+  assert.equal(approval.status(),201);
+  const approvalPayload = await approval.json();
+  const approvalReplay = await page.request.post(approveOrigin,{data:{},headers:approveHeaders});
+  assert.equal(approvalReplay.status(),201);
+  assert.equal((await approvalReplay.json()).data.approval.id,approvalPayload.data.approval.id);
+  const [approvalRows] = await db`SELECT count(*)::int AS total FROM hub_requirement_approval
+    WHERE request_id=${requestId} AND org_id=${org}`;
+  assert.equal(Number(approvalRows.total),1);
+  const [versionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='requirement.version.create'`;
+  assert.equal(Number(versionAudit.total),1);
+  const [approvalAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='requirement.approve'`;
+  assert.equal(Number(approvalAudit.total),1);
+  const transitionOrigin = origin + "/api/v1/requests/" + requestId + "/transition";
+  const triageBody = {expectedVersion:1,nextStatus:"TRIAGE",reason:"Owner begins request triage."};
+  const triageHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-triage-0001"};
+  const triage = await page.request.post(transitionOrigin,{data:triageBody,headers:triageHeaders});
+  assert.equal(triage.status(),200);
+  const triagePayload = await triage.json();
+  assert.equal(triagePayload.data.item.status,"TRIAGE");
+  assert.equal(Number(triagePayload.data.item.version),2);
+  const triageReplay = await page.request.post(transitionOrigin,{data:triageBody,headers:triageHeaders});
+  assert.equal(triageReplay.status(),200);
+  assert.equal((await triageReplay.json()).data.item.id,triagePayload.data.item.id);
+  const staleTransition = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:1,nextStatus:"ANALYSIS",reason:"Stale version must be rejected."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-stale-0001"},
+  });
+  assert.equal(staleTransition.status(),409);
+  const analysis = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:2,nextStatus:"ANALYSIS",reason:"Triage is complete."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-analysis-0001"},
+  });
+  assert.equal(analysis.status(),200);
+  assert.equal((await analysis.json()).data.item.status,"ANALYSIS");
+  const ready = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:3,nextStatus:"READY_FOR_SPECIFICATION",reason:"Analysis is complete."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-ready-0001"},
+  });
+  assert.equal(ready.status(),200);
+  const ownerReview = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:4,nextStatus:"OWNER_REVIEW",reason:"Specification is ready for owner review."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-review-0001"},
+  });
+  assert.equal(ownerReview.status(),200);
+  const approved = await page.request.post(transitionOrigin,{
+    data:{expectedVersion:5,nextStatus:"APPROVED",reason:"Latest requirement version has owner approval."},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-approved-0001"},
+  });
+  assert.equal(approved.status(),200);
+  assert.equal((await approved.json()).data.item.status,"APPROVED");
+  const finalRequestDetail = await page.request.get(origin + "/api/v1/requests/" + requestId);
+  assert.equal(finalRequestDetail.status(),200);
+  const finalRequestPayload = await finalRequestDetail.json();
+  assert.equal(finalRequestPayload.data.item.status,"APPROVED");
+  assert.equal(Number(finalRequestPayload.data.item.version),6);
+  const [transitionAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.transition'`;
+  assert.equal(Number(transitionAudit.total),5);
+  const [requestQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied
+    FROM hub_request_window WHERE route='requests'`;
+  const [requestSourceQuota] = await db`SELECT sum(attempts)::int AS attempts
+    FROM hub_source_window WHERE route='requests'`;
+  assert.equal(Number(requestQuota.attempts),14);
+  assert.equal(Number(requestQuota.denied),2);
+  assert.equal(Number(requestSourceQuota.attempts),14);
+  console.log("SP-03B request/requirements API, owner approval and idempotency PASS");
+
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
     const statuses = [];
@@ -218,7 +483,6 @@ try {
     await readiness(200);
     console.log("Membership and history guards, restricted columns and readiness PASS");
   } finally { await web.end(); }
-  await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Мебель')`;
   await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
     VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
   await page.reload();
@@ -262,11 +526,12 @@ try {
   await rotate(db,nextKey,old,signing);
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='rotate'`).length,2);
   console.log("MFA rotation round trip and wrong-key rollback PASS");
-  const second = await issue(db,"bootstrap","other.owner","Separate organization");
   const history = [];
   await exportHistory(db,org,line => history.push(JSON.parse(line)));
   assert.equal(history.every(row => row.org_id === org),true);
-  assert.equal(history.filter(row => row.source === "operator").length,3);
+  const [operatorEventCount] = await db`SELECT count(*)::int AS total FROM hub_operator_event WHERE org_id=${org}`;
+  assert.equal(history.filter(row => row.source === "operator").length,Number(operatorEventCount.total));
+  assert.equal(Number(operatorEventCount.total),3);
   assert.equal(history.filter(row => row.source === "owner").length,3);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);

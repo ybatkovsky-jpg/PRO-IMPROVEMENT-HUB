@@ -292,3 +292,189 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - PR #17 is 33 commits ahead / 0 behind PR #15; both report `mergeable=true`. PR #19 remediation and PR #20's unique append-only TRUNCATE probe correction are incorporated in PR #17's feature branch only. PR #19 is incorporated; PR #20 is closed as superseded.
 - Acceptance scope is limited to SP-03A schema/domain services. API/auth endpoints and browser workflow UI are not accepted by SP-03A.
 - External security review, approved operational policies, production DB grants/migration review and owner release decision remain OPEN. No main merge, production migration, deployment, live credentials or pilot.
+
+
+## SP-03B — synchronized with accepted SP-03A — 2027-01-01
+
+- Branch: `spike/sp-03b-api-authorization`; Draft PR #21.
+- Synchronized to SP-03A accepted-with-conditions candidate `ceb6456651a7b2c89113238b8af37989fb972aec` (CI #126 / run `53025503299` SUCCESS); branch also contains the subsequent documentation-only acceptance record commit.
+- Implemented first vertical slice: shared API authentication/error helpers and GET/POST `/api/v1/feedback?productId=...`.
+- Principal is resolved only from the HttpOnly MFA session cookie via LocalSessions. Actor and organization are server-derived; product lookup is organization-scoped before authorize().
+- POST enforces same-origin JSON, 16 KiB body limit, strict key allowlist, source/metadata validation and server-side tenant scope. Browser harness covers create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400.
+- Previous CI #115 / run `53023654975` SUCCESS on older candidate `c7586b2`; subsequent PR #21 documentation/test-fixture changes mean it is historical, not current-head acceptance. Full CI is required on the synchronized branch head.
+- Remaining SP-03B route families and role/tenant/idempotency/atomic-audit tests remain OPEN. No API family is accepted based only on the feedback slice.
+
+
+## SP-03B CI #128 — failure and fixture correction — 2027-01-01
+
+- Exact PR #21 HEAD `155723f0b5758e10e019da27cd6e41cf9a76e8ba`; CI #128 / run `53026352787` — FAILURE in the combined HTTPS browser/database step. Dependency audit, lint, typecheck, unit tests and production build passed. Feedback API markers passed: owner create/list, unauthenticated 401, cross-tenant product 404, forged-scope 400 and audit path.
+- Failure: `scripts/access-browser.mjs:295` expected 4 exported operator history events; actual DB count was 3. The second synthetic organization bootstrap does not emit an operator event, so the fixture expectation was wrong.
+- Correction: compare exported operator history rows to the actual scoped `hub_operator_event` count and assert the known scenario total 3. No security assertion or permission check was relaxed. Full CI rerun required on the corrected exact HEAD.
+
+
+## SP-03B CI #130 — quota route schema correction — 2027-01-01
+
+- Exact PR #21 HEAD `dc43dd9307f03e429b4975c255fc7c4f6b76d563`; CI #130 / run `53026746570` — FAILURE in the HTTPS browser step. Audit/lint/typecheck/unit/build passed. First feedback POST returned 503 because `guarded("feedback")` correctly attempted to increment `hub_request_window`, but the DB route CHECK still allowed only `login/access/owner`.
+- Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
+- Added `db/009-feedback-api-quotas.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. Browser harness now applies migration 009 and tests missing trusted-proxy assertion denial (403).
+- Full CI on the corrected exact HEAD is required before SP-03B slice acceptance.
+
+
+## SP-03B CI #130 — quota route schema correction — 2027-01-01
+
+- Exact PR #21 HEAD `dc43dd9307f03e429b4975c255fc7c4f6b76d563`; CI #130 / run `53026746570` — FAILURE in the HTTPS browser step. Audit/lint/typecheck/unit/build passed. First feedback POST returned 503 because `guarded("feedback")` correctly attempted to increment `hub_request_window`, but the DB route CHECK still allowed only `login/access/owner`.
+- Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
+- Added canonical migration `db/009-feedback-rate-limit.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. The browser harness applies migration 009, maps the versioned URL path to the signed proxy route, verifies invalid HMAC denial and global/source counters. Unit tests prove missing production proxy key fails closed.
+- CI #130 is excluded; full CI on the corrected exact HEAD is required before SP-03B slice acceptance.
+
+
+## SP-03B feedback vertical slice — technical acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback GET/POST slice only, isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `05b7fde3eaee46f664bc59d254302940be146d7b`.
+- CI #135 / run `53027881162` — SUCCESS on that exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS.
+- Unit suite: 85/85 tests across 12 files, including production proxy-required configuration tests.
+- HTTPS browser markers PASS: bootstrap/recovery, feedback create/list, session-derived auth, unauthenticated 401, cross-tenant product 404, forged-scope 400, invalid HMAC 403, missing production proxy key 503, global/source quota counters, 16 KiB body limits, operator/retention preflight, membership/history guards, role grant/revoke, session revocation, MFA rotation/rollback, scoped history, retention and audit preservation.
+- PostgreSQL workflow invariants PASS; service integration suite 2/2 PASS.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- Migration `db/009-feedback-rate-limit.sql` extends only the feedback route allowlists for existing bounded quota/denial tables; limits and retention semantics are unchanged.
+- This acceptance covers only feedback GET/POST and shared API security helpers. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit API families remain OPEN. Idempotency must be wired into each mutation and tested at API level before those endpoints are accepted.
+- PR #21 remains Draft and mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B idempotency implementation — current candidate — 2027-01-01
+
+- Fixed `executeIdempotent`: the existing-row query now selects `id` and `expires_at`; expired keys are deleted under the existing advisory lock and only then can a new payload execute. The database guard continues to forbid mutation/deletion of unexpired keys.
+- Added PostgreSQL integration test for expired-key reclamation, changed payload execution and one-time execution.
+- Feedback POST now requires `Idempotency-Key` (16–128 safe characters), persists response with the feedback/audit transaction, replays identical payloads and returns 409 for a different payload under the same key.
+- Browser tests verify same response/item ID on replay, 409 conflict, one feedback row, exactly one `feedback.create` audit event and correct global/source quota counters.
+- New full CI on the current exact HEAD is required. The previously accepted feedback slice CI #135 remains historical evidence for the pre-idempotency candidate only; this new work is not accepted yet.
+
+
+## SP-03B idempotency least-privilege correction — 2027-01-01
+
+- `executeIdempotent` uses a transaction-scoped advisory lock to serialize the idempotency tuple. Removed unnecessary `FOR UPDATE` from the row lookup because `hub_ci_web` intentionally has no UPDATE privilege on `hub_idempotency`; this preserves least privilege and does not weaken concurrency protection.
+- Unique constraint remains the final race guard. Expired-key deletion remains restricted by the DB trigger. Browser harness explicitly asserts `has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') = false` and then exercises idempotent API create/replay/conflict through the restricted runtime role.
+- Full CI on the corrected exact HEAD is required.
+
+
+## SP-03B CI #139 — idempotent feedback transaction correction — 2027-01-01
+
+- Exact PR #21 HEAD `ee6b1be478b3bf293559404da570aff4fd1a4008`; CI #139 / run `53029023860` — FAILURE at first feedback POST (HTTP 503). Audit/lint/typecheck/unit/build passed. The idempotency helper used an outer transaction and called `createFeedback`, which opened a nested transaction.
+- Refactored to expose `createFeedbackInTransaction(tx, input)`. The ordinary service wrapper retains its own transaction; the idempotent API passes its transaction directly, keeping feedback row, audit and idempotency response atomic without nested transaction boundaries.
+- Typed WorkflowError responses map to 409; unexpected failures remain generic 503. CI-only diagnostics emit sanitized error metadata, not request payloads/secrets. Full CI on the corrected exact HEAD is required.
+
+
+## SP-03B feedback API idempotency — verified candidate — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback create/list plus idempotency boundary only, isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`.
+- CI #140 / run `53029504099` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS.
+- Unit suite: 85/85 across 12 files.
+- PostgreSQL service integration suite: 3/3 PASS, including expired idempotency key reclamation and one-time execution.
+- HTTPS browser/security matrix PASS: feedback create/list; identical-key replay returns same item; changed payload with same key returns 409; one feedback row and one `feedback.create` audit event; missing production proxy key 503; invalid HMAC 403; global/source quota accounting; tenant scope/validation; 16 KiB limits; existing auth, MFA, operator and retention checks.
+- `hub_ci_web` has no UPDATE privilege on `hub_idempotency`. `executeIdempotent` uses transaction-scoped advisory lock, unique constraint and DB-protected expired-key deletion; no `SELECT FOR UPDATE`.
+- Restore: 26/26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS. PostgreSQL workflow invariants PASS.
+- This acceptance covers only feedback GET/POST and idempotency helper usage in feedback creation. Concurrent API duplicate submission, annotations/links, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
+- PR #21 remains Draft/mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B concurrent idempotency test — current candidate — 2027-01-01
+
+Added a concurrent duplicate-submission browser scenario: two simultaneous feedback POSTs with the same actor/org/operation/key/payload must both return 201 with the same item ID; exactly one feedback row, one audit event and one idempotency row are persisted for that key. This verifies cross-connection serialization by PostgreSQL advisory lock. Current exact-head CI is required; no acceptance until green.
+
+
+## SP-03B CI #144 — concurrent idempotency fixture correction — 2027-01-01
+
+- Exact PR #21 HEAD `cde16dd9ab0ebffc114660bc5e96c3334a30d6b6`; CI #144 / run `53030363921` — FAILURE after concurrent duplicate POSTs had returned 201 with the same resource ID, and the harness had verified two feedback rows and two audit events.
+- Failure was `ReferenceError: ownerId is not defined` in the final idempotency-row count assertion. The browser fixture now resolves the owner account ID from `hub_membership` for the synthetic organization before issuing the idempotency assertions.
+- No application code or security check changed; the missing fixture reference is corrected and the same count assertion remains. Full CI on corrected exact HEAD required.
+
+
+## SP-03B concurrent idempotency — verified — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback create/list/idempotency, including concurrent duplicate submissions, for isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `c4ba465edbc45586bc899f670e7211001dae8aa6`.
+- CI #146 / run `53030771141` — SUCCESS on exact SHA.
+- Dependency audit: 0; lint/typecheck/build PASS; unit suite 85/85 across 12 files; PostgreSQL service integration 3/3.
+- Concurrent browser marker: `SP-03B concurrent idempotent feedback submission PASS`. Two simultaneous POSTs with same actor/org/operation/key/payload both returned 201 with same resource ID. Exactly one feedback row, one `feedback.create` audit event and one idempotency record persisted for the concurrent key.
+- Sequential replay, changed-payload conflict 409, expired-key reclamation, no UPDATE privilege on `hub_idempotency`, missing proxy key 503, invalid HMAC 403, quota counters and tenant scope PASS.
+- HTTPS browser/security matrix, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+- CI #144's missing `ownerId` was a test-fixture error; corrected by resolving the synthetic owner membership. CI #146 verifies the unchanged assertions. CI #144 remains historical failure.
+- Scope remains limited to feedback GET/POST and idempotency. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
+- PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot; independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B request and requirement API — current candidate — 2027-01-01
+
+- Implemented `/api/v1/requests` GET/POST and `/api/v1/requests/[requestId]` GET.
+- Implemented `/api/v1/requests/[requestId]/requirements` GET/POST and `/api/v1/requests/[requestId]/requirements/[versionId]/approve` POST.
+- Mutations use required Idempotency-Key and the shared transaction-scoped executeIdempotent helper; transaction-scoped domain functions preserve atomic audit writes. Owner approval is checked both in API authorization and DB/domain service.
+- Migration `db/010-requests-api-rate-limit.sql` adds the `requests` label to existing request/source/denial quota constraints. No quota thresholds or retention behavior changed.
+- Browser tests cover create/list/detail, replay, changed-payload 409, requirement version/criteria, owner approval, audit counts and exact global/source quota counters. Current exact-head CI is required; this package is not accepted yet.
+
+
+## SP-03B request and requirements APIs — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback, request collection/detail, immutable requirement version list/create and owner approval APIs only. Overall SP-03B remains IN PROGRESS.**
+
+- Exact implementation HEAD: `02cd1a1f04835afd7becd8b6859cfbf1488ea3f1`.
+- PR #21 CI #160 / run `53033053059` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS markers PASS: bootstrap/recovery; feedback create/list, same-key replay, changed-payload conflict, concurrent idempotent feedback submission, auth/scope/validation/audit, proxy fail-closed and quota counters; request create/replay/conflict/list/detail; requirement version create/replay/list/criteria readback; owner approval and approval replay; one request row/audit event, one requirement version/audit event, one approval/audit row; no cross-tenant access or forged scope; 16 KiB body limits.
+- PostgreSQL restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
+- Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
+- PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B feedback annotations and request links — current candidate — 2027-01-01
+
+- Added scoped feedback detail GET with annotations and linked request summary.
+- Added append-only feedback annotation POST, authorized by `feedback:annotate`.
+- Added feedback/request link POST, authorized by `request:draft`; request is looked up in the same org/product before mutation and DB composite FKs remain in force.
+- Both commands require Idempotency-Key and use transaction-scoped service helpers; append-only data and audit events are atomic.
+- Browser tests cover same-key replay, detail readback, and exactly one annotation/link/audit record. Current exact-head CI required; not yet accepted.
+
+
+## SP-03B feedback annotations and request links — verified candidate — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback detail, append-only annotation and feedback/request link APIs in isolated synthetic prototype only.**
+
+- Exact PR #21 candidate HEAD: `93deb809e5cc07b3f25d06ea22790643ad69ad26`.
+- CI #165 / run `53033971030` — SUCCESS on exact SHA.
+- Dependency audit 0; lint/typecheck/production build PASS; unit suite 85/85 across 12 files; PostgreSQL service integration 3/3.
+- Browser marker `SP-03B feedback annotations, request links and detail API PASS`.
+- Feedback detail GET returns only org/product-scoped feedback, annotations and linked requests.
+- Annotation POST requires `feedback:annotate`; link POST requires `request:draft`, validates the target request in the same org/product and retains composite DB FKs.
+- Both commands require Idempotency-Key; same-key replay returns the same resource. Exactly one annotation row, one link row, and one audit event for each command were verified.
+- Feedback concurrent idempotency, request/requirements APIs, owner approval, proxy fail-closed, quota, tenant scope, PostgreSQL workflow invariants, 26/26 restore and restored MFA login/demotion/logout PASS.
+- Remaining SP-03B APIs OPEN: request lifecycle transitions, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs. Full SP-03B is not accepted.
+- PR #21 remains Draft. No main merge, production migration, deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B request lifecycle transitions — current candidate — 2027-01-01
+
+- Added POST `/api/v1/requests/[requestId]/transition`; all state changes are named commands, not arbitrary PATCH.
+- Requires positive expectedVersion, valid RequestStatus, non-empty reason and Idempotency-Key.
+- Uses transaction-scoped service command with state-machine validation, optimistic concurrency and atomic audit append.
+- Owner-only status targets (APPROVED, REJECTED, OWNER_ACCEPTANCE, ACCEPTED, CLOSED) require `request:approve`; analyst/owner legal workflow transitions require `request:draft`.
+- Browser tests cover five legal transitions, same-key replay, stale-version 409 and no extra audit on rejected stale write. Exact quota expectations updated. Current exact-head CI required; not yet accepted.
+
+
+## SP-03B request lifecycle transition — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback, request collection/detail, immutable requirement version/owner approval and request lifecycle transition API slice. SP-03B remains IN PROGRESS.**
+
+- Implementation SHA tested: `d8d531ea1f28d279a4877e1ee2f89ae9e944fffe`.
+- PR #21 CI run `53035048482` (CI #174) — **SUCCESS** on that exact SHA; all workflow steps completed successfully.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests (85/85 across 12 files), production build PASS.
+- HTTPS browser markers: bootstrap/recovery; feedback mutation fail-closed without proxy key; global/source quota and invalid-proxy denial; concurrent idempotent feedback; feedback auth/scope/validation/audit; feedback annotations/request links/detail; request/requirements API, owner approval and idempotency; 5 legal request transitions DRAFT→TRIAGE→ANALYSIS→READY_FOR_SPECIFICATION→OWNER_REVIEW→APPROVED; same-key transition replay; stale expectedVersion returns 409 and does not append another audit; JSON body byte limits.
+- PostgreSQL: restricted-role readiness; membership/history guards; owner revocation/audit/demotion; MFA rotation and wrong-key rollback; scoped history and denial counts; retention cleanup and audit preservation; all 26 tables restored; restored-cluster HTTPS MFA login/demotion/logout; SP-03A PostgreSQL workflow invariants PASS; domain integration tests 3/3.
+- Expected database guard rejections (invalid request transition, append-only evidence/history, owner-only, dependency cycle/incomplete dependency, independent reviewer, idempotency retention) are intentional negative tests; no unexpected CI errors.
+- Acceptance is limited to tested API slice and synthetic isolated environment. Work-item lifecycle, request decision/evidence/review/audit read APIs and full role/concurrency/rollback matrix remain OPEN. PR #21 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.

@@ -140,4 +140,26 @@ describe("SP-03A transactional workflow service",()=>{
       AND actor_id=${scope.actorId} AND idempotency_key=${failedKey}`;
     expect(notStored).toBeUndefined();
   },30000);
+
+  it("reclaims an expired idempotency key before comparing payload digests",async()=>{
+    const expiredKey="sp03a-idempotency-expired-001";
+    await db`INSERT INTO hub_idempotency(
+      org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,created_at,expires_at
+    ) VALUES (${scope.orgId},${scope.actorId},${expiredKey},${"test.expired"},${"a".repeat(64)},201,
+      ${db.json({expired:true})}::jsonb,now()-interval '2 days',now()-interval '1 day')`;
+    let calls=0;
+    const result=await executeIdempotent(db,{...scope,idempotencyKey:expiredKey,
+      operation:"test.expired",payload:{value:"new payload"}},async()=>{
+        calls++;
+        return {status:201,body:{created:true}};
+      });
+    expect(result.replayed).toBe(false);
+    expect(result.body).toEqual({created:true});
+    expect(calls).toBe(1);
+    const [stored]=await db`SELECT request_sha256,expires_at FROM hub_idempotency
+      WHERE org_id=${scope.orgId} AND actor_id=${scope.actorId}
+        AND idempotency_key=${expiredKey} AND operation='test.expired'`;
+    expect(stored.request_sha256).not.toBe("a".repeat(64));
+    expect(new Date(stored.expires_at).getTime()).toBeGreaterThan(Date.now());
+  },30000);
 });
