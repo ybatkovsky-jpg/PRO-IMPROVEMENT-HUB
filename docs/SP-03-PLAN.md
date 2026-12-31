@@ -120,3 +120,8 @@ SP-03A implementation and PR #19 remediation are synchronized in PR #17. PR #20'
 ## Parent/child stack synchronization — 2027-01-01
 
 PR #17 now records PR #15's parent-only commit as its second parent at synchronization HEAD `e8a0c3516b97981416132aad472c10e5fe378cfe`; its tree retains the newer SP-03A implementation and docs. PR #20 is closed as superseded after its unique append-only TRUNCATE test correction was ported. CI #114 is historical evidence for `8ff8fd0`, not the corrected/synchronized head. Exact-head CI and mergeability remain OPEN; do not begin SP-03B implementation or claim SP-03A acceptance until both pass.
+
+
+## SP-03A acceptance evidence update — 2027-01-01
+
+PR #17 exact candidate `aab650ef3e96447ded5cd0e6a145aa831436b4d7` passed full CI #121 / run `53024284875`: 78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS browser/security matrix, 26/26 restore and restored MFA. SP-03A is technically accepted with conditions for isolated schema/domain services only. PR #15 CI #119 exposed a stale SQL test fixture in the parent branch (`"fixture"` quoted as an identifier); corrected without weakening checks and undergoing full CI #122. The stacked PR #17 must be synchronized to the corrected parent and pass a fresh exact-head CI before SP-03B implementation proceeds.
