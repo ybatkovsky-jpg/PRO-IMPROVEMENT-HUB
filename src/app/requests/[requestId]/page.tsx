@@ -81,12 +81,12 @@ export default function RequestDetailPage({params}:{params:Promise<{requestId:st
  </div>
  {canDraft&&<form className="workspace-form" onSubmit={saveRequirement}>
   <div className="workspace-form-heading"><div><p className="eyebrow">REQUIREMENT VERSION</p><h2>Сформировать новую версию требований</h2></div></div>
-  <label>Обоснование<textarea required minLength={3} maxLength={4000} value={rationale} onChange={e=>setRationale(e.target.value)} placeholder="Почему нужна эта версия и какие решения она фиксирует?"/></label>
-  <label>Входит в объём · по одному пункту на строку<textarea required value={scopeIn} onChange={e=>setScopeIn(e.target.value)} placeholder="Функциональность или результат, который входит в объём"/></label>
-  <label>Не входит в объём · по одному пункту на строку<textarea value={scopeOut} onChange={e=>setScopeOut(e.target.value)} placeholder="Ограничения и исключения"/></label>
-  <label>Сценарий проверки<textarea required minLength={3} value={scenario} onChange={e=>setScenario(e.target.value)} placeholder="Что именно проверяется?"/></label>
-  <label>Ожидаемый результат<textarea required minLength={3} value={expected} onChange={e=>setExpected(e.target.value)} placeholder="Какой результат считается корректным?"/></label>
-  <label>Метод проверки<input required minLength={3} value={verification} onChange={e=>setVerification(e.target.value)} placeholder="Например: HTTPS browser scenario"/></label>
+  <label>Обоснование<textarea name="rationale" required minLength={3} maxLength={4000} value={rationale} onChange={e=>setRationale(e.target.value)} placeholder="Почему нужна эта версия и какие решения она фиксирует?"/></label>
+  <label>Входит в объём · по одному пункту на строку<textarea name="scopeIn" required value={scopeIn} onChange={e=>setScopeIn(e.target.value)} placeholder="Функциональность или результат, который входит в объём"/></label>
+  <label>Не входит в объём · по одному пункту на строку<textarea name="scopeOut" value={scopeOut} onChange={e=>setScopeOut(e.target.value)} placeholder="Ограничения и исключения"/></label>
+  <label>Сценарий проверки<textarea name="scenario" required minLength={3} value={scenario} onChange={e=>setScenario(e.target.value)} placeholder="Что именно проверяется?"/></label>
+  <label>Ожидаемый результат<textarea name="expectedResult" required minLength={3} value={expected} onChange={e=>setExpected(e.target.value)} placeholder="Какой результат считается корректным?"/></label>
+  <label>Метод проверки<input name="verificationMethod" required minLength={3} value={verification} onChange={e=>setVerification(e.target.value)} placeholder="Например: HTTPS browser scenario"/></label>
   <div className="workspace-form-actions"><span>Критерий UI-01 · обязательный</span><button disabled={busy}>{busy?"Сохранение…":"Сохранить версию требований"}</button></div>
  </form>}
  <div className="workspace-list-heading"><h2>Версии требований · {versions.length}</h2></div>
