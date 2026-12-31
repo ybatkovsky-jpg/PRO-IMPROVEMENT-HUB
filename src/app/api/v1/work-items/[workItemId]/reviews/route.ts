@@ -34,6 +34,10 @@ async function post(request:NextRequest,workItemId:string) {
     return invalidInput(loaded.value,"Review fields are invalid");
   if(b.verdict==="ACCEPTED"&&(!sha(b.reviewedCommitSha)||b.evidenceSnapshot.length===0))
     return invalidInput(loaded.value,"Accepted review requires reviewed commit SHA and evidence snapshot");
+  const verdict=b.verdict as typeof verdicts[number];
+  const findings=JSON.parse(JSON.stringify(b.findings??[]));
+  const evidenceSnapshot=JSON.parse(JSON.stringify(b.evidenceSnapshot));
+  const reviewedCommitSha=b.reviewedCommitSha as string|undefined;
   const key=request.headers.get("idempotency-key")??"";if(!keyPattern.test(key))return invalidInput(loaded.value,"A valid Idempotency-Key header is required");
   try{
     const result=await executeIdempotent(loaded.value.db,{
@@ -42,7 +46,7 @@ async function post(request:NextRequest,workItemId:string) {
     },async tx=>{
       const [row]=await tx`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,findings,evidence_snapshot,reviewed_commit_sha)
         VALUES (${workItemId},${loaded.value.principal.organizationId},${loaded.value.scope.productId},${loaded.value.principal.userId},
-          ${b.verdict},${tx.json(b.findings??[])}::jsonb,${tx.json(b.evidenceSnapshot)}::jsonb,${b.reviewedCommitSha??null}) RETURNING *`;
+          ${verdict},${tx.json(findings)}::jsonb,${tx.json(evidenceSnapshot)}::jsonb,${reviewedCommitSha??null}) RETURNING *`;
       await tx`INSERT INTO hub_audit_event(org_id,product_id,actor_type,actor_id,action,target_type,target_id,after_digest,reason)
         VALUES (${row.org_id},${row.product_id},'USER',${loaded.value.principal.userId},'work_item.review','work_item',${workItemId},${digest(row)},'')`;
       return {status:201,body:{review:row}};
