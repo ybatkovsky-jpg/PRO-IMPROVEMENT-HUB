@@ -11,6 +11,7 @@ import next from "next";
 import { exportHistory } from "./export-history.mjs";
 import { rotate } from "./rotate-mfa.mjs";
 import { issue } from "./issue-access.mjs";
+import { assertIssueAccessTarget, assertRotateMfaTarget, assertRetentionTarget } from "./operator-preflight.mjs";
 
 // Next.js may install an uncaught-exception listener; ensure assertion failures still fail CI.
 process.on("uncaughtException", error => { console.error("Fatal uncaught exception", error); process.exitCode = 1; });
@@ -46,6 +47,11 @@ try {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
   });
   await db.unsafe(await readFile("scripts/provision-retention-role.sql","utf8"));
+  await db`CREATE ROLE hub_ci_operator LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`;
+  await db`GRANT USAGE ON SCHEMA public TO hub_ci_operator`;
+  await db`GRANT SELECT,INSERT,UPDATE,DELETE ON hub_organization,hub_account,hub_membership,hub_activation,hub_operator_event TO hub_ci_operator`;
+  await db`GRANT DELETE ON hub_session TO hub_ci_operator`;
+  await db`GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO hub_ci_operator`;
   await db`CREATE ROLE hub_ci_retention LOGIN PASSWORD 'disposable' NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT`;
   await db`GRANT hub_retention_operator TO hub_ci_retention`;
   const retentionRuntime = new URL(url);
@@ -95,6 +101,17 @@ try {
   await readiness(503);
   delete process.env.HUB_PROXY_REQUIRED;
   await readiness(200);
+  // Production must require the proxy even if the operator forgot the env flag
+  // or explicitly set false. Direct mode is never a production fallback.
+  delete process.env.HUB_PROXY_KEY;
+  process.env.HUB_PROXY_REQUIRED = "false";
+  await readiness(503);
+  assert.equal((await page.request.post(origin + "/api/session",{data:{}})).status(),503);
+  delete process.env.HUB_PROXY_REQUIRED;
+  await readiness(503);
+  process.env.HUB_PROXY_KEY = proxyKey;
+  await readiness(200);
+  console.log("Production proxy-required default and no-direct-fallback PASS");
   console.log("Required proxy mode readiness and POST fail-closed matrix PASS");
   await db`REVOKE INSERT ON hub_owner_event FROM hub_ci_web`;
   await readiness(503);
@@ -142,11 +159,47 @@ try {
   }
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
+  const oversizedStatuses = await page.evaluate(async () => {
+    const body = "x".repeat(16 * 1024 + 1);
+    const statuses = [];
+    for (const path of ["/api/session","/api/access","/api/owner"]) {
+      const response = await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body});
+      statuses.push(response.status);
+    }
+    return statuses;
+  });
+  assert.deepEqual(oversizedStatuses,[413,413,413]);
+  console.log("JSON POST body byte limits on session/access/owner PASS");
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='recover'`).length,1);
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
   const web = postgres(runtime.href,{max:1});
+  const operatorRuntime = new URL(url);
+  operatorRuntime.username = "hub_ci_operator";
+  operatorRuntime.password = "disposable";
+  const operatorDb = postgres(operatorRuntime.href,{max:1});
+  const operatorEnv = {
+    HUB_OPERATOR_CONFIRM_DB:"hub_test",
+    HUB_OPERATOR_CONFIRM:"PRO-IMPROVEMENT-HUB:hub_test",
+  };
+  try {
+    assert.equal(await assertIssueAccessTarget(operatorDb,operatorEnv),true);
+    assert.equal(await assertRotateMfaTarget(operatorDb,operatorEnv),true);
+    await assert.rejects(assertIssueAccessTarget(db,operatorEnv));
+    await assert.rejects(assertRotateMfaTarget(db,operatorEnv));
+    await assert.rejects(assertIssueAccessTarget(web,operatorEnv));
+    await assert.rejects(assertRotateMfaTarget(web,operatorEnv));
+    await operatorDb.begin(async tx => {
+      await tx`LOCK TABLE hub_account,hub_activation,hub_session IN ACCESS EXCLUSIVE MODE`;
+    });
+    await assert.rejects(assertIssueAccessTarget(operatorDb,{...operatorEnv,HUB_OPERATOR_CONFIRM_DB:"wrong"}));
+    console.log("Operator CLI database identity, role and confirmation preflight PASS");
+  } finally { await operatorDb.end(); }
+  assert.equal(await assertRetentionTarget(cleanupDb,operatorEnv),true);
+  await assert.rejects(assertRetentionTarget(db,operatorEnv));
+  await assert.rejects(assertRetentionTarget(web,operatorEnv));
+  console.log("Retention CLI restricted-role and target preflight PASS");
   const denied = promise => assert.rejects(Promise.resolve(promise),{code:"42501"});
   try {
     await denied(web`DELETE FROM hub_source_window`);
@@ -249,6 +302,9 @@ try {
       env:{...childEnv,...restoreCredentials,CI_RESTORE_ORG:org,HUB_SESSION_KEY:randomBytes(32).toString("hex")},
     });
   }
+} catch (error) {
+  console.error("HTTPS access acceptance failed",error);
+  process.exitCode = 1;
 } finally {
   await browser?.close();
   server?.close();

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { service } from "@/security/session-service";
 import { config } from "@/security/access-db";
 import { ownerPanel } from "@/security/owner";
+import { readJsonBody } from "@/security/request-body";
 
 async function handle(request: NextRequest) {
   const reply = (status: number, data: unknown = {}) => NextResponse.json(data,
@@ -16,8 +17,10 @@ async function handle(request: NextRequest) {
     let command;
     if (request.method === "POST") {
       if (request.headers.get("origin") !== process.env.HUB_ORIGIN) return reply(403);
-      if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return reply(415);
-      const body = await request.json().catch(() => null);
+      if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return reply(415);
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok) return reply(parsed.status);
+      const body = parsed.value;
       if (!body || typeof body !== "object" || Array.isArray(body)) return reply(400);
       command = body as Record<string, unknown>;
     }

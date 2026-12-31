@@ -110,3 +110,41 @@
 - Restore to separate PostgreSQL 16: 12/12 tables; restored-cluster HTTPS MFA login, demotion and logout: PASS.
 
 CI #67 is the current evidence for the SP-02J branch head. CI #62 remains explicitly excluded due to the logged AssertionError.
+
+
+## SP-02K — лимит размера JSON и безопасные операторские команды
+
+- Все три POST-маршрута (`/api/session`, `/api/access`, `/api/owner`) используют общий потоковый JSON reader с пределом 16 KiB. Проверяется Content-Length до чтения и фактический размер потока; oversized → HTTP 413, malformed/invalid UTF-8 → 400.
+- Для внешнего периметра всё равно требуется такой же или меньший body-size cap на reverse proxy/WAF: приложение не заменяет ingress limit.
+- `issue-access.mjs` и `rotate-mfa.mjs` требуют точного имени БД и подтверждения `PRO-IMPROVEMENT-HUB:<db>`; дополнительно проверяют primary, non-superuser и необходимые права текущей роли.
+- Тесты должны покрывать три HTTP маршрута, declared/streamed oversized body, malformed JSON, invalid UTF-8 и отказ CLI на неправильной БД/роли/подтверждении.
+
+
+## SP-02K CI remediation note
+
+CI #73 validated the DB-backed operator preflight, including that the authorized non-superuser role can lock the target tables and that superuser/web roles or a mismatched DB confirmation are rejected. The run failed later during restore because the dump included ACL entries for the new disposable `hub_ci_operator` role, which the restore target had not created. The restore setup now provisions that role before `pg_restore`. CI #73 is not a pass; the corrected run is required.
+
+
+## SP-02K retention operator hardening
+
+The retention CLI requires an interactive TTY, explicit database confirmation and a non-superuser primary role that is a member of `hub_retention_operator`. Preflight verifies SELECT/DELETE on the three telemetry tables and rejects DELETE access to account and audit tables. The direct `retention(db,...)` function remains available to tests; the executable CLI is guarded. CI verifies the dedicated retention login passes and web/superuser roles are rejected.
+
+
+## Production default — fail-closed proxy requirement
+
+A second-pass review found that an omitted `HUB_PROXY_REQUIRED` could leave a production process in direct mode. The production resolver now forces required proxy mode regardless of an unset or explicitly false environment flag. With `NODE_ENV=production`, missing/invalid `HUB_PROXY_KEY` blocks readiness and guarded POST requests; direct mode is only available outside production. HTTPS Chrome verifies missing key with unset and false flags both returns 503, and restoring a valid key returns readiness 200. This is a mandatory security invariant, not an operator convention.
+
+
+## Invalid proxy-mode environment values
+
+A follow-up CI exposed that production forcing `required=true` could mask an explicitly invalid `HUB_PROXY_REQUIRED` value when a key was present. The resolver now rejects any explicit value other than `true` or `false` in every environment. Production still forces `true` when unset or false. CI #77 exposed this mismatch; it is not acceptance evidence. The corrected full CI must pass all proxy configuration permutations.
+
+
+## Child-process failure propagation
+
+The restored-cluster login harness now catches assertion and runtime errors explicitly, records a non-zero process exit after cleanup, and the parent browser harness also catches failures and sets a non-zero exit code. This closes the Next.js uncaught-exception listener false-success path seen in CI #78. CI #79 validates the signed-proxy restored login; the next full run validates explicit catch/exit propagation.
+
+
+## SP-02K production proxy default and restore harness
+
+Production always requires trusted proxy mode, even when `HUB_PROXY_REQUIRED` is unset or false. Explicit invalid values are rejected in all environments. The restored-cluster login harness simulates the trusted proxy with a disposable HMAC-signed request; it does not bypass the production proxy gate. CI #80 confirms the full scenario and failure propagation.

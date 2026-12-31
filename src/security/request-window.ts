@@ -19,8 +19,13 @@ export function proxyModeValid(
 
 export function proxyConfigured(
   key = process.env.HUB_PROXY_KEY,
-  required = process.env.HUB_PROXY_REQUIRED,
 ) {
+  const configured = process.env.HUB_PROXY_REQUIRED;
+  // A malformed explicit value is a configuration error in every environment.
+  if (configured !== undefined && configured !== "true" && configured !== "false") return false;
+  // Public production deployments must never silently fall back to direct mode,
+  // even when the flag is missing or explicitly set to false.
+  const required = process.env.NODE_ENV === "production" ? "true" : configured;
   return proxyModeValid(key, required, process.env.HUB_SESSION_KEY, process.env.HUB_MFA_KEY);
 }
 

@@ -32,3 +32,21 @@ Node 22, npm ci, PostgreSQL 16. На пустую базу применить db
 POST login/access/owner допускают соответственно 60/30/180 запросов за календарную минуту на всю установку. Сверх лимита возвращается 429. В hub_request_window считаются ответы 4xx, включая 429. Счётчики не содержат тел запросов. Это агрегаты, без атрибуции отдельного отказа. GET и DELETE этим лимитом не охвачены. Перед внешним доступом нужны лимиты по источнику на доверенном прокси, проверка поведения на границе минут и независимое ревью. Общая квота может быть исчерпана одним клиентом.
 
 Автоудаление отключено. До пилота согласовать сроки хранения журналов, выгрузок и копий, разграничить права оператора и сервиса, проверить восстановление из копии. Для контроля объёма использовать pg_total_relation_size и минимальную дату по каждой таблице. Проверить отклонённые запросы по минутам и маршрутам, рост таблиц и ошибки экспорта.
+
+
+## SP-02K — безопасный запуск операторских CLI
+
+Перед запуском `issue-access.mjs` или `rotate-mfa.mjs` оператор обязан задать:
+- `HUB_OPERATOR_CONFIRM_DB` — точное имя целевой базы из PostgreSQL `current_database()`;
+- `HUB_OPERATOR_CONFIRM=PRO-IMPROVEMENT-HUB:<имя_базы>`.
+
+CLI самостоятельно проверяет имя БД, что соединение ведёт на primary, текущая роль не является superuser и имеет необходимые права на журнал оператора и затрагиваемые таблицы. Без совпадения всех условий команда завершается до изменения данных. TTY/флаг `--offline` остаются дополнительными, но не единственными защитами. Не задавать подтверждение через shell history; использовать отдельную интерактивную сессию и секрет-хранилище.
+
+
+## SP-02K — operator CLI target guard
+
+Direct CLI entry points for `issue-access.mjs`, `rotate-mfa.mjs` and `retention.mjs` require an interactive TTY; MFA rotation also requires `--offline`. Before execution, set:
+- `HUB_OPERATOR_CONFIRM_DB` to the exact PostgreSQL `current_database()`;
+- `HUB_OPERATOR_CONFIRM=PRO-IMPROVEMENT-HUB:<database>`.
+
+The scripts verify primary (not standby), non-superuser and exact table privileges. Retention additionally requires a dedicated login that is a member of `hub_retention_operator`, with SELECT/DELETE only on the three telemetry tables and no DELETE on accounts or either audit history. Web and superuser roles are rejected. This is a target-error guard, not a substitute for production change approval or secrets management.

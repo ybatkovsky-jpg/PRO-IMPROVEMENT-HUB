@@ -114,3 +114,62 @@ All implementation PRs #6–13 remain open Draft, stacked in order and mergeable
 - #13 SP-02J: final proxy-required hardening candidate 513cfd7; CI #67 / run 53008422480 SUCCESS, 57/57 tests, zero npm audit findings, HTTPS Chrome, restricted database role, retention/audit preservation, 12/12 restore tables and MFA login after restore.
 
 No formal PR reviews or inline review threads are recorded on #6–13. CI success is implementation evidence, not independent security acceptance. Do not merge the stack or enable a live pilot until an independent reviewer signs off and owner approves the operational gates. See `docs/SP-02C-J-STACK-REVIEW.md`.
+
+
+## SP-02K — operational hardening (draft PR #14)
+- Stream-bounded JSON request bodies (16 KiB) on session/access/owner POST endpoints; HTTP 413 on oversize.
+- Operator CLI target preflight: exact database confirmation, primary-only, non-superuser, and table privilege checks for issue-access and MFA rotation.
+- HTTPS Chrome and unit tests required before acceptance. No production migration, merge, or deployment.
+
+
+## SP-02K — current evidence and remediation
+- CI #71 on 293c0f passed: 68/68 tests, body-size checks on all three POST routes, operator target preflight, lint/typecheck/build, HTTPS Chrome and restore. This was before DB-backed preflight was added.
+- CI #73 on ff0fe failed during cross-cluster restore because the disposable dump contained ACLs for newly added `hub_ci_operator`, but the restore cluster did not provision that role before `pg_restore`. Operator preflight itself passed, including DB/role/confirmation checks and ACCESS EXCLUSIVE table-lock privilege.
+- Remediation: provision `hub_ci_operator` in the isolated restore cluster before restoring the dump. New CI run required; CI #73 is not acceptance evidence.
+
+
+## SP-02K retention CLI gate
+- The executable retention CLI now requires interactive confirmation of the exact database and a dedicated non-superuser member of `hub_retention_operator`; the role must have SELECT/DELETE only on telemetry tables and no DELETE on accounts or audit histories.
+- CI browser harness verifies the retention role passes and web/superuser roles are rejected. The helper-level function remains directly testable without invoking the CLI.
+- CI #73 remains a failed historical run. Restore role setup was corrected in e914f94; full CI after that change is still required.
+
+
+## SP-02K production proxy default
+- Independent second-pass review found that `HUB_PROXY_REQUIRED` omitted in production could allow direct mode. `proxyConfigured` now forces required mode whenever `NODE_ENV=production`, ignoring an unset or false override.
+- HTTPS Chrome matrix must prove: production + missing key + unset flag → readiness/POST 503; production + missing key + explicit false → 503; valid key → 200. Direct mode remains a non-production development/test option.
+- Previous CI #76 does not include this latest fix; a new full CI is mandatory.
+
+
+## SP-02K proxy-mode validation remediation
+- CI #77 failed in HTTPS Chrome because an invalid explicit `HUB_PROXY_REQUIRED` value was masked by the production forced-required default when a valid key existed. This is a configuration-validation defect; CI #77 is not a pass.
+- Resolver now rejects explicit values other than `true` or `false` in all environments; production still forces required=true when the flag is absent or false. Full CI rerun required.
+
+
+## SP-02K CI failure propagation hardening
+- Added explicit catch/finally paths to both the restored-cluster login child and parent HTTPS browser harness. Assertion/runtime failures now set process.exitCode=1 after resource cleanup rather than relying on Next.js uncaughtException listeners.
+- CI #78 is excluded; CI #79 is running on the signed-proxy restore harness. New CI after this change is required to verify non-zero failure propagation and successful restored login.
+
+
+## SP-02K — final evidence and current decision
+
+- Final code candidate: `416d15b3db0158309006468dc12ae076133f37f3`.
+- CI #80 / run 53012886408 — SUCCESS: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build; HTTPS Chrome production proxy-required matrix; JSON 16 KiB limits on all three POST routes; database-backed operator and retention CLI preflight; retention/audit preservation; 12/12 restore tables; restored-cluster HTTPS MFA login, demotion and logout.
+- CI #76 was green before production proxy default was enforced. CI #77 exposed invalid-mode masking; CI #78 exposed a restored-login harness that bypassed the production proxy and a false-green assertion. Both are excluded from acceptance evidence. CI #79 passed signed-proxy restored login. CI #80 adds explicit catch/finally failure propagation and passes without assertion errors.
+- PR #14 remains Draft, stacked on PR #13. No merge, production migration or deployment. Independent security review and owner approval remain required.
+
+
+## SP-02K — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated technical prototype only.**
+
+- Code candidate: `416d15b3db0158309006468dc12ae076133f37f3`.
+- Documentation/PR head before this closure record: `77c188d1bf81478167f574816a68fc0bd6aee106`.
+- CI #80 / run 53012886408 on code candidate: SUCCESS.
+- CI #81 / run 53013471288 on documentation head: SUCCESS.
+- Both full runs: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build PASS; HTTPS Chrome PASS; production proxy-required/no-direct-fallback matrix PASS; JSON body cap 16 KiB on session/access/owner PASS; DB-backed operator and retention CLI preflight PASS; retention preview/cleanup and audit preservation PASS; 12/12 restored tables; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- CI #73, #77 and #78 are excluded from acceptance evidence for the documented restore-role, invalid-proxy-config and false-green restore-harness defects. Their remediations are covered by CI #79/#80/#81.
+- PR #14 remains Draft and stacked on #13. No merge, production migration, live credentials or deployment.
+
+**External gate (does not block isolated engineering):** independent external security review of PR #6–14, including source/proxy trust boundary, key custody/rotation, database privileges, restore and operational controls. No independent external sign-off is currently recorded. The review must be completed before operational pilot/merge/release; implementation of isolated follow-up packages may continue.
+
+**Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
