@@ -39,19 +39,24 @@ async function appendAudit(tx:Sql,input:AuditShape) {
   )`;
 }
 
+export async function createFeedbackInTransaction(tx:Sql,input:ActorScope & {
+  sourceType:"MANUAL"|"WEB"|"EMAIL"|"IMPORT"|"INTEGRATION";
+  originalText:string; sourceMetadata?:Record<string,unknown>;
+}) {
+  const [row]=await tx`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,source_metadata)
+    SELECT ${input.orgId},${input.productId},${input.sourceType},${input.originalText},${input.actorId},${tx.json(toJsonValue(input.sourceMetadata??{}))}::jsonb
+    WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
+    RETURNING *`;
+  if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
+  await appendAudit(tx,{...input,action:"feedback.create",targetType:"feedback",targetId:row.id,after:row});
+  return row;
+}
+
 export async function createFeedback(db:Sql,input:ActorScope & {
   sourceType:"MANUAL"|"WEB"|"EMAIL"|"IMPORT"|"INTEGRATION";
   originalText:string; sourceMetadata?:Record<string,unknown>;
 }) {
-  return db.begin(async tx=>{
-    const [row]=await tx`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,source_metadata)
-      SELECT ${input.orgId},${input.productId},${input.sourceType},${input.originalText},${input.actorId},${tx.json(toJsonValue(input.sourceMetadata??{}))}::jsonb
-      WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
-      RETURNING *`;
-    if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
-    await appendAudit(tx,{...input,action:"feedback.create",targetType:"feedback",targetId:row.id,after:row});
-    return row;
-  });
+  return db.begin(tx=>createFeedbackInTransaction(tx,input));
 }
 
 export async function createRequest(db:Sql,input:ActorScope & {

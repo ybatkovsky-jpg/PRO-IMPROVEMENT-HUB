@@ -358,3 +358,10 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - `executeIdempotent` uses a transaction-scoped advisory lock to serialize the idempotency tuple. Removed unnecessary `FOR UPDATE` from the row lookup because `hub_ci_web` intentionally has no UPDATE privilege on `hub_idempotency`; this preserves least privilege and does not weaken concurrency protection.
 - Unique constraint remains the final race guard. Expired-key deletion remains restricted by the DB trigger. Browser harness explicitly asserts `has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') = false` and then exercises idempotent API create/replay/conflict through the restricted runtime role.
 - Full CI on the corrected exact HEAD is required.
+
+
+## SP-03B CI #139 — idempotent feedback transaction correction — 2027-01-01
+
+- Exact PR #21 HEAD `ee6b1be478b3bf293559404da570aff4fd1a4008`; CI #139 / run `53029023860` — FAILURE at first feedback POST (HTTP 503). Audit/lint/typecheck/unit/build passed. The idempotency helper used an outer transaction and called `createFeedback`, which opened a nested transaction.
+- Refactored to expose `createFeedbackInTransaction(tx, input)`. The ordinary service wrapper retains its own transaction; the idempotent API passes its transaction directly, keeping feedback row, audit and idempotency response atomic without nested transaction boundaries.
+- Typed WorkflowError responses map to 409; unexpected failures remain generic 503. CI-only diagnostics emit sanitized error metadata, not request payloads/secrets. Full CI on the corrected exact HEAD is required.

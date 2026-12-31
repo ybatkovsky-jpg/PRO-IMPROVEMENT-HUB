@@ -123,3 +123,8 @@ Feedback POST now requires a bounded `Idempotency-Key`, stores the result and au
 ## Least-privilege idempotency correction — 2027-01-01
 
 The API runtime role has SELECT/INSERT/DELETE on `hub_idempotency` but intentionally no UPDATE privilege; the database trigger rejects mutation of unexpired keys. `executeIdempotent` already acquires a transaction-scoped advisory lock keyed by organization, actor, idempotency key and operation, which serializes concurrent uses. Removed the unnecessary `SELECT FOR UPDATE` so the API does not require UPDATE privilege. Unique constraint remains the final race guard; expired-key DELETE remains protected by the database trigger. Browser harness now asserts the runtime role has no UPDATE privilege and still completes create/replay/conflict successfully. Full CI rerun required.
+
+
+## CI #139 failure analysis and transaction-boundary correction — 2027-01-01
+
+CI #139 passed audit, lint, typecheck, unit tests and production build but the first idempotent feedback POST returned 503. The route wrapped `executeIdempotent` in an outer transaction and called `createFeedback`, which itself opened another transaction. To make the transaction boundary explicit and avoid nested transaction semantics, the domain service now exposes `createFeedbackInTransaction(tx, input)`; the ordinary service wrapper still opens its own transaction, while the idempotent route writes feedback and audit directly through the caller's transaction. The idempotency record is inserted in that same outer transaction. The route maps typed WorkflowError values to 409 and emits only sanitized error name/code/message to CI logs for unexpected failures; production responses remain generic 503. Full CI rerun required.

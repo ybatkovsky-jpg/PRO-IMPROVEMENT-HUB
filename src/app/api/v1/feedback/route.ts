@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { guarded } from "@/security/request-window";
-import { createFeedback, executeIdempotent } from "@/domain/workflow-service";
+import { createFeedbackInTransaction, executeIdempotent } from "@/domain/workflow-service";
 import { WorkflowError } from "@/domain/workflow";
 import {
   apiError, apiSuccess, authenticateApi, authorizeProduct, hasOnlyKeys,
@@ -63,7 +63,7 @@ async function post(request: NextRequest) {
       operation:"feedback.create",
       payload:{productId:access.value.productId,sourceType,originalText:originalText.trim(),sourceMetadata},
     },async tx => {
-      const item = await createFeedback(tx,{
+      const item = await createFeedbackInTransaction(tx,{
         orgId:auth.value.principal.organizationId,
         productId:access.value.productId,
         actorId:auth.value.principal.userId,
@@ -75,8 +75,15 @@ async function post(request: NextRequest) {
     });
     return apiSuccess(auth.value,result.status,result.body);
   } catch (error) {
-    if (error instanceof WorkflowError && error.code === "IDEMPOTENCY_CONFLICT") {
-      return apiError(auth.value.requestId,409,"IDEMPOTENCY_CONFLICT",error.message);
+    if (error instanceof WorkflowError) {
+      return apiError(auth.value.requestId,409,error.code,error.message);
+    }
+    if (process.env.CI) {
+      const detail = error && typeof error === "object"
+        ? { name: "name" in error ? String(error.name) : "Error", code: "code" in error ? String(error.code) : "unknown",
+            message: "message" in error ? String(error.message) : "unknown" }
+        : { name: "UnknownError" };
+      console.error("Feedback API mutation failed",detail);
     }
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
   }
