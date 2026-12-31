@@ -13,7 +13,7 @@
 
 ## Текущий этап
 
-SP-02K — ограничение JSON-запросов и защита операторских CLI, Draft PR #14. CI #80 passed (68/68 tests, zero npm audit findings, HTTPS Chrome, restricted operator/retention roles, 12/12 restore and fresh MFA login). Production не затрагивается; независимая проверка и решение владельца ожидаются. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
+SP-02L — реализация доверенной reverse-proxy границы, псевдонимизация источника и безопасная ротация HMAC-ключей. Draft PR #15 stacked on SP-02K / PR #14; implementation in progress. SP-02K technical verdict: ACCEPTED WITH CONDITIONS. Production не затрагивается. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
 
 ## Требования
 

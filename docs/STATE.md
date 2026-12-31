@@ -173,3 +173,12 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 **External gate (does not block isolated engineering):** independent external security review of PR #6–14, including source/proxy trust boundary, key custody/rotation, database privileges, restore and operational controls. No independent external sign-off is currently recorded. The review must be completed before operational pilot/merge/release; implementation of isolated follow-up packages may continue.
 
 **Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
+
+
+## SP-02L — trusted proxy boundary and key lifecycle (IN PROGRESS)
+
+- Branch: `spike/sp-02l-trusted-proxy-key-rotation`, based on SP-02K closure commit `5249b974e3a712bd7b506e2e7417eaba0fd4b29b`.
+- Draft PR will be stacked on SP-02K / PR #14.
+- Goal: close the remaining code-level trust-boundary gap without claiming an actual perimeter deployment.
+- External security review remains a separate release gate; this package is isolated and synthetic only.
+- Acceptance criteria are defined in `docs/SP-02L.md`. No production, main or live credentials.
