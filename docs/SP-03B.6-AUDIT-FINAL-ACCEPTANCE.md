@@ -1,6 +1,6 @@
 # SP-03B.6 — Audit read API and final owner acceptance
 
-Status: Draft implementation; child PR #30 stacked on PR #29.
+Status: Draft implementation; child PR #31 stacked on PR #29.
 Synthetic PostgreSQL and HTTPS browser acceptance only.
 
 ## Scope
