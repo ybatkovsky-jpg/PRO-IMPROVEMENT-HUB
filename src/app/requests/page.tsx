@@ -17,7 +17,7 @@ export default function RequestsPage(){
     const response=await fetch("/api/v1/requests?productId="+encodeURIComponent(id),{cache:"no-store"});
     if(response.status===401){location.assign("/login");return;}
     if(!response.ok)throw Error(response.status===403?"Нет прав на просмотр запросов.":"Не удалось загрузить запросы.");
-    const body=await response.json();setItems(body.items??[]);
+    const body=(await response.json()).data;setItems(body.items??[]);
   }
   useEffect(()=>{
     const controller=new AbortController();
