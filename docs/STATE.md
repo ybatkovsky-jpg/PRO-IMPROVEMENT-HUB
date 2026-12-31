@@ -326,3 +326,19 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
 - Added canonical migration `db/009-feedback-rate-limit.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. The browser harness applies migration 009, maps the versioned URL path to the signed proxy route, verifies invalid HMAC denial and global/source counters. Unit tests prove missing production proxy key fails closed.
 - CI #130 is excluded; full CI on the corrected exact HEAD is required before SP-03B slice acceptance.
+
+
+## SP-03B feedback vertical slice — technical acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — feedback GET/POST slice only, isolated synthetic prototype.**
+
+- Exact PR #21 candidate HEAD: `05b7fde3eaee46f664bc59d254302940be146d7b`.
+- CI #135 / run `53027881162` — SUCCESS on that exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS.
+- Unit suite: 85/85 tests across 12 files, including production proxy-required configuration tests.
+- HTTPS browser markers PASS: bootstrap/recovery, feedback create/list, session-derived auth, unauthenticated 401, cross-tenant product 404, forged-scope 400, invalid HMAC 403, missing production proxy key 503, global/source quota counters, 16 KiB body limits, operator/retention preflight, membership/history guards, role grant/revoke, session revocation, MFA rotation/rollback, scoped history, retention and audit preservation.
+- PostgreSQL workflow invariants PASS; service integration suite 2/2 PASS.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- Migration `db/009-feedback-rate-limit.sql` extends only the feedback route allowlists for existing bounded quota/denial tables; limits and retention semantics are unchanged.
+- This acceptance covers only feedback GET/POST and shared API security helpers. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit API families remain OPEN. Idempotency must be wired into each mutation and tested at API level before those endpoints are accepted.
+- PR #21 remains Draft and mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.

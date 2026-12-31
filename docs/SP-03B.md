@@ -100,3 +100,14 @@ Added migration `db/009-feedback-api-quotas.sql` to extend the existing route al
 The synchronized branch's CI #130 passed dependency audit, lint, typecheck, unit tests and production build. The HTTPS browser step failed on the first feedback POST: the existing `hub_request_window_route_check` rejected route `feedback`, so the shared quota middleware correctly failed closed with HTTP 503. This exposed a schema allowlist omission, not an API authorization defect.
 
 Added migration `db/009-feedback-rate-limit.sql` to extend the existing route allowlists on `hub_request_window`, `hub_source_window` and `hub_denial` with `feedback`. Existing global/per-source limits, counters, denial aggregation and retention behavior are unchanged. The browser harness maps the URL pathname (including query strings) to the signed proxy route, verifies valid source accounting, rejects an invalid HMAC with 403, and confirms production proxy configuration fails closed when the key is absent. Full CI rerun required.
+
+
+## Feedback vertical slice — current technical acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback GET/POST and shared API boundary only.**
+
+Exact PR #21 HEAD `05b7fde3eaee46f664bc59d254302940be146d7b`; CI #135 / run `53027881162` — SUCCESS. Audit 0; lint/typecheck/build PASS; 85/85 unit tests across 12 files; PostgreSQL workflow invariants PASS; service integration 2/2; HTTPS Chrome/security matrix PASS; 26/26 restore tables and restored MFA login/demotion/logout PASS.
+
+Feedback-specific verified markers: create/list, authenticated principal, unauthenticated 401, cross-tenant 404, forged body scope 400, invalid proxy HMAC 403, missing production proxy key 503, global/per-source quota accounting, append-only audit path and strict input validation. Migration `009-feedback-rate-limit.sql` extends the existing route allowlists only; quotas are unchanged.
+
+This does not accept the rest of SP-03B. Feedback annotations/links, requests, requirements, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs remain OPEN. API-level idempotency, expired-key reclamation and replay/rollback proof remain mandatory. No production exposure or release is authorized.
