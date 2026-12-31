@@ -72,9 +72,12 @@ async function post(request:NextRequest,requestId:string) {
   if(!isRecord(parsed.value)||!hasOnlyKeys(parsed.value,["rationale","scopeIn","scopeOut","assumptions","openQuestions","risk","criteria"]))
     return invalidInput(loaded.value,"Requirement body contains unsupported fields");
   const body=parsed.value;
-  if(typeof body.rationale!=="string" || body.rationale.trim().length<3 || body.rationale.length>4000 ||
-    !stringArray(body.scopeIn,100,1000) || !Array.isArray(body.scopeOut) ||
-    !(body.scopeOut.length===0 || stringArray(body.scopeOut,100,1000)) ||
+  const rationale=body.rationale;
+  const scopeIn=body.scopeIn;
+  const scopeOut=body.scopeOut;
+  if(typeof rationale!=="string" || rationale.trim().length<3 || rationale.length>4000 ||
+    !stringArray(scopeIn,100,1000) || !Array.isArray(scopeOut) ||
+    !(scopeOut.length===0 || stringArray(scopeOut,100,1000)) ||
     (body.assumptions!==undefined && !(Array.isArray(body.assumptions) && (body.assumptions.length===0 || stringArray(body.assumptions,100,1000)))) ||
     (body.openQuestions!==undefined && !(Array.isArray(body.openQuestions) && (body.openQuestions.length===0 || stringArray(body.openQuestions,100,1000)))) ||
     (body.risk!==undefined && !isRecord(body.risk)) ||
@@ -93,8 +96,8 @@ async function post(request:NextRequest,requestId:string) {
     },async tx=>{
       const item=await createRequirementVersionInTransaction(tx,{
         orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
-        actorId:loaded.value.principal.userId,requestId,rationale:body.rationale.trim(),
-        scopeIn:body.scopeIn.map((x:string)=>x.trim()),scopeOut:(body.scopeOut as string[]).map(x=>x.trim()),
+        actorId:loaded.value.principal.userId,requestId,rationale:rationale.trim(),
+        scopeIn:scopeIn.map(x=>x.trim()),scopeOut:(scopeOut as string[]).map(x=>x.trim()),
         assumptions:((body.assumptions??[]) as string[]).map(x=>x.trim()),
         openQuestions:((body.openQuestions??[]) as string[]).map(x=>x.trim()),
         risk:(body.risk??{}) as Record<string,unknown>,
