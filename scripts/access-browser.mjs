@@ -41,7 +41,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-request-api-rate-limit"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -70,7 +70,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback"}[pathname];
+    const route = {"/api/access":"access","/api/session":"login","/api/owner":"owner","/api/v1/feedback":"feedback","/api/v1/requests":"request"}[pathname];
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
@@ -190,6 +190,35 @@ try {
   const [feedbackAuditCount] = await db`SELECT count(*)::int AS total FROM hub_audit_event
     WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.create'`;
   assert.equal(Number(feedbackAuditCount.total),1);
+  const requestApiOrigin = origin + "/api/v1/requests?productId=" + apiProduct.id;
+  const requestBody = {requestKey:"REQ-BROWSER-001",title:"Browser API request",problem:"Verify request API boundary",desiredOutcome:"Create one scoped request",priority:"HIGH"};
+  const requestHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-create-browser-0001"};
+  const requestCreate = await page.request.post(requestApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestCreate.status(),201);
+  const requestPayload = await requestCreate.json();
+  assert.equal(requestPayload.data.item.request_key,"REQ-BROWSER-001");
+  const requestReplay = await page.request.post(requestApiOrigin,{data:requestBody,headers:requestHeaders});
+  assert.equal(requestReplay.status(),201);
+  assert.equal((await requestReplay.json()).data.item.id,requestPayload.data.item.id);
+  const requestConflict = await page.request.post(requestApiOrigin,{
+    data:{...requestBody,title:"Changed title"},headers:requestHeaders,
+  });
+  assert.equal(requestConflict.status(),409);
+  const requestList = await page.request.get(requestApiOrigin);
+  assert.equal(requestList.status(),200);
+  assert.equal((await requestList.json()).data.items.length,1);
+  const [requestAuditCount] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='request.create'`;
+  assert.equal(Number(requestAuditCount.total),1);
+  const forgedRequestScope = await page.request.post(requestApiOrigin,{
+    data:{...requestBody,orgId:second.organizationId},headers:{...requestHeaders,"Idempotency-Key":"request-forged-scope-0001"},
+  });
+  assert.equal(forgedRequestScope.status(),400);
+  const foreignRequestList = await page.request.get(origin + "/api/v1/requests?productId=" + foreignProduct.id);
+  assert.equal(foreignRequestList.status(),404);
+  const [requestWindow] = await db`SELECT sum(attempts)::int AS attempts FROM hub_request_window WHERE route='request'`;
+  assert.equal(Number(requestWindow.attempts),4);
+  console.log("SP-03B request API create/replay/conflict/list, tenant scope and atomic audit PASS");
   const proxyKeyForFeedback = process.env.HUB_PROXY_KEY;
   delete process.env.HUB_PROXY_KEY;
   process.env.HUB_PROXY_REQUIRED = "true";

@@ -381,3 +381,12 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Restore: 26/26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS. PostgreSQL workflow invariants PASS.
 - This acceptance covers only feedback GET/POST and idempotency helper usage in feedback creation. Concurrent API duplicate submission, annotations/links, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN.
 - PR #21 remains Draft/mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B.1 — request collection API — IN PROGRESS — 2027-01-01
+
+- Draft PR #22 branch `spike/sp-03b-request-api`, based on PR #21 accepted feedback slice.
+- Implemented request collection GET/POST route and `createRequestInTransaction` so request, audit and idempotency result can share one transaction.
+- Added quota route `request` (120/min global, 40/min per trusted source) and migration `010-request-api-rate-limit.sql`; existing feedback/login/access/owner limits unchanged.
+- Browser CI includes create/replay/changed-payload conflict/list, exactly one request audit row, forged scope rejection and cross-tenant 404. Exact-head full CI pending.
+- No main/production changes. SP-03B overall remains IN PROGRESS.

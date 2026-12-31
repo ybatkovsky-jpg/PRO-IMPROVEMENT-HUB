@@ -59,21 +59,26 @@ export async function createFeedback(db:Sql,input:ActorScope & {
   return db.begin(tx=>createFeedbackInTransaction(tx,input));
 }
 
+export async function createRequestInTransaction(tx:Sql,input:ActorScope & {
+  requestKey:string; title:string; problem:string; desiredOutcome:string;
+  priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
+}) {
+  const [row]=await tx`INSERT INTO hub_improvement_request(
+    org_id,product_id,request_key,title,problem,desired_outcome,priority,created_by
+  ) SELECT ${input.orgId},${input.productId},${input.requestKey},${input.title},${input.problem},
+    ${input.desiredOutcome},${input.priority??"NORMAL"},${input.actorId}
+    WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
+    RETURNING *`;
+  if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
+  await appendAudit(tx,{...input,action:"request.create",targetType:"request",targetId:row.id,after:row});
+  return row;
+}
+
 export async function createRequest(db:Sql,input:ActorScope & {
   requestKey:string; title:string; problem:string; desiredOutcome:string;
   priority?:"LOW"|"NORMAL"|"HIGH"|"CRITICAL";
 }) {
-  return db.begin(async tx=>{
-    const [row]=await tx`INSERT INTO hub_improvement_request(
-      org_id,product_id,request_key,title,problem,desired_outcome,priority,created_by
-    ) SELECT ${input.orgId},${input.productId},${input.requestKey},${input.title},${input.problem},
-      ${input.desiredOutcome},${input.priority??"NORMAL"},${input.actorId}
-      WHERE EXISTS (SELECT 1 FROM hub_product p WHERE p.org_id=${input.orgId} AND p.id=${input.productId} AND p.is_active)
-      RETURNING *`;
-    if(!row) throw new WorkflowError("OWNER_REQUIRED","Product is unavailable or inactive");
-    await appendAudit(tx,{...input,action:"request.create",targetType:"request",targetId:row.id,after:row});
-    return row;
-  });
+  return db.begin(tx=>createRequestInTransaction(tx,input));
 }
 
 export async function createRequirementVersion(db:Sql,input:ActorScope & {
