@@ -53,3 +53,10 @@
 - Restore в отдельный PostgreSQL 16: совпадение 12/12 таблиц; новый HTTPS MFA login после восстановления: PASS.
 
 Это подтверждение CI на синтетических данных, не независимая приёмка и не разрешение на пилот. Скрипт retention использует переданный `DATABASE_URL`; provisioning ограниченной роли описан в `scripts/provision-retention-role.sql`. Реальная эксплуатация всё ещё требует создания отдельной login-роли, выдачи членства и безопасного хранения её секрета. До этого operational pilot заблокирован.
+
+
+## Дополнительная проверка retention-role
+
+`scripts/provision-retention-role.sql` создаёт NOLOGIN-группу с SELECT/DELETE только на `hub_source_window`, `hub_request_window`, `hub_denial`. Отдельный операторский login должен быть создан DBA и включён в эту группу. CI создаёт временную роль-члена; проверяет, что web-role не может удалять telemetry, а retention-role не может удалять `hub_account`, `hub_owner_event` или `hub_operator_event`.
+
+В CI #62 обнаружена ложноположительная ситуация: GitHub Actions отметил job SUCCESS, хотя в логе был AssertionError из-за фиксированного ожидания 3 operator audit rows при фактических 6. Next.js зарегистрировал обработчик `uncaughtException`, из-за чего процесс не завершился с ненулевым кодом. Поэтому CI #62 не считается доказательством. В `21bc9d1` добавлены обработчики uncaughtException/unhandledRejection с `process.exitCode=1` и сравнение фактических счётчиков audit rows до/после очистки. Приёмка зависит от CI #63.
