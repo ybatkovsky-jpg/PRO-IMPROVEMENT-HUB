@@ -1,33 +1,43 @@
 # Project State
 
 **As of:** 2026-12-31  
-**Status:** PH-01 DOCUMENTATION BASELINE READY FOR OWNER REVIEW; PH-02 TECHNICAL DESIGN PACKAGE PREPARED.
+**Status:** SP-01 ACCEPTED — GITHUB ACTIONS PASS.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
 - Default branch: main
 - Foundation branch: foundation/product-architecture
 - PH-01 PR: #1 (draft; open; not merged)
-- PH-02 branch: phase/ph-02-technical-spike
-- PH-02 PR: #2 (draft; targets foundation branch; not merged)
+- PH-02 design branch: phase/ph-02-technical-spike
+- PH-02 PR: #2 (draft; open; not merged)
+- SP-01 implementation branch: spike/sp-01-app-skeleton
+- SP-01 PR: #3 (draft; open; not merged)
 
-## PH-01 completed
-- Product vision, standalone control-plane direction, initial architecture baseline.
-- Delivery protocol and phased roadmap.
-- Independent document-based architecture review.
-- MVP functional requirements and acceptance matrix draft.
-- MVP security/data threat model draft.
-- Provisional technology ADR for implementation spike.
+## Completed design
+- Product vision, standalone control-plane architecture, delivery protocol and phased roadmap.
+- PH-01 independent architecture review and MVP requirements/security drafts.
+- PH-02 technical spike plan, logical data model and API contract.
 
-Review verdict: ACCEPT WITH REQUIRED CLARIFICATIONS. See docs/reviews/PH-01-ARCHITECTURE-REVIEW.md.
+## SP-01 implementation and acceptance
+- Next.js App Router + TypeScript skeleton and responsive landing page.
+- Runtime configuration validation.
+- Health endpoint and intentionally-not-ready readiness endpoint.
+- Structured JSON logger with sensitive-key redaction.
+- Vitest tests for configuration validation and logger redaction.
+- ESLint flat configuration, strict TypeScript and GitHub Actions verification.
+- Dependency audit, lint, typecheck, unit tests and production build all passed.
 
-## PH-02 completed (design only)
-- Technical spike work packages SP-01 through SP-08 and evidence/exit gates.
-- Logical data model covering immutable feedback, many-to-many feedback/request lineage, versioned profiles/requirements, independent work/review/acceptance aggregates, capability grants, evidence provenance, and audit.
-- Draft REST API contract with authorization summary and mandatory negative tests.
+Evidence:
+- Verified source SHA: 7be87ed6d58cbb02e413c4aeb77f399fde77c94c
+- GitHub Actions run: 52903833729 — SUCCESS
+- npm audit: 0 vulnerabilities
+- Unit tests: 6/6 passed
+- Production build: PASS
 
-## Not implemented or verified
-No application runtime/UI, database schema/migrations, authentication implementation, agent runtime, live GitHub integration, CI pipeline, deployment, backup/restore test, or production security audit exists. PH-02 artifacts are design specifications, not execution evidence.
+See docs/PH-02-SP-01-REPORT.md.
+
+## Not implemented
+No database adapter/migrations, authentication, product authorization, attachment storage, AI provider, agent runtime, live GitHub write integration, production deployment, or production security audit exists.
 
 ## Next gate
-Owner approval is required for MVP scope, technology stack, identity provider, hosting region, data classification, and backup/recovery targets. After approval, execute the isolated technical spike. Do not merge either PR or start production implementation until the required gates are met.
+SP-02 — authentication and product-level authorization technical spike. Keep all work isolated; no production credentials or customer data. Before pilot, commit package-lock.json and use npm ci.
