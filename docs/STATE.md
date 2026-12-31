@@ -342,3 +342,12 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Migration `db/009-feedback-rate-limit.sql` extends only the feedback route allowlists for existing bounded quota/denial tables; limits and retention semantics are unchanged.
 - This acceptance covers only feedback GET/POST and shared API security helpers. Annotation/link, requests, requirements, work items, dependencies, evidence, reviews, owner decisions and audit API families remain OPEN. Idempotency must be wired into each mutation and tested at API level before those endpoints are accepted.
 - PR #21 remains Draft and mergeable. No main merge, production migration, deployment, live credentials or pilot. Independent security review and owner operational gates remain OPEN.
+
+
+## SP-03B idempotency implementation — current candidate — 2027-01-01
+
+- Fixed `executeIdempotent`: the existing-row query now selects `id` and `expires_at`; expired keys are deleted under the existing advisory lock and only then can a new payload execute. The database guard continues to forbid mutation/deletion of unexpired keys.
+- Added PostgreSQL integration test for expired-key reclamation, changed payload execution and one-time execution.
+- Feedback POST now requires `Idempotency-Key` (16–128 safe characters), persists response with the feedback/audit transaction, replays identical payloads and returns 409 for a different payload under the same key.
+- Browser tests verify same response/item ID on replay, 409 conflict, one feedback row, exactly one `feedback.create` audit event and correct global/source quota counters.
+- New full CI on the current exact HEAD is required. The previously accepted feedback slice CI #135 remains historical evidence for the pre-idempotency candidate only; this new work is not accepted yet.

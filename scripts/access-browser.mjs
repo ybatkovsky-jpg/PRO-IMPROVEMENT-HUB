@@ -166,17 +166,28 @@ try {
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
   const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
-  const feedbackCreate = await page.request.post(apiOrigin,{
-    data:{sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}},
-    headers:{Origin:origin,"Content-Type":"application/json"},
-  });
+  const feedbackBody = {sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}};
+  const feedbackIdempotencyKey = "feedback-create-browser-0001";
+  const feedbackHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":feedbackIdempotencyKey};
+  const feedbackCreate = await page.request.post(apiOrigin,{data:feedbackBody,headers:feedbackHeaders});
   assert.equal(feedbackCreate.status(),201);
   const feedbackPayload = await feedbackCreate.json();
   assert.equal(feedbackPayload.data.item.original_text,"API feedback");
   assert.ok(feedbackPayload.requestId);
+  const feedbackReplay = await page.request.post(apiOrigin,{data:feedbackBody,headers:feedbackHeaders});
+  assert.equal(feedbackReplay.status(),201);
+  assert.equal((await feedbackReplay.json()).data.item.id,feedbackPayload.data.item.id);
+  const feedbackConflict = await page.request.post(apiOrigin,{
+    data:{...feedbackBody,originalText:"different payload"},
+    headers:feedbackHeaders,
+  });
+  assert.equal(feedbackConflict.status(),409);
   const feedbackList = await page.request.get(apiOrigin);
   assert.equal(feedbackList.status(),200);
   assert.equal((await feedbackList.json()).data.items.length,1);
+  const [feedbackAuditCount] = await db`SELECT count(*)::int AS total FROM hub_audit_event
+    WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='feedback.create'`;
+  assert.equal(Number(feedbackAuditCount.total),1);
   const proxyKeyForFeedback = process.env.HUB_PROXY_KEY;
   delete process.env.HUB_PROXY_KEY;
   process.env.HUB_PROXY_REQUIRED = "true";
@@ -198,13 +209,13 @@ try {
     FROM hub_request_window WHERE route='feedback'`;
   const [feedbackSource] = await db`SELECT sum(attempts)::int AS attempts
     FROM hub_source_window WHERE route='feedback'`;
-  assert.equal(Number(feedbackWindow.attempts),2);
-  assert.equal(Number(feedbackWindow.denied),1);
-  assert.equal(Number(feedbackSource.attempts),1);
+  assert.equal(Number(feedbackWindow.attempts),4);
+  assert.equal(Number(feedbackWindow.denied),2);
+  assert.equal(Number(feedbackSource.attempts),3);
   console.log("SP-03B feedback global/source quota and invalid-proxy denial PASS");
   const forgedScope = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:"attacker-controlled"},
-    headers:{Origin:origin,"Content-Type":"application/json"},
+    headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"feedback-forged-scope-0001"},
   });
   assert.equal(forgedScope.status(),400);
   const crossTenantRead = await page.request.get(origin + "/api/v1/feedback?productId=" + foreignProduct.id);

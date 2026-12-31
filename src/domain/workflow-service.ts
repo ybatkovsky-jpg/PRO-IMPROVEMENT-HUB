@@ -285,7 +285,7 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
   const lockKey=[input.orgId,input.actorId,input.idempotencyKey,input.operation].join(":");
   return db.begin(async tx=>{
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
-    const [existing]=await tx`SELECT request_sha256,response_status,response_body FROM hub_idempotency
+    const [existing]=await tx`SELECT id,request_sha256,response_status,response_body,expires_at FROM hub_idempotency
       WHERE org_id=${input.orgId} AND actor_id=${input.actorId}
         AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation} FOR UPDATE`;
     if(existing && new Date(existing.expires_at).getTime() <= Date.now()) {

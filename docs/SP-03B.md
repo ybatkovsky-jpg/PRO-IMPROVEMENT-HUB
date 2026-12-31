@@ -111,3 +111,10 @@ Exact PR #21 HEAD `05b7fde3eaee46f664bc59d254302940be146d7b`; CI #135 / run `530
 Feedback-specific verified markers: create/list, authenticated principal, unauthenticated 401, cross-tenant 404, forged body scope 400, invalid proxy HMAC 403, missing production proxy key 503, global/per-source quota accounting, append-only audit path and strict input validation. Migration `009-feedback-rate-limit.sql` extends the existing route allowlists only; quotas are unchanged.
 
 This does not accept the rest of SP-03B. Feedback annotations/links, requests, requirements, work items, dependencies, evidence, independent reviews, owner decisions and audit read APIs remain OPEN. API-level idempotency, expired-key reclamation and replay/rollback proof remain mandatory. No production exposure or release is authorized.
+
+
+## SP-03B idempotency hardening — implementation in progress — 2027-01-01
+
+The shared `executeIdempotent` helper had a defect: it read `existing.expires_at` without selecting that column. Expired keys therefore were not reclaimed before payload comparison. The helper now selects the row ID and expiry, deletes only expired rows (the DB guard still protects unexpired rows), and then executes the new mutation. A PostgreSQL integration test seeds an expired record with a valid created_at/expiry ordering and proves the key is reclaimed and the new operation executes exactly once.
+
+Feedback POST now requires a bounded `Idempotency-Key`, stores the result and audit mutation in the same transaction, replays the original response for identical payloads, and returns 409 for a changed payload under the same key. Browser acceptance asserts replayed item identity, one feedback row, one audit event, conflict denial and quota accounting. Full CI rerun required.

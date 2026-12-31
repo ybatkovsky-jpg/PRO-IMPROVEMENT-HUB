@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { guarded } from "@/security/request-window";
-import { createFeedback } from "@/domain/workflow-service";
+import { createFeedback, executeIdempotent } from "@/domain/workflow-service";
+import { WorkflowError } from "@/domain/workflow";
 import {
   apiError, apiSuccess, authenticateApi, authorizeProduct, hasOnlyKeys,
   isRecord, mutationHeadersAllowed, readApiBody, invalidInput,
@@ -49,17 +50,34 @@ async function post(request: NextRequest) {
   const productId = new URL(request.url).searchParams.get("productId");
   const access = await authorizeProduct(auth.value,productId,"feedback:create",true);
   if (!access.ok) return access.response;
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (!idempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    return invalidInput(auth.value,"A valid Idempotency-Key header (16-128 safe characters) is required");
+  }
   try {
-    const item = await createFeedback(auth.value.db,{
+    const result = await executeIdempotent(auth.value.db,{
       orgId:auth.value.principal.organizationId,
       productId:access.value.productId,
       actorId:auth.value.principal.userId,
-      sourceType:sourceType as typeof SOURCE_TYPES[number],
-      originalText:originalText.trim(),
-      sourceMetadata,
+      idempotencyKey,
+      operation:"feedback.create",
+      payload:{productId:access.value.productId,sourceType,originalText:originalText.trim(),sourceMetadata},
+    },async tx => {
+      const item = await createFeedback(tx,{
+        orgId:auth.value.principal.organizationId,
+        productId:access.value.productId,
+        actorId:auth.value.principal.userId,
+        sourceType:sourceType as typeof SOURCE_TYPES[number],
+        originalText:originalText.trim(),
+        sourceMetadata,
+      });
+      return {status:201,body:{item}};
     });
-    return apiSuccess(auth.value,201,{item});
-  } catch {
+    return apiSuccess(auth.value,result.status,result.body);
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === "IDEMPOTENCY_CONFLICT") {
+      return apiError(auth.value.requestId,409,"IDEMPOTENCY_CONFLICT",error.message);
+    }
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
   }
 }
