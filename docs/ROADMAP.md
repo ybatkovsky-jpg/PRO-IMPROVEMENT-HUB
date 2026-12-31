@@ -1,0 +1,52 @@
+# Roadmap
+
+This roadmap is a proposal. Each phase requires discovery, acceptance criteria, and a separate implementation plan before coding.
+
+## Phase 0 — Foundation
+- [x] Repository and product baseline.
+- [x] Product vision, architecture direction, delivery protocol.
+- [ ] Independent architecture review.
+- [ ] Threat model and data classification.
+- [ ] Technology/deployment ADR.
+- [ ] MVP requirements and acceptance matrix.
+
+## Phase 1 — Product registry and feedback
+- Product registry and versioned product profiles.
+- Repository metadata and canonical documentation references.
+- Feedback intake with attachments and immutable original input.
+- Manual classification, tags, priority, duplicate linking.
+- Search, filters, audit history.
+
+## Phase 2 — Requirements and approval
+- AI-assisted analysis and structured request drafting.
+- Clarification loop and owner approval.
+- Versioned requirements and acceptance criteria.
+- Explicit state machine and permissions.
+
+## Phase 3 — Delivery orchestration
+- Work breakdown, dependencies, logical role assignments.
+- Agent task packages with product context and constraints.
+- GitHub branch/issue/PR traceability.
+- Human approval gates for sensitive operations.
+
+## Phase 4 — Quality and acceptance
+- Evidence registry and CI integration.
+- Independent review workspace.
+- Regression and acceptance matrix.
+- Owner accept/return/defer decisions.
+
+## Phase 5 — Portfolio intelligence
+- Prioritization support using value, effort, risk, dependencies.
+- Flow metrics, bottlenecks, rework, lead time.
+- Benefit realization tracking.
+- Cross-product portfolio roadmap.
+
+## Phase 6 — Channels and scale
+- Telegram intake and notifications.
+- Additional Git providers and CI systems.
+- Multi-user organizations and configurable roles.
+- Extensible product-specific quality plugins.
+
+## MVP exit criteria
+
+A pilot product completes one request end-to-end: feedback → drafted/approved requirement → scoped work item → implementation in authorized branch → test evidence → independent review → owner acceptance. All steps are auditable; no production action occurs implicitly.
