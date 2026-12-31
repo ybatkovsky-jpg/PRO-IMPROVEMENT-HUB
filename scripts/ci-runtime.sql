@@ -17,3 +17,13 @@ GRANT SELECT, INSERT ON hub_owner_event TO hub_ci_web;
 
 GRANT SELECT, INSERT, UPDATE ON hub_source_window TO hub_ci_web;
 GRANT INSERT (route,status,reason,source_tag) ON hub_denial TO hub_ci_web;
+
+
+-- SP-03B workflow API: minimal grants for the application runtime role.
+GRANT SELECT,INSERT ON hub_feedback,hub_feedback_annotation,hub_feedback_request_link,
+  hub_improvement_request,hub_requirement_version,hub_acceptance_criterion,hub_requirement_approval,
+  hub_work_item,hub_work_item_dependency,hub_evidence_record,hub_work_review,hub_owner_decision,
+  hub_audit_event,hub_idempotency TO hub_ci_web;
+GRANT UPDATE(status) ON hub_improvement_request,hub_work_item TO hub_ci_web;
+GRANT DELETE ON hub_idempotency TO hub_ci_web;
+GRANT USAGE,SELECT ON SEQUENCE hub_audit_event_id_seq TO hub_ci_web;

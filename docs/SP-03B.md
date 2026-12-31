@@ -59,3 +59,17 @@ Every route must:
 ## Explicit non-goals
 
 No UI package (SP-03C), attachments, AI/agent runtime, GitHub write integration, external identity provider, public deployment or production migration. External security review and owner release gates remain separate.
+
+
+## Initial implementation — feedback vertical slice
+
+Implemented shared API helpers in `src/security/api.ts` and GET/POST `/api/v1/feedback?productId=...`.
+
+Security contract:
+- principal resolved from the server-side MFA session cookie; no browser-supplied actor/org identity;
+- product existence checked within principal organization before authorization; cross-org IDs return indistinguishable 404;
+- every operation invokes authorize();
+- mutation requires exact HUB_ORIGIN and application/json;
+- request body capped at 16 KiB, rejects unknown keys and scope/actor injection;
+- stable error envelope with generated request ID and no-store headers;
+- CI runtime receives scoped workflow table grants; append-only tables have no UPDATE/DELETE/TRUNCATE grant.

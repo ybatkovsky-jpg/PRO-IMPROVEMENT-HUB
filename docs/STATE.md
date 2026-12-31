@@ -251,3 +251,12 @@ API and authorization layer, separate branch/Draft PR. No endpoint may bypass ve
 - Acceptance contract: `docs/SP-03B.md`.
 - Initial implementation order: inspect existing session/principal and authorization APIs; map route inventory; add typed request/response schemas and shared route guard; implement one vertical slice at a time; add cross-tenant/role tests before expanding endpoints.
 - No production/main/live integrations.
+
+
+## SP-03B initial vertical slice
+
+- Branch: `spike/sp-03b-api-authorization`, Draft PR #21.
+- Implemented shared API authentication/error helpers and first versioned resource endpoint: GET/POST `/api/v1/feedback?productId=...`.
+- Verified principal is resolved only from the HttpOnly session cookie via LocalSessions; org ID and actor ID are server-derived. Product ID is query/path input but checked against org-scoped product row and authorize().
+- POST rejects cross-origin/wrong content type, oversized/malformed JSON, unknown fields (including orgId/actorId/productId), invalid source type and invalid metadata.
+- CI browser harness covers owner create/list, unauthenticated 401, cross-tenant product 404 and forged scope 400. CI pending.

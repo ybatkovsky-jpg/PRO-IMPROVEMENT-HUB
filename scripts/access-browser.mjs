@@ -159,6 +159,30 @@ try {
   }
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
+  const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
+  const feedbackCreate = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}},
+    headers:{Origin:origin,"Content-Type":"application/json"},
+  });
+  assert.equal(feedbackCreate.status(),201);
+  const feedbackPayload = await feedbackCreate.json();
+  assert.equal(feedbackPayload.data.item.original_text,"API feedback");
+  assert.ok(feedbackPayload.requestId);
+  const feedbackList = await page.request.get(apiOrigin);
+  assert.equal(feedbackList.status(),200);
+  assert.equal((await feedbackList.json()).data.items.length,1);
+  const forgedScope = await page.request.post(apiOrigin,{
+    data:{sourceType:"MANUAL",originalText:"forged",orgId:second.organizationId,actorId:target},
+    headers:{Origin:origin,"Content-Type":"application/json"},
+  });
+  assert.equal(forgedScope.status(),400);
+  const crossTenantRead = await page.request.get(origin + "/api/v1/feedback?productId=" + foreignProduct.id);
+  assert.equal(crossTenantRead.status(),404);
+  const noSessionRead = await page.request.get(origin + "/api/v1/feedback?productId=" + apiProduct.id,{
+    headers:{Cookie:""},
+  });
+  assert.equal(noSessionRead.status(),401);
+  console.log("SP-03B feedback API auth, scope, validation and audit path PASS");
   const oversizedStatuses = await page.evaluate(async () => {
     const body = "x".repeat(16 * 1024 + 1);
     const statuses = [];
@@ -218,7 +242,11 @@ try {
     await readiness(200);
     console.log("Membership and history guards, restricted columns and readiness PASS");
   } finally { await web.end(); }
-  await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Мебель')`;
+  const [apiProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${org},gen_random_uuid(),'Мебель') RETURNING id`;
+  const second = await issue(db,"bootstrap","other.owner","Separate organization");
+  const [foreignProduct] = await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${second.organizationId},gen_random_uuid(),'Foreign product') RETURNING id`;
   await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
     VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
   await page.reload();
@@ -262,7 +290,6 @@ try {
   await rotate(db,nextKey,old,signing);
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='rotate'`).length,2);
   console.log("MFA rotation round trip and wrong-key rollback PASS");
-  const second = await issue(db,"bootstrap","other.owner","Separate organization");
   const history = [];
   await exportHistory(db,org,line => history.push(JSON.parse(line)));
   assert.equal(history.every(row => row.org_id === org),true);
