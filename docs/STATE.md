@@ -431,3 +431,12 @@ Added a concurrent duplicate-submission browser scenario: two simultaneous feedb
 - CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
 - Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
 - PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## SP-03B feedback annotations and request links — current candidate — 2027-01-01
+
+- Added scoped feedback detail GET with annotations and linked request summary.
+- Added append-only feedback annotation POST, authorized by `feedback:annotate`.
+- Added feedback/request link POST, authorized by `request:draft`; request is looked up in the same org/product before mutation and DB composite FKs remain in force.
+- Both commands require Idempotency-Key and use transaction-scoped service helpers; append-only data and audit events are atomic.
+- Browser tests cover same-key replay, detail readback, and exactly one annotation/link/audit record. Current exact-head CI required; not yet accepted.

@@ -181,3 +181,8 @@ Added versioned API routes for request create/list/detail and requirement-versio
 - CI #155/#157/#158 failures retained as history: callback envelopes were corrected to match `executeIdempotent` result type; validated requirement fields are now narrowed into local variables before use. No assertions or guards were weakened. No additional DB grants were added to immutable requirement tables.
 - Accepted scope: feedback GET/POST; request GET/POST collection and GET detail; requirement GET/POST immutable versions; owner-only exact-version approval. Remaining SP-03B APIs are OPEN: feedback annotations/links, request transitions, work-item creation/transitions, dependencies, evidence, independent reviews, owner decisions, audit read APIs, complete role matrix and concurrent/rollback/tenant-negative coverage.
 - PR #21 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
+
+
+## Feedback annotations and request links — implementation in progress — 2027-01-01
+
+Added `GET /api/v1/feedback/{feedbackId}`, `POST /api/v1/feedback/{feedbackId}/annotations` and `POST /api/v1/feedback/{feedbackId}/links`. Reads are tenant/product scoped; annotation requires `feedback:annotate`; linking requires `request:draft` and verifies the target request belongs to the same organization/product. Both mutations require Idempotency-Key and write the append-only annotation/link plus audit in the same transaction. Browser tests cover create/replay/detail readback and exactly one annotation/link/audit record. Full CI on exact current HEAD required.
