@@ -1,7 +1,7 @@
 # Project State
 
 **As of:** 2026-12-31  
-**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02F remain isolated prototypes/review pending.
+**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02H remain isolated prototypes/review pending.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
@@ -72,7 +72,15 @@
 - CI 52941955929 passed on bfd639cb6f8036c7ae1b3ba792b80a821ac1d91b: 42/42 tests, lint, typecheck, production build, HTTPS Chrome invite/recovery/owner lifecycle, npm audit 0 vulnerabilities.
 - PR #9 remains draft and stacked on #8. No production migration/deployment.
 
+## SP-02G — draft PR #10
+- Bootstrap, protected recovery, MFA rotation, per-minute request counters, tenant history export, lockfile and npm ci.
+- CI 52946493238 on 4ab11a38156860299f42f2581b055d0f50a0b66f passed 44 tests and HTTPS Chrome. See docs/SP-02G.md.
+
+## SP-02H — draft PR #11
+- Isolated database readiness, runtime role, synthetic restore and independent review checklist. See docs/SP-02H.md.
+- No production migration or release. No independent sign-off.
+
 ## Next gate
-- Review SP-02C–F as a coherent stacked series before merging.
+- Review SP-02C–H as a coherent stacked series before merging.
 - Establish hosting/data region, identity sources, recovery, session policy and pilot membership before live use.
-- Commit a verified dependency lock and switch to npm ci before pilot.
+- Confirm restricted hosting, operator access, retention, backup/restore and source-level request limits before pilot.
