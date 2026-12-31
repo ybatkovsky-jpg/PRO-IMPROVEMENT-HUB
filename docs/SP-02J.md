@@ -143,3 +143,8 @@ A follow-up CI exposed that production forcing `required=true` could mask an exp
 ## Child-process failure propagation
 
 The restored-cluster login harness now catches assertion and runtime errors explicitly, records a non-zero process exit after cleanup, and the parent browser harness also catches failures and sets a non-zero exit code. This closes the Next.js uncaught-exception listener false-success path seen in CI #78. CI #79 validates the signed-proxy restored login; the next full run validates explicit catch/exit propagation.
+
+
+## SP-02K production proxy default and restore harness
+
+Production always requires trusted proxy mode, even when `HUB_PROXY_REQUIRED` is unset or false. Explicit invalid values are rejected in all environments. The restored-cluster login harness simulates the trusted proxy with a disposable HMAC-signed request; it does not bypass the production proxy gate. CI #80 confirms the full scenario and failure propagation.

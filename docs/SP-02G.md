@@ -41,3 +41,12 @@ POST login/access/owner допускают соответственно 60/30/18
 - `HUB_OPERATOR_CONFIRM=PRO-IMPROVEMENT-HUB:<имя_базы>`.
 
 CLI самостоятельно проверяет имя БД, что соединение ведёт на primary, текущая роль не является superuser и имеет необходимые права на журнал оператора и затрагиваемые таблицы. Без совпадения всех условий команда завершается до изменения данных. TTY/флаг `--offline` остаются дополнительными, но не единственными защитами. Не задавать подтверждение через shell history; использовать отдельную интерактивную сессию и секрет-хранилище.
+
+
+## SP-02K — operator CLI target guard
+
+Direct CLI entry points for `issue-access.mjs`, `rotate-mfa.mjs` and `retention.mjs` require an interactive TTY; MFA rotation also requires `--offline`. Before execution, set:
+- `HUB_OPERATOR_CONFIRM_DB` to the exact PostgreSQL `current_database()`;
+- `HUB_OPERATOR_CONFIRM=PRO-IMPROVEMENT-HUB:<database>`.
+
+The scripts verify primary (not standby), non-superuser and exact table privileges. Retention additionally requires a dedicated login that is a member of `hub_retention_operator`, with SELECT/DELETE only on the three telemetry tables and no DELETE on accounts or either audit history. Web and superuser roles are rejected. This is a target-error guard, not a substitute for production change approval or secrets management.

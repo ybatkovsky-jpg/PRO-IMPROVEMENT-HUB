@@ -148,3 +148,11 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 ## SP-02K CI failure propagation hardening
 - Added explicit catch/finally paths to both the restored-cluster login child and parent HTTPS browser harness. Assertion/runtime failures now set process.exitCode=1 after resource cleanup rather than relying on Next.js uncaughtException listeners.
 - CI #78 is excluded; CI #79 is running on the signed-proxy restore harness. New CI after this change is required to verify non-zero failure propagation and successful restored login.
+
+
+## SP-02K — final evidence and current decision
+
+- Final code candidate: `416d15b3db0158309006468dc12ae076133f37f3`.
+- CI #80 / run 53012886408 — SUCCESS: 68/68 tests across 8 files; npm audit 0; lint/typecheck/build; HTTPS Chrome production proxy-required matrix; JSON 16 KiB limits on all three POST routes; database-backed operator and retention CLI preflight; retention/audit preservation; 12/12 restore tables; restored-cluster HTTPS MFA login, demotion and logout.
+- CI #76 was green before production proxy default was enforced. CI #77 exposed invalid-mode masking; CI #78 exposed a restored-login harness that bypassed the production proxy and a false-green assertion. Both are excluded from acceptance evidence. CI #79 passed signed-proxy restored login. CI #80 adds explicit catch/finally failure propagation and passes without assertion errors.
+- PR #14 remains Draft, stacked on PR #13. No merge, production migration or deployment. Independent security review and owner approval remain required.
