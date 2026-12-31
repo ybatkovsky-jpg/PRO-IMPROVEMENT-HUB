@@ -28,7 +28,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   beforeAll(async () => {
     await db`CREATE SCHEMA ${db(schema)}`;
     await db`SET search_path TO ${db(schema)}`;
-    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations"])
+    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards"])
       await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
     await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Test organization')`;
     digest = await hash(password);

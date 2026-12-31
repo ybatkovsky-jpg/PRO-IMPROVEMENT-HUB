@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:https";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -24,7 +25,7 @@ Object.assign(process.env, {
 const db = postgres(url, { max: 1 });
 const app = next({ dev: false, hostname: "127.0.0.1", port: 3443 });
 const login = "tester";
-let org;
+let org, restoreCredentials;
 const dir = process.env.RUNNER_TEMP;
 let browser, server;
 async function freshCode(otp) {
@@ -34,7 +35,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -86,6 +87,7 @@ try {
       body: JSON.stringify({ action: "start", token }),
     })).status, token);
     assert.equal(replay, 400);
+    if (mode === "recover") restoreCredentials = {CI_RESTORE_PASSWORD:password,CI_RESTORE_SECRET:secret};
     const otp = new TOTP({ secret });
     await fill("password", password);
     await fill("code", await freshCode(otp));
@@ -108,6 +110,23 @@ try {
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  const web = postgres(runtime.href,{max:1});
+  const denied = promise => assert.rejects(Promise.resolve(promise),{code:"42501"});
+  try {
+    await denied(web`UPDATE hub_membership SET is_owner=true WHERE account_id=${target}`);
+    await denied(web`DELETE FROM hub_membership WHERE org_id=${org} AND is_owner`);
+    await denied(web`UPDATE hub_account SET disabled=true WHERE id=${target}`);
+    await denied(web`INSERT INTO hub_operator_event(action) VALUES ('rotate')`);
+    await denied(web`UPDATE hub_owner_event SET details='{}'`);
+    await denied(db`DELETE FROM hub_operator_event`);
+    await denied(db`TRUNCATE hub_owner_event`);
+    await denied(db`UPDATE hub_operator_event SET action='rotate'`);
+    await db`ALTER TABLE hub_membership DISABLE TRIGGER hub_membership_guard`;
+    await readiness(503);
+    await db`ALTER TABLE hub_membership ENABLE TRIGGER hub_membership_guard`;
+    await readiness(200);
+    console.log("Membership and history guards, restricted columns and readiness PASS");
+  } finally { await web.end(); }
   await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Мебель')`;
   await db`INSERT INTO hub_session(id,account_id,org_id,version,mfa,expires_at)
     VALUES(gen_random_uuid(),${target},${org},1,true,now()+interval '1 hour')`;
@@ -162,6 +181,13 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
+  if (process.env.CI || process.env.RESTORE_CONTAINER) {
+    execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
+    execFileSync(process.execPath,["scripts/ci-restored-login.mjs"],{
+      stdio:"inherit",timeout:90000,
+      env:{...process.env,...restoreCredentials,CI_RESTORE_ORG:org,HUB_SESSION_KEY:randomBytes(32).toString("hex")},
+    });
+  }
 } finally {
   await browser?.close();
   server?.close();

@@ -1,7 +1,7 @@
 # Project State
 
 **As of:** 2026-12-31  
-**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02H remain isolated prototypes/review pending.
+**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02I remain isolated prototypes/review pending.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
@@ -80,7 +80,11 @@
 - Isolated database readiness, runtime role, synthetic restore and independent review checklist. See docs/SP-02H.md.
 - No production migration or release. No independent sign-off.
 
+## SP-02I — draft PR #12
+- Migration 006, membership and history guards, narrower runtime grants, restore to a fresh PostgreSQL 16 cluster and re-authentication. See docs/SP-02I.md.
+- Synthetic data only. Independent review, off-site recovery and owner approval remain open.
+
 ## Next gate
-- Review SP-02C–H as a coherent stacked series before merging.
+- Review SP-02C–I as a coherent stacked series before merging.
 - Establish hosting/data region, identity sources, recovery, session policy and pilot membership before live use.
 - Confirm restricted hosting, operator access, retention, backup/restore and source-level request limits before pilot.
