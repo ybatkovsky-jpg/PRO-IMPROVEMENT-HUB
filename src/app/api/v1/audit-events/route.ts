@@ -51,7 +51,8 @@ async function get(request:NextRequest){
       ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
     const hasMore=rows.length>limit;
     const items=hasMore?rows.slice(0,limit):rows;
-    const nextCursor=hasMore&&items.length?encodeCursor(items[items.length-1]):null;
+    const last=items[items.length-1];
+    const nextCursor=hasMore&&last?encodeCursor({created_at:last.created_at as Date|string,id:String(last.id)}):null;
     return apiSuccess(auth.value,200,{items,nextCursor});
   }catch{
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
