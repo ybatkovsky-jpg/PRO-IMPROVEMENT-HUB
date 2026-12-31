@@ -756,12 +756,12 @@ try {
   await page.goto(origin+uiRequestHref);
   await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
   await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
-  await page.getByLabel("Обоснование").fill("Фиксация минимального браузерного acceptance scope.");
-  await page.getByLabel("Входит в объём · по одному пункту на строку",{exact:true}).fill("Рабочий экран запроса\\nОдобрение требования владельцем");
-  await page.getByLabel("Не входит в объём · по одному пункту на строку",{exact:true}).fill("Production deployment");
-  await page.getByLabel("Сценарий проверки").fill("Владелец создаёт запрос и формирует версию требований.");
-  await page.getByLabel("Ожидаемый результат").fill("Сервер сохраняет неизменяемую версию и критерий.");
-  await page.getByLabel("Метод проверки").fill("HTTPS browser acceptance");
+  await page.locator('textarea[name="rationale"]').fill("Фиксация минимального браузерного acceptance scope.");
+  await page.locator('textarea[name="scopeIn"]').fill("Рабочий экран запроса\\nОдобрение требования владельцем");
+  await page.locator('textarea[name="scopeOut"]').fill("Production deployment");
+  await page.locator('textarea[name="scenario"]').fill("Владелец создаёт запрос и формирует версию требований.");
+  await page.locator('textarea[name="expectedResult"]').fill("Сервер сохраняет неизменяемую версию и критерий.");
+  await page.locator('input[name="verificationMethod"]').fill("HTTPS browser acceptance");
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
   await page.waitForTimeout(300);
   const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
