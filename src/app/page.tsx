@@ -9,10 +9,10 @@ export default function HomePage() {
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="PRO Improvement Hub">
+        <Link className="brand" href="/" aria-label="PRO Improvement Hub">
           <span className="brand-mark">P</span>
           <span>PRO <b>IMPROVEMENT HUB</b></span>
-        </a>
+        </Link>
         <span className="environment">FOUNDATION / SP-01</span>
       </header>
 
