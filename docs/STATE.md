@@ -217,3 +217,6 @@ External security review, real public perimeter/WAF/DDoS controls, hosting/data 
 - Scope: prove PostgreSQL-backed global/per-source request quotas remain atomic across independent Node worker processes and distinct client peer addresses.
 - All tests use disposable PostgreSQL and the local synthetic HTTPS proxy. No production, main or live credentials.
 - Acceptance criteria: `docs/SP-02M.md`.
+
+
+SP-02M first implementation: six independent Node worker processes send HTTPS POST requests through the edge proxy from distinct loopback peer addresses. Worker processes receive no database URL, proxy signing/source keys, session/MFA keys or other application credentials. They exercise only the public HTTP boundary.

@@ -328,7 +328,13 @@ try {
   async function runRateWorker(localAddress,count) {
     return await new Promise((resolve,reject) => {
       const child = spawn(process.execPath,["scripts/ci-rate-limit-worker.mjs"],{
-        env:{...process.env,HUB_RATE_TEST_ORIGIN:origin,HUB_RATE_TEST_LOCAL_ADDRESS:localAddress,HUB_RATE_TEST_COUNT:String(count)},
+        env:{
+          PATH:process.env.PATH,
+          NODE_ENV:process.env.NODE_ENV,
+          HUB_RATE_TEST_ORIGIN:origin,
+          HUB_RATE_TEST_LOCAL_ADDRESS:localAddress,
+          HUB_RATE_TEST_COUNT:String(count),
+        },
         stdio:["ignore","pipe","pipe"],
       });
       let stdout="",stderr="";

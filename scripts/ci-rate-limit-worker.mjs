@@ -3,7 +3,9 @@ import { Agent, request } from "node:https";
 const origin = process.env.HUB_RATE_TEST_ORIGIN;
 const localAddress = process.env.HUB_RATE_TEST_LOCAL_ADDRESS;
 const count = Number(process.env.HUB_RATE_TEST_COUNT);
-if (!origin || !/^127\\.0\\.0\\.[2-9]$/.test(localAddress ?? "") ||
+const octets = (localAddress ?? "").split(".");
+if (!origin || octets.length !== 4 || octets[0] !== "127" || octets[1] !== "0" ||
+    octets[2] !== "0" || !["2","3","4","5","6","7"].includes(octets[3]) ||
     !Number.isInteger(count) || count < 1 || count > 100) {
   throw new Error("Invalid disposable rate-limit worker configuration");
 }
