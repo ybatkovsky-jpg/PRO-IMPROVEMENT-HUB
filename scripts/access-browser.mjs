@@ -720,6 +720,23 @@ try {
   assert.equal("request_body" in auditCursorProbeBody.items[0],false);
   assert.equal("raw_payload" in auditCursorProbeBody.items[0],false);
 
+  await page.goto(origin+"/workspace");
+  await page.getByRole("heading",{name:"Рабочее пространство",exact:true}).waitFor();
+  await page.getByRole("link",{name:/Обратная связь/}).waitFor();
+  await page.getByRole("link",{name:/Доска исполнения/}).waitFor();
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByText("API feedback",{exact:true}).waitFor();
+  await page.goto(origin+"/requests?productId="+apiProduct.id);
+  await page.getByText("REQ-FINAL-"+finalRequestId.slice(0,8).toUpperCase(),{exact:true}).waitFor();
+  await page.goto(origin+"/requests/"+finalRequestId);
+  await page.getByRole("heading",{name:"Final acceptance API scenario",exact:true}).waitFor();
+  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.goto(origin+"/board?productId="+apiProduct.id);
+  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.goto(origin+"/audit?productId="+apiProduct.id);
+  await page.getByText("request.owner_decision",{exact:true}).waitFor();
+  console.log("SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS");
+
   async function signedInRole(loginName,role){
     const token=await issue(db,"invite",loginName,org);
     const [account]=await db`SELECT id FROM hub_account WHERE login=${loginName}`;
