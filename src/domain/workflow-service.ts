@@ -270,8 +270,7 @@ export async function addWorkItemDependencyInTransaction(tx:Sql,input:ActorScope
     ) VALUES (${input.orgId},${input.productId},${input.predecessorId},${input.successorId},
       ${input.dependencyType??"BLOCKS"},${input.actorId}) RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.dependency.add",targetType:"work_item_dependency",targetId:row.id,after:row});
-    return row;
-  });
+  return row;
 }
 
 

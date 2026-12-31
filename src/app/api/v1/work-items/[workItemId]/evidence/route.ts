@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { executeIdempotent,recordEvidenceInTransaction } from "@/domain/workflow-service";
-import { apiError,apiSuccess,authenticateApi,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,isUuid,mutationHeadersAllowed,readApiBody } from "@/security/api";
+import { apiError,apiSuccess,authenticateApi,authorizeWorkItem,hasOnlyKeys,invalidInput,isRecord,mutationHeadersAllowed,readApiBody } from "@/security/api";
 import { guarded } from "@/security/request-window";
 type RouteContext={params:Promise<{workItemId:string}>};
 const evidenceTypes=["TEST","BUILD","LINT","TYPECHECK","BROWSER","MANUAL","DOCUMENT"] as const;
