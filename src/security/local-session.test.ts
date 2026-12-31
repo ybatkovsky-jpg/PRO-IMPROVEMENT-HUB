@@ -1,4 +1,4 @@
-import { sourceTag, counted } from "./request-window";
+import { sourceTag, counted, proxyModeValid } from "./request-window";
 import { ownerPanel } from "./owner";
 import { activate, unseal } from "./access";
 import { createHmac, createHash } from "node:crypto";
@@ -51,6 +51,17 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect((await counted(db,"login",run)).status).toBe(403);
     const [sum] = await db`SELECT sum(denied) AS total FROM hub_request_window WHERE route='access'`;
     expect(Number(sum.total)).toBe(2);
+  });
+
+  it("fails readiness closed when proxy mode is required but its key is missing or invalid", () => {
+    const key = "a".repeat(64);
+    expect(proxyModeValid(undefined,"true")).toBe(false);
+    expect(proxyModeValid(undefined,"false")).toBe(true);
+    expect(proxyModeValid(undefined,undefined)).toBe(true);
+    expect(proxyModeValid(undefined,"unexpected")).toBe(false);
+    expect(proxyModeValid(key,"true")).toBe(true);
+    expect(proxyModeValid("bad","true")).toBe(false);
+    expect(proxyModeValid(key,"true",key)).toBe(false);
   });
 
   it("checks source signature, scope and age", () => {

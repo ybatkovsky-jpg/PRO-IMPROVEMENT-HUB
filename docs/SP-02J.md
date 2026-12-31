@@ -9,6 +9,7 @@
 - Источник при настроенном `HUB_PROXY_KEY`: короткоживущая HMAC-SHA256 подпись маршрута, времени и 64-символьной hex-метки источника; допустимое отклонение времени — 30 секунд.
 - Лимиты источника: 10 / 8 / 60 запросов в минуту соответственно.
 - Без `HUB_PROXY_KEY` действует только общий лимит установки. При настроенном ключе отсутствие/ошибка подписи отклоняется.
+- `HUB_PROXY_REQUIRED=true` принудительно включает proxy mode: при отсутствующем/некорректном ключе `/api/ready` возвращает 503, а POST-маршруты не обслуживаются. Для публичного размещения за reverse proxy это обязательная настройка. `false` оставляет direct mode для локальной разработки и тестов.
 - Метка должна формироваться доверенным reverse proxy как стабильный псевдоним источника (например, HMAC отдельным proxy-side секретом и адресом клиента). Не передавать IP как метку и не принимать пользовательский заголовок без подписи.
 - Записи отказов содержат только маршрут, HTTP-статус, категорию причины и необратимую псевдонимную метку. Сырые IP, тела запросов, токены, пароли и MFA-коды не сохраняются.
 
@@ -76,7 +77,7 @@
 - CI #64: 56/56 tests, npm audit 0, lint/typecheck/build, HTTPS Chrome, 12/12 table restore, MFA login после восстановления.
 
 **Остаточные риски / HOLD**
-1. `HUB_PROXY_KEY` не обязателен: без него включается direct mode с общим лимитом, но без source-level quotas. Для размещения за proxy необходим deployment gate, принудительно требующий proxy mode.
+1. Для production необходимо выставлять `HUB_PROXY_REQUIRED=true`. Реализован fail-closed gate: при отсутствии или некорректном proxy key readiness становится 503. В текущем CI проверена логика helper, но ещё требуется полноценный HTTP/readiness сценарий с env matrix.
 2. Реальная reverse-proxy конфигурация, доверенная передача source tag и его псевдонимизация не реализованы/не проверены в live environment.
 3. Нет runbook ротации `HUB_PROXY_KEY`, безопасного распространения и аварийной смены ключа.
 4. Retention schedule, утверждённый срок, DBA-created login, секрет-хранилище и подтверждение резервного копирования до очистки не настроены.
@@ -84,3 +85,14 @@
 6. Review выполнен в рамках текущей инженерной проверки; независимого внешнего security reviewer на PR #13 нет.
 
 **Вердикт:** SP-02J implementation + synthetic CI evidence ACCEPTED WITH CONDITIONS as an isolated prototype. Operational pilot, merge to main and production deployment remain HOLD pending independent review and closure of the above gates.
+
+
+## SP-02J proxy-required hardening
+
+Финальный кандидат `3bbf8de` имел эксплуатационный риск: отсутствие `HUB_PROXY_KEY` переводило приложение в direct mode, даже если его планировали публиковать за доверенным proxy. Добавлен явный `HUB_PROXY_REQUIRED=true`:
+- при отсутствии/невалидности ключа readiness должна возвращать 503;
+- guarded POST не обслуживает запросы, если обязательный proxy key не настроен;
+- неизвестное значение переменной трактуется как некорректная конфигурация (fail closed);
+- `false` оставляет direct mode для локальной разработки/тестов.
+
+Добавлены unit-проверки таблицы конфигурационных состояний и пример переменных в `.env.example`. Требуется проверить HTTP readiness и POST поведение при required=true/key missing и required=true/key valid в CI. Это отдельный hardening commit поверх CI #64; приёмка текущего head ожидает нового CI.

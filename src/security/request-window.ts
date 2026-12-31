@@ -6,9 +6,22 @@ const limits = { login: 60, access: 30, owner: 180 };
 const perSource = { login: 10, access: 8, owner: 60 };
 type Route = keyof typeof limits;
 
-export function proxyConfigured(key = process.env.HUB_PROXY_KEY) {
-  return key === undefined || (/^[a-f0-9]{64}$/.test(key) &&
-    key !== process.env.HUB_SESSION_KEY && key !== process.env.HUB_MFA_KEY);
+export function proxyModeValid(
+  key: string | undefined,
+  required: string | undefined,
+  sessionKey?: string,
+  mfaKey?: string,
+) {
+  if (required !== undefined && required !== "true" && required !== "false") return false;
+  if (key === undefined) return required !== "true";
+  return /^[a-f0-9]{64}$/.test(key) && key !== sessionKey && key !== mfaKey;
+}
+
+export function proxyConfigured(
+  key = process.env.HUB_PROXY_KEY,
+  required = process.env.HUB_PROXY_REQUIRED,
+) {
+  return proxyModeValid(key, required, process.env.HUB_SESSION_KEY, process.env.HUB_MFA_KEY);
 }
 
 // null means direct mode. false means a required proxy assertion failed.
