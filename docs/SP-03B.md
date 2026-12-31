@@ -267,7 +267,7 @@ Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepte
 
 ## SP-03B.5 independent review and owner decision API — exact-head acceptance — 2027-01-01
 
-**ACCEPTED WITH CONDITIONS — tested independent review API and non-final owner decision slice.** Implementation SHA `9aee1d7e2f9e8f3b226fee1b404f390799b46654`; Draft PR #29; CI #225 / run `53040204840` SUCCESS on exact SHA.
+**ACCEPTED WITH CONDITIONS — tested independent review API and non-final owner decision slice.** Implementation SHA `3334174607683bc8b59dc3101b8bc9f78a20e6fa`; Draft PR #29; CI #231 / run `53040896136` SUCCESS on exact HEAD (verify job `164239816684`). Earlier exact-head candidate `9aee1d7e2f9e8f3b226fee1b404f390799b46654` / CI #225 also passed; this record supersedes it for the current PR head.
 
 - 0 dependency vulnerabilities; lint/typecheck/build PASS; 85/85 unit tests across 12 files.
 - HTTPS marker PASS: `SP-03B independent review, self-review denial, DONE gate and owner decision API PASS`. Browser tests cover accepted review, evidence ID scope, evidence target-commit equality, self-review denial, DONE-before-review denial, DONE-after-review, owner decision DEFER create/list/replay, self-acceptance denial and ACCEPT-before-OWNER_ACCEPTANCE denial.
