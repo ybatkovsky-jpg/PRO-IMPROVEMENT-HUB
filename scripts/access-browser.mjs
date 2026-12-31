@@ -377,6 +377,24 @@ try {
   assert.equal(Number(requestQuota.denied),1);
   assert.equal(Number(requestSourceQuota.attempts),7);
   console.log("SP-03B request/requirements API, owner approval and idempotency PASS");
+  const requestTransitionUrl = origin + "/api/v1/requests/" + requestId + "/transition";
+  const requestTransitions = [
+    {expectedVersion:1,nextStatus:"TRIAGE",reason:"Owner accepts intake for triage"},
+    {expectedVersion:2,nextStatus:"ANALYSIS",reason:"Triage complete"},
+    {expectedVersion:3,nextStatus:"READY_FOR_SPECIFICATION",reason:"Analysis complete"},
+    {expectedVersion:4,nextStatus:"OWNER_REVIEW",reason:"Specification prepared"},
+    {expectedVersion:5,nextStatus:"APPROVED",reason:"Owner approves the request and its requirement"},
+  ];
+  for (const step of requestTransitions) {
+    const response = await page.request.post(requestTransitionUrl,{
+      data:step,headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"request-transition-"+step.nextStatus+"-browser-0001"},
+    });
+    assert.equal(response.status(),200);
+  }
+  const [approvedRequest] = await db`SELECT status,version FROM hub_improvement_request WHERE id=${requestId} AND org_id=${org}`;
+  assert.equal(approvedRequest.status,"APPROVED");
+  assert.equal(Number(approvedRequest.version),6);
+  console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
   const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
