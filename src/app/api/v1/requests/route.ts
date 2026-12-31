@@ -62,11 +62,14 @@ async function post(request:NextRequest) {
       orgId:auth.value.principal.organizationId,productId:access.value.productId,
       actorId:auth.value.principal.userId,idempotencyKey,operation:"request.create",
       payload:{productId:access.value.productId,requestKey,title,problem,desiredOutcome,priority},
-    },tx=>createRequestInTransaction(tx,{
-      orgId:auth.value.principal.organizationId,productId:access.value.productId,
-      actorId:auth.value.principal.userId,requestKey,title,problem,desiredOutcome,
-      priority:priority as typeof priorities[number],
-    }));
+    },async tx=>{
+      const item=await createRequestInTransaction(tx,{
+        orgId:auth.value.principal.organizationId,productId:access.value.productId,
+        actorId:auth.value.principal.userId,requestKey,title,problem,desiredOutcome,
+        priority:priority as typeof priorities[number],
+      });
+      return {status:201,body:{item}};
+    });
     return apiSuccess(auth.value,result.status,result.body);
   } catch(error) {
     return mutationFailure(auth.value.requestId,error);
