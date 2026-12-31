@@ -19,8 +19,10 @@ export function proxyModeValid(
 
 export function proxyConfigured(
   key = process.env.HUB_PROXY_KEY,
-  required = process.env.HUB_PROXY_REQUIRED,
+  required = process.env.NODE_ENV === "production" ? "true" : process.env.HUB_PROXY_REQUIRED,
 ) {
+  // Public production deployments must never silently fall back to direct mode.
+  // Local development/test environments may opt into direct mode explicitly.
   return proxyModeValid(key, required, process.env.HUB_SESSION_KEY, process.env.HUB_MFA_KEY);
 }
 

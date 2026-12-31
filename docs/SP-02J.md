@@ -128,3 +128,8 @@ CI #73 validated the DB-backed operator preflight, including that the authorized
 ## SP-02K retention operator hardening
 
 The retention CLI requires an interactive TTY, explicit database confirmation and a non-superuser primary role that is a member of `hub_retention_operator`. Preflight verifies SELECT/DELETE on the three telemetry tables and rejects DELETE access to account and audit tables. The direct `retention(db,...)` function remains available to tests; the executable CLI is guarded. CI verifies the dedicated retention login passes and web/superuser roles are rejected.
+
+
+## Production default — fail-closed proxy requirement
+
+A second-pass review found that an omitted `HUB_PROXY_REQUIRED` could leave a production process in direct mode. The production resolver now forces required proxy mode regardless of an unset or explicitly false environment flag. With `NODE_ENV=production`, missing/invalid `HUB_PROXY_KEY` blocks readiness and guarded POST requests; direct mode is only available outside production. HTTPS Chrome verifies missing key with unset and false flags both returns 503, and restoring a valid key returns readiness 200. This is a mandatory security invariant, not an operator convention.

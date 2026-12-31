@@ -101,6 +101,17 @@ try {
   await readiness(503);
   delete process.env.HUB_PROXY_REQUIRED;
   await readiness(200);
+  // Production must require the proxy even if the operator forgot the env flag
+  // or explicitly set false. Direct mode is never a production fallback.
+  delete process.env.HUB_PROXY_KEY;
+  process.env.HUB_PROXY_REQUIRED = "false";
+  await readiness(503);
+  assert.equal((await page.request.post(origin + "/api/session",{data:{}})).status(),503);
+  delete process.env.HUB_PROXY_REQUIRED;
+  await readiness(503);
+  process.env.HUB_PROXY_KEY = proxyKey;
+  await readiness(200);
+  console.log("Production proxy-required default and no-direct-fallback PASS");
   console.log("Required proxy mode readiness and POST fail-closed matrix PASS");
   await db`REVOKE INSERT ON hub_owner_event FROM hub_ci_web`;
   await readiness(503);

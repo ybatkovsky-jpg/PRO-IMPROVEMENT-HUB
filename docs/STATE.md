@@ -132,3 +132,9 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - The executable retention CLI now requires interactive confirmation of the exact database and a dedicated non-superuser member of `hub_retention_operator`; the role must have SELECT/DELETE only on telemetry tables and no DELETE on accounts or audit histories.
 - CI browser harness verifies the retention role passes and web/superuser roles are rejected. The helper-level function remains directly testable without invoking the CLI.
 - CI #73 remains a failed historical run. Restore role setup was corrected in e914f94; full CI after that change is still required.
+
+
+## SP-02K production proxy default
+- Independent second-pass review found that `HUB_PROXY_REQUIRED` omitted in production could allow direct mode. `proxyConfigured` now forces required mode whenever `NODE_ENV=production`, ignoring an unset or false override.
+- HTTPS Chrome matrix must prove: production + missing key + unset flag → readiness/POST 503; production + missing key + explicit false → 503; valid key → 200. Direct mode remains a non-production development/test option.
+- Previous CI #76 does not include this latest fix; a new full CI is mandatory.
