@@ -270,7 +270,7 @@ export async function addWorkItemDependencyInTransaction(tx:Sql,input:ActorScope
     ) VALUES (${input.orgId},${input.productId},${input.predecessorId},${input.successorId},
       ${input.dependencyType??"BLOCKS"},${input.actorId}) RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.dependency.add",targetType:"work_item_dependency",targetId:row.id,after:row});
-  return row;
+    return row;
 }
 
 
@@ -293,7 +293,6 @@ export async function recordEvidenceInTransaction(tx:Sql,input:ActorScope & {
       ${input.exitCode??null},${input.artifactSha256??null},${tx.json(toJsonValue(input.limitations??[]))}::jsonb) RETURNING *`;
     await appendAudit(tx,{...input,action:"evidence.record",targetType:"evidence",targetId:row.id,after:row});
     return row;
-  });
 }
 
 
