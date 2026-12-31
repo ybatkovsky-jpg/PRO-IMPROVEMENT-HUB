@@ -395,6 +395,10 @@ try {
   assert.equal(approvedRequest.status,"APPROVED");
   assert.equal(Number(approvedRequest.version),6);
   console.log("SP-03B request lifecycle reaches APPROVED before work-item creation PASS");
+  const target = randomUUID();
+  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
+  await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  const workItemImplementerId = target;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
   const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER"};
   const workItemHeaders = {Origin:origin,"Content-Type":"application/json","Idempotency-Key":"work-item-create-browser-0001"};
@@ -514,9 +518,6 @@ try {
   assert.deepEqual(oversizedStatuses,[413,413,413]);
   console.log("JSON POST body byte limits on session/access/owner PASS");
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='recover'`).length,1);
-  const target = randomUUID();
-  await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
-  await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
   const reviewWorkItemCreate = await page.request.post(workItemsOrigin,{data:{...workItemBody,title:"Independent review target",assigneeId:target,implementerId:target},headers:{...workItemHeaders,"Idempotency-Key":"review-work-item-create-browser-0001"}});
   assert.equal(reviewWorkItemCreate.status(),201);
   const reviewWorkItemId = (await reviewWorkItemCreate.json()).data.item.id;
