@@ -230,3 +230,18 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 
 - CI #104 / run 53019354447 — SUCCESS: 77/77 tests; npm audit 0; lint/typecheck/build; 6 processes / 6 peers / 300 attempts / exact 180×401 and 120×429; invalid proxy assertions 70 attempts / 60×403 and 10×429; missing DATABASE_URL 503; 12/12 restore and fresh MFA login. CI #102 excluded: restored login inherited deliberately exhausted test quota; CI #104 clears only disposable request/source windows after asserting evidence and before restore.
 - DB privilege failure is being added as a negative-path check before final SP-02M verdict.
+
+
+## SP-02M — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated synthetic multi-process quota verification only.**
+
+- Current code candidate: `ace44aa6989f06b4a4636f879b3e4d2628290552`.
+- CI #106 / run 53019875391 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/production build; HTTPS Chrome through independent edge proxy; six independent Node workers from six distinct loopback peer IPs; 300 owner-route attempts, exactly 180×401 and 120×429; global attempts=300/denied=300; source windows total 180 attempts with no source over 50; one global-limit denial sample; worker restart preserved counters and returned 429; invalid proxy assertions consumed the installation-wide login quota (60×403 followed by 10×429); missing DB configuration and DB permission failure both returned fail-closed 503; denial telemetry/retention and audit preservation; 12/12 restored tables; fresh restored-cluster HTTPS MFA login, demotion and logout.
+- Worker processes receive no database URL, proxy signing/source key, session/MFA key or application credential.
+- CI #100 was green for the six-process core. CI #102 exposed correct 429 on restore because the test snapshot retained an exhausted login minute; CI #104 was a green intermediate after test isolation. CI #106 is the full green current-head evidence including DB privilege failure. Earlier failures are not acceptance evidence.
+- PR #18 remains Draft and stacked on PR #16. No merge, production traffic, live credentials or owner release approval.
+
+### Remaining gates
+
+This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.

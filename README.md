@@ -13,7 +13,7 @@
 
 ## Текущий этап
 
-SP-02M — проверка корректности лимитов запросов в многопроцессной среде. Draft PR stacked on SP-02L / PR #16; implementation in progress. SP-02L accepted as isolated reference proxy with conditions; production and real perimeter remain external gates. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
+SP-02M — многопроцессная проверка глобальных/per-source лимитов принята с условиями как синтетический тест: CI #106, 77/77 tests, 6 процессов, 300 запросов, точная граница 180/120, invalid proxy quota, DB fail-closed, 12/12 restore и MFA PASS. PR #18 остаётся Draft; production/perimeter и external review — отдельные release gates.n SP-02L / PR #16; implementation in progress. SP-02L accepted as isolated reference proxy with conditions; production and real perimeter remain external gates. Порядок проверок описан в [SP-02H](docs/SP-02H.md) и [SP-02I](docs/SP-02I.md), операции с учётными записями в [SP-02G](docs/SP-02G.md).
 
 ## Требования
 

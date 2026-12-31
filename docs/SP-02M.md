@@ -50,3 +50,12 @@ CI #102 verified all SP-02M quota assertions, including exact global cap and inv
 ## CI #104 evidence and DB failure coverage
 
 CI #104 / run 53019354447 on `529fff4b20b89378e6846fb8d6ee316eec4c9d79` — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; six-process quota exactness; invalid assertion quota accounting; missing database configuration returns 503; 12/12 restore and fresh MFA login. CI #102 is excluded because restore MFA inherited the deliberately exhausted login quota; the test harness now clears only the two disposable quota-window tables after evidence assertions and before restore. CI #104 verifies the isolation fix.
+
+
+## Final verdict — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — isolated synthetic multi-process quota verification only.**
+
+Candidate `ace44aa6989f06b4a4636f879b3e4d2628290552`; CI #106 / run 53019875391 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; HTTPS Chrome via independent edge proxy; six independent Node workers from distinct loopback peer IPs; 300 owner-route attempts with exact 180×401 and 120×429; global attempts/denied=300; source windows total 180 and <=50 per source; one global-limit denial sample; restart persistence; invalid proxy assertions 60×403 then 10×429; missing database configuration and database privilege loss → 503; retention/audit preservation; 12/12 restore; fresh restored-cluster HTTPS MFA login, demotion and logout.
+
+CI #102 excluded because restored login correctly hit the exhausted quota minute. CI #104 was an intermediate green test-isolation run; CI #106 is the complete green current-head evidence. This is not a production load/DDoS test or external security review. PR #18 remains Draft; no production/main merge/live credentials/owner-gate bypass.
