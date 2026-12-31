@@ -1,46 +1,49 @@
 # SP-01 — Application Skeleton Implementation Report
 
-- Status: IMPLEMENTED IN BRANCH; AUTOMATED CI PENDING
+- Status: ACCEPTED — CI PASS
+- Verified source commit: 7be87ed6d58cbb02e413c4aeb77f399fde77c94c
+- GitHub Actions run: 52903833729
 - Branch: spike/sp-01-app-skeleton
-- Base: PH-02 design branch phase/ph-02-technical-spike
-- Scope: application skeleton only
+- Base: phase/ph-02-technical-spike
 
 ## Implemented
 
-- Next.js App Router + TypeScript project structure.
-- Minimal responsive Russian-language landing page describing the universal improvement lifecycle.
-- Runtime configuration parser with validation for NODE_ENV, PORT, and PostgreSQL URL scheme.
+- Next.js App Router + TypeScript application skeleton.
+- Responsive Russian-language landing page describing the universal improvement lifecycle.
+- Runtime configuration validation for NODE_ENV, PORT, and PostgreSQL URL scheme.
 - GET /api/health process endpoint.
 - GET /api/ready explicitly returns HTTP 503 because database connectivity is not implemented in SP-01.
 - JSON structured logger with recursive redaction for sensitive field names.
 - Vitest tests for runtime configuration and logger redaction.
 - ESLint flat configuration, TypeScript strict mode, and GitHub Actions verification workflow.
-- No remote font import; application avoids an unnecessary external runtime font dependency.
+- No remote font import; no unnecessary external runtime font dependency.
 
-## Commands configured in CI
+## Exact verification evidence
 
-1. npm install
-2. npm run lint
-3. npm run typecheck
-4. npm test
-5. npm run build
+GitHub Actions run 52903833729 on source commit 7be87ed6d58cbb02e413c4aeb77f399fde77c94c completed with conclusion SUCCESS.
 
-Node.js 22 is the configured CI runtime.
+Runtime:
+- Node.js 22.24.0
+- npm 10.9.9
+- Next.js 16.5.3
+- Vitest 5.1.2
 
-## Verification status
-
-- Repository tree and all committed file paths were inspected through GitHub.
-- Local execution was attempted but the execution environment could not resolve github.com; dependencies could not be installed and no local test/build result is claimed.
-- GitHub Actions result must be inspected after the push/PR workflow runs.
-- No database, authentication, object storage, AI integration, GitHub write integration, or deployment is included.
+Results:
+- npm install — PASS.
+- npm audit --audit-level=high — PASS; 0 vulnerabilities reported by npm audit.
+- npm run lint — PASS.
+- npm run typecheck — PASS.
+- npm test — PASS; 2 test files, 6 tests passed, 0 failed.
+- npm run build — PASS; Next.js production build completed.
+- Routes generated: /, /_not-found, /api/health, /api/ready.
 
 ## Known limitations
 
-- No package lock is committed yet; CI currently uses npm install. Before a production pilot, generate and commit package-lock.json and switch CI to npm ci.
+- No package-lock.json is committed yet; CI uses npm install. Before pilot/production, generate and commit package-lock.json and switch CI to npm ci.
 - Readiness is intentionally NOT READY until a real database adapter and connectivity probe are implemented.
-- Logger redacts sensitive object keys but does not yet scrub secrets embedded in arbitrary free-text messages. Callers must never pass raw credentials or untrusted payloads as log messages.
+- Logger redacts sensitive object keys but does not scrub secrets embedded in arbitrary free-text messages. Callers must never pass raw credentials or untrusted payloads as log messages.
 - Authentication and product authorization are not part of SP-01.
 
 ## Acceptance
 
-SP-01 is considered technically accepted only after GitHub Actions passes lint, typecheck, unit tests, and production build. Until then its status remains IMPLEMENTED / CI PENDING.
+SP-01 is ACCEPTED for its defined skeleton scope. This does not certify authentication, database, storage, agent execution, production deployment, or production security. Continue with SP-02 authentication/authorization spike.
