@@ -120,3 +120,8 @@ SP-03A is split across primary PR #17 and remediation PR #19 (not #18; #18 is SP
 ## Stack synchronization — 2027-01-01
 
 The SP-03 parent branch has been synchronized with its SP-02K base via a two-parent merge commit. SP-03A implementation/remediation are on PR #17; PR #19 is incorporated and closed, PR #20's only unique append-only trigger test correction is ported into PR #17 and PR #20 is closed as superseded. PR #17 exact-head CI after the correction is required before SP-03A acceptance. Next package after that gate: SP-03B API and authorization, under its own branch and Draft PR. PR #15 remains a plan-only Draft; no main merge or production rollout.
+
+
+## Current stack status — 2027-01-01
+
+SP-03A remains NOT ACCEPTED pending a full CI run on the exact synchronized PR #17 head and GitHub mergeability confirmation. PR #19 remediation is incorporated in the feature branch; PR #20 is closed as superseded after its unique append-only TRUNCATE probe was ported. Do not start SP-03B implementation until SP-03A exit criteria pass. Main/production remain untouched.
