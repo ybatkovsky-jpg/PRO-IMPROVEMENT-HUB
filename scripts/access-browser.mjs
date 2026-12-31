@@ -12,6 +12,10 @@ import { exportHistory } from "./export-history.mjs";
 import { rotate } from "./rotate-mfa.mjs";
 import { issue } from "./issue-access.mjs";
 
+// Next.js may install an uncaught-exception listener; ensure assertion failures still fail CI.
+process.on("uncaughtException", error => { console.error("Fatal uncaught exception", error); process.exitCode = 1; });
+process.on("unhandledRejection", reason => { console.error("Fatal unhandled rejection", reason); process.exitCode = 1; });
+
 const url = process.env.HUB_TEST_DATABASE_URL;
 if (!url || new URL(url).hostname !== "127.0.0.1" || new URL(url).pathname !== "/hub_test")
   throw Error("Disposable loopback hub_test required");
@@ -203,6 +207,8 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
+  const [ownerAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
+  const [operatorAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
   await denied(cleanupDb`DELETE FROM hub_owner_event`);
   await denied(cleanupDb`DELETE FROM hub_operator_event`);
   await denied(cleanupDb`DELETE FROM hub_account`);
@@ -217,8 +223,10 @@ try {
   assert.deepEqual(await retention(cleanupDb,7,true),{...preview,apply:true});
   assert.equal((await retention(cleanupDb,7,true)).hub_denial,0);
   assert.ok((await db`SELECT 1 FROM hub_denial WHERE route='access' AND status=400 AND source_tag=${tag}`).length);
-  assert.equal((await db`SELECT 1 FROM hub_owner_event`).length,3);
-  assert.equal((await db`SELECT 1 FROM hub_operator_event`).length,3);
+  const [ownerAuditAfter] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
+  const [operatorAuditAfter] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
+  assert.equal(Number(ownerAuditAfter.total),Number(ownerAuditBefore.total));
+  assert.equal(Number(operatorAuditAfter.total),Number(operatorAuditBefore.total));
   console.log("Denial records, retention preview, bounded cleanup and audit preservation PASS");
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
