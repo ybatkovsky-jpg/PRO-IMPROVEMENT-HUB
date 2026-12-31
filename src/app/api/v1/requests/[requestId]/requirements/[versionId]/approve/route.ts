@@ -35,11 +35,14 @@ async function post(request:NextRequest,requestId:string,versionId:string) {
       orgId:auth.value.principal.organizationId,productId:item.product_id,
       actorId:auth.value.principal.userId,idempotencyKey,operation:"requirement.approve",
       payload:{requestId,requirementVersionId:versionId},
-    },tx=>approveRequirementVersionInTransaction(tx,{
-      orgId:auth.value.principal.organizationId,productId:item.product_id,
-      actorId:auth.value.principal.userId,requestId,requirementVersionId:versionId,
-    }));
-    return apiSuccess(auth.value,result.status,{approval:result.body});
+    },async tx=>{
+      const approval=await approveRequirementVersionInTransaction(tx,{
+        orgId:auth.value.principal.organizationId,productId:item.product_id,
+        actorId:auth.value.principal.userId,requestId,requirementVersionId:versionId,
+      });
+      return {status:201,body:{approval}};
+    });
+    return apiSuccess(auth.value,result.status,result.body);
   } catch(error) {
     return mutationFailure(auth.value.requestId,error);
   }
