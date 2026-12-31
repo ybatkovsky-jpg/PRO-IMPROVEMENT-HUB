@@ -237,3 +237,17 @@ Draft PR #25 (`spike/sp-03b-dependency-evidence-api`) builds on PR #24's accepte
 - GET/POST `/api/v1/work-items/[workItemId]/evidence` — list append-only evidence; record evidence with evidence/provenance type, tool/source/command, target commit, environment, exit code, artifact SHA-256 and limitations. Session actor and org/product/work-item are server-derived.
 - Both mutation families use transaction-aware service functions, idempotency and append-only audit in the same transaction. Evidence requires evidence:attach and assigned implementer/reviewer/owner policy.
 - Acceptance: same-key replay, changed-payload 409, one evidence/dependency row and audit, cross-tenant 404, cycle/self dependency denial, invalid SHA/type denial, assigned-role negative tests, 26-table restore and existing HTTPS/DB gates.
+
+
+## SP-03B.4 dependency and evidence APIs — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — work-item dependency list/create and append-only evidence list/record only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- Exact CI-tested implementation HEAD: `9f890bbec86582d8ca1b665a60bbb1d25d70e57b`.
+- Draft PR #25 CI #200 / run `53037242500` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite 85/85 across 12 files. PostgreSQL domain-service integration 3/3.
+- HTTPS markers PASS: dependency create/replay/changed-payload conflict/list; self-dependency denial; reverse-cycle denial by DB trigger (SQLSTATE 23514 mapped to 409); exactly one dependency row and one audit event; evidence create/replay/conflict/list; provenance validation for machine-verified evidence; exactly one evidence row and one audit event; final workItems quota 16 attempts/6 denials. Existing feedback, request, requirements and work-item lifecycle markers also pass.
+- All 26 restore tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- CI #191 lint failure (transaction helper closure and unused import) and CI #197 typecheck failure (missing UUID import and optional evidence string nullability) are retained as history and corrected. No test, trigger, role guard or DB grant was weakened.
+- Acceptance scope limited to dependency list/create and evidence list/record. Assigned implementer/reviewer role matrix, independent review API, review-before-DONE end-to-end, owner decision API and audit read APIs remain OPEN.
+- PR #25 remains Draft and mergeable. No main merge, production migration/deployment, live credentials or pilot. External security review and owner operational gates remain OPEN.
