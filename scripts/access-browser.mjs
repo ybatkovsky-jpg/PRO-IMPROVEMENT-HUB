@@ -179,12 +179,14 @@ try {
   assert.equal((await feedbackList.json()).data.items.length,1);
   const proxyKeyForFeedback = process.env.HUB_PROXY_KEY;
   delete process.env.HUB_PROXY_KEY;
+  process.env.HUB_PROXY_REQUIRED = "true";
   const feedbackWithoutProxyAssertion = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"must fail closed"},
     headers:{Origin:origin,"Content-Type":"application/json"},
   });
   assert.equal(feedbackWithoutProxyAssertion.status(),503);
   process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
+  delete process.env.HUB_PROXY_REQUIRED;
   console.log("SP-03B feedback mutation without proxy key fails closed 503 PASS");
   const invalidProxyFeedback = await page.request.post(apiOrigin,{
     data:{sourceType:"MANUAL",originalText:"invalid proxy must be denied"},
