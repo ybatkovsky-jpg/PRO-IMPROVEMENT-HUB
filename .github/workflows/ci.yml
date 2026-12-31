@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - "spike/**"
-      - "phase/**"
   pull_request:
     branches:
       - main
