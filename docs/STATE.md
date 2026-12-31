@@ -386,3 +386,25 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 ## SP-03B concurrent idempotency test — current candidate — 2027-01-01
 
 Added a concurrent duplicate-submission browser scenario: two simultaneous feedback POSTs with the same actor/org/operation/key/payload must both return 201 with the same item ID; exactly one feedback row, one audit event and one idempotency row are persisted for that key. This verifies cross-connection serialization by PostgreSQL advisory lock. Current exact-head CI is required; no acceptance until green.
+
+
+## SP-03B CI #144 — concurrent idempotency fixture correction — 2027-01-01
+
+- Exact PR #21 HEAD `cde16dd9ab0ebffc114660bc5e96c3334a30d6b6`; CI #144 / run `53030363921` — FAILURE after concurrent duplicate POSTs had returned 201 with the same resource ID, and the harness had verified two feedback rows and two audit events.
+- Failure was `ReferenceError: ownerId is not defined` in the final idempotency-row count assertion. The browser fixture now resolves the owner account ID from `hub_membership` for the synthetic organization before issuing the idempotency assertions.
+- No application code or security check changed; the missing fixture reference is corrected and the same count assertion remains. Full CI on corrected exact HEAD required.
+
+
+## SP-03B.1 request collection API — exact-head acceptance — 2027-01-01
+
+**Verdict: ACCEPTED WITH CONDITIONS — request GET/POST collection slice only, isolated synthetic prototype. Overall SP-03B remains IN PROGRESS.**
+
+- CI-tested implementation HEAD: `99a4d15043fd50ea2b416f0515c3deec957cf332`.
+- Draft PR #22 CI #145 / run `53030540050` — SUCCESS on exact SHA.
+- Dependency audit: 0 vulnerabilities; lint, TypeScript, unit tests and production build PASS. Unit suite: 85/85 across 12 files. PostgreSQL domain-service integration: 3/3.
+- HTTPS browser marker `SP-03B request API create/replay/conflict/list, tenant scope and atomic audit PASS`: POST 201; identical key/payload replay 201 returns same request ID; changed payload under same key 409; GET list 200; exactly one `request.create` audit event; forged scope 400; cross-tenant product 404; bounded request route quota counter verifies 4 POST attempts.
+- Migration `db/010-request-api-rate-limit.sql` adds `request` to request/source/denial quota route constraints. Policy limits are 120/min global and 40/min per trusted source; existing routes and their limits are unchanged.
+- Request creation, audit event and idempotency response share one transaction via `createRequestInTransaction(tx, ...)`; `executeIdempotent` transaction-scoped lock protects replay. No generic status PATCH is exposed.
+- Restore: all 26 tables PASS; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- Acceptance scope is limited to request collection create/list. Request detail, transition commands, requirement versions/approval, feedback annotations/links, work items, dependencies, evidence, reviews, owner decisions and audit read APIs remain OPEN. API role matrix, concurrent replay and all route-family negative tests remain mandatory.
+- PR #22 remains Draft; no main merge, production migration/deployment, live credentials or pilot. External security review and owner gates remain OPEN.

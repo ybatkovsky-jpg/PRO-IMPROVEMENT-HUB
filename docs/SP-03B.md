@@ -144,3 +144,19 @@ The earlier CI #139 503 was resolved by removing nested transaction creation fro
 ## Concurrent API idempotency — implementation in progress — 2027-01-01
 
 The next browser scenario submits two identical feedback mutations concurrently with the same idempotency key through separate HTTP requests. It asserts both receive 201 and the same resource ID, while the database contains exactly one feedback row, one audit event and one idempotency record for that key. This verifies that PostgreSQL transaction-scoped advisory locks serialize independent requests, not merely sequential retries. Full CI is required.
+
+
+## CI #144 failure analysis and fixture correction — 2027-01-01
+
+The concurrent duplicate feedback browser requests both returned 201 with the same item ID; the subsequent checks confirmed exactly two feedback rows and two `feedback.create` audit events across the original and concurrent keys. The harness then raised `ReferenceError: ownerId is not defined` while querying the idempotency-record count. This was a missing test-fixture variable, not an API or lock failure. The harness now resolves the owner account ID from the synthetic organization membership before the scenario and uses it in the scoped idempotency assertion. No product checks are weakened; full CI rerun required.
+
+
+## SP-03B.1 request collection API — technical acceptance — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — GET/POST `/api/v1/requests` collection only. Overall SP-03B remains IN PROGRESS.**
+
+Exact implementation HEAD `99a4d15043fd50ea2b416f0515c3deec957cf332`; PR #22 CI #145 / run `53030540050` SUCCESS. Audit 0; lint/typecheck/build PASS; 85/85 unit tests across 12 files; PostgreSQL service integration 3/3; SP-03A DB invariants; HTTPS browser/security matrix; 26/26 restore and restored MFA login/demotion/logout PASS.
+
+Verified: create 201, same-key replay 201 returns same request ID, changed payload 409, list 200, one request row and one audit event, forged scope 400, cross-tenant 404, global/source quota counter 4 attempts. Migration `010-request-api-rate-limit.sql` adds only the new request quota route (120/min global, 40/min per trusted source). Request, audit and idempotency result commit through one transaction. No generic status PATCH.
+
+The remainder of SP-03B is OPEN: request detail/transition commands, requirement versions and owner approval, feedback annotations/links, work items/dependencies, evidence/review, owner decisions and audit read APIs. Full role matrix, concurrent duplicate API requests and route-family negative tests remain mandatory. No production exposure authorized.

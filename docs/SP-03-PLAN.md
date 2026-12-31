@@ -139,3 +139,8 @@ PR #17 is 33 commits ahead / 0 behind PR #15; both are mergeable and remain Draf
 The feedback GET/POST slice is **ACCEPTED WITH CONDITIONS** for the isolated synthetic prototype only. PR #21 exact candidate `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd` passed CI #140 / run `53029504099`: audit 0, lint/typecheck/build PASS, 85/85 unit tests, PostgreSQL service integration 3/3, SP-03A DB invariants, HTTPS browser/security checks, 26/26 restore and restored MFA login/demotion/logout. Feedback create/replay/conflict/list, single-row/single-audit atomicity, proxy fail-closed, quota counters and cross-tenant/forged-scope denials were verified.
 
 This is not whole SP-03B acceptance. Annotation/link, request, requirement, work-item, dependency, evidence, review, owner-decision and audit APIs remain OPEN. Continue SP-03B API resource families before SP-03C browser acceptance. No main merge, production migration or deployment is authorized.
+
+
+## SP-03B.1 request collection API — exact-head acceptance — 2027-01-01
+
+The request collection GET/POST slice is **ACCEPTED WITH CONDITIONS** for the isolated synthetic prototype only. PR #22 exact candidate `99a4d15043fd50ea2b416f0515c3deec957cf332` passed CI #145 / run `53030540050`: audit 0, lint/typecheck/build PASS, 85/85 unit tests, PostgreSQL service integration 3/3, HTTPS browser create/replay/conflict/list, tenant isolation, one-row/one-audit atomicity, 26/26 restore and restored MFA login/demotion/logout. Overall SP-03B remains IN PROGRESS until all route families and role/tenant/idempotency/atomicity requirements pass. No main merge or production rollout.
