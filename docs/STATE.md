@@ -138,3 +138,8 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 - Independent second-pass review found that `HUB_PROXY_REQUIRED` omitted in production could allow direct mode. `proxyConfigured` now forces required mode whenever `NODE_ENV=production`, ignoring an unset or false override.
 - HTTPS Chrome matrix must prove: production + missing key + unset flag → readiness/POST 503; production + missing key + explicit false → 503; valid key → 200. Direct mode remains a non-production development/test option.
 - Previous CI #76 does not include this latest fix; a new full CI is mandatory.
+
+
+## SP-02K proxy-mode validation remediation
+- CI #77 failed in HTTPS Chrome because an invalid explicit `HUB_PROXY_REQUIRED` value was masked by the production forced-required default when a valid key existed. This is a configuration-validation defect; CI #77 is not a pass.
+- Resolver now rejects explicit values other than `true` or `false` in all environments; production still forces required=true when the flag is absent or false. Full CI rerun required.

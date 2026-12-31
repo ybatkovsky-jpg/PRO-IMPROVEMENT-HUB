@@ -133,3 +133,8 @@ The retention CLI requires an interactive TTY, explicit database confirmation an
 ## Production default — fail-closed proxy requirement
 
 A second-pass review found that an omitted `HUB_PROXY_REQUIRED` could leave a production process in direct mode. The production resolver now forces required proxy mode regardless of an unset or explicitly false environment flag. With `NODE_ENV=production`, missing/invalid `HUB_PROXY_KEY` blocks readiness and guarded POST requests; direct mode is only available outside production. HTTPS Chrome verifies missing key with unset and false flags both returns 503, and restoring a valid key returns readiness 200. This is a mandatory security invariant, not an operator convention.
+
+
+## Invalid proxy-mode environment values
+
+A follow-up CI exposed that production forcing `required=true` could mask an explicitly invalid `HUB_PROXY_REQUIRED` value when a key was present. The resolver now rejects any explicit value other than `true` or `false` in every environment. Production still forces `true` when unset or false. CI #77 exposed this mismatch; it is not acceptance evidence. The corrected full CI must pass all proxy configuration permutations.
