@@ -151,6 +151,19 @@ The next browser scenario submits two identical feedback mutations concurrently 
 The concurrent duplicate feedback browser requests both returned 201 with the same item ID; the subsequent checks confirmed exactly two feedback rows and two `feedback.create` audit events across the original and concurrent keys. The harness then raised `ReferenceError: ownerId is not defined` while querying the idempotency-record count. This was a missing test-fixture variable, not an API or lock failure. The harness now resolves the owner account ID from the synthetic organization membership before the scenario and uses it in the scoped idempotency assertion. No product checks are weakened; full CI rerun required.
 
 
+## Concurrent API idempotency — verified — 2027-01-01
+
+**ACCEPTED WITH CONDITIONS — feedback mutation idempotency, including concurrent duplicate requests.**
+
+Exact PR #21 candidate `c4ba465edbc45586bc899f670e7211001dae8aa6`; CI #146 / run `53030771141` SUCCESS. Unit 85/85, service integration 3/3, dependency audit 0, lint/typecheck/build, PostgreSQL workflow invariants, HTTPS browser/security matrix, 26/26 restore and restored MFA PASS.
+
+The concurrent browser scenario sent two simultaneous POSTs with identical actor/org/operation/idempotency key/payload. Both returned HTTP 201 with the same feedback ID. Database assertions confirmed exactly one feedback row, one `feedback.create` audit event and one idempotency record for that concurrent key. Sequential replay, changed-payload 409, expired-key reclamation and runtime no-UPDATE privilege are also verified.
+
+CI #144 failed only because the browser fixture had not loaded `ownerId` for its final idempotency-row count assertion; the fixture was corrected and the full exact-head CI #146 passed. No product or security checks were weakened.
+
+Remaining SP-03B resource and command routes are still OPEN; this acceptance does not imply overall SP-03B completion or production authorization.
+
+
 ## SP-03B.1 request collection API — technical acceptance — 2027-01-01
 
 **ACCEPTED WITH CONDITIONS — GET/POST `/api/v1/requests` collection only. Overall SP-03B remains IN PROGRESS.**
