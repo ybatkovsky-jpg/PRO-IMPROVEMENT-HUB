@@ -70,3 +70,6 @@ The database-level workflow harness passed, including latest-version approval, o
 ## CI #110 failure and JSONB binding correction
 
 The dedicated Vitest integration suite was discovered and executed. It exposed two persisted-data contract defects: stringifying JSON before passing it to postgres-js caused the driver to encode the string as a JSON scalar, so object constraints failed on `source_metadata` and `response_body`. The same unsafe pattern was present in requirement scope/assumptions/risk, evidence limitations and review findings/snapshots. Service functions now pass the original typed JS object/array values to the postgres-js JSONB parameter encoder. No DB constraints were loosened.
+
+
+CI #111 stopped at TypeScript because postgres-js deliberately requires explicit `tx.json(value)` wrappers for object/array parameters. All JSONB writes now use that helper, preserving the database's object/array constraints and avoiding JSON scalar strings. Full CI rerun required.

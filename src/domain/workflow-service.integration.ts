@@ -11,7 +11,7 @@ const url=process.env.HUB_TEST_DATABASE_URL;
 if(!url) throw Error("HUB_TEST_DATABASE_URL is required for SP-03A integration tests");
 const db=postgres(url,{max:4});
 const scope={orgId:randomUUID(),productId:randomUUID(),actorId:""};
-let ownerId="",workerId="",reviewerId="",feedbackId="",requestId="",requirementVersionId="",workA="",workB="";
+let ownerId="",workerId="",reviewerId="",requestId="",requirementVersionId="",workA="",workB="";
 let ownerLogin="",workerLogin="",reviewerLogin="";
 
 beforeAll(async()=>{
@@ -35,7 +35,7 @@ afterAll(async()=>{ await db.end(); });
 describe("SP-03A transactional workflow service",()=>{
   it("preserves feedback, gates requirements/work, audits transitions and enforces review/owner separation",async()=>{
     const feedback=await createFeedback(db,{...scope,sourceType:"MANUAL",originalText:"Original feedback"});
-    feedbackId=feedback.id;
+    expect(feedback.id).toBeTruthy();
     const request=await createRequest(db,{...scope,requestKey:"SP03A-001",title:"Workflow request",
       problem:"A measurable problem",desiredOutcome:"A verified outcome"});
     requestId=request.id;

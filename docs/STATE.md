@@ -202,3 +202,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #110 / run 53021255168: test discovery is fixed; the dedicated workflow integration suite ran and found two real JSONB binding defects. The service passed JSON.stringify strings into postgres-js for `hub_feedback.source_metadata` and `hub_idempotency.response_body`, which the driver encoded as JSON scalar strings, violating object constraints. The same pattern existed for requirement arrays/objects, evidence limitations and review snapshots. All JSONB parameters now pass typed JS objects/arrays directly to postgres-js; the driver serializes them as JSON values. CI #110 excluded; full rerun required.
+
+
+- CI #111 / run 53021857874: lint passed, TypeScript rejected direct JS object/array interpolation into postgres tagged templates (driver's type requires explicit JSON wrapper). The service now uses the typed `tx.json(value)` helper for all JSONB object/array parameters; this both satisfies TypeScript and forces JSON serialization rather than scalar-string encoding. Also removed an unused feedback ID local in the integration test. CI #111 excluded; full rerun required.
