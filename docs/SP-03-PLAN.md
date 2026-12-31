@@ -218,3 +218,11 @@ This is not whole SP-03B acceptance. Annotation/link, request, requirement, work
 - Reviewer != implementer; accepted evidence snapshots must be scoped to the reviewed work item and match reviewedCommitSha. Owner decision linked to exact requirement version; final acceptance requires owner/implementer separation across all work items.
 - **Open condition:** positive end-to-end HTTP path for ACCEPT/ACCEPT_WITH_CONDITIONS through OWNER_ACCEPTANCE to request ACCEPTED remains OPEN. DB/domain guards pass, but full owner-acceptance HTTP scenario is not yet accepted. Audit read APIs, broader concurrency/rollback/tenant-negative API coverage and external security review remain OPEN.
 - PR #29 remains Draft; no main merge, production deployment, live credentials or pilot. Owner operational gates remain OPEN.
+
+## SP-03B.6 audit read API and final owner acceptance — IN PROGRESS — 2027-01-01
+
+- Draft child PR #30, branch `spike/sp-03b-audit-final-acceptance`, stacked on PR #29.
+- Adds GET-only product-scoped audit feed with owner/reviewer authorization, validated cursor pagination, paired target filters and bounded page size. Audit table remains append-only; no write endpoint.
+- Adds full synthetic HTTP acceptance path: request approval → assigned implementation → machine evidence → independent review → DONE → OWNER_ACCEPTANCE → owner ACCEPT_WITH_CONDITIONS → request ACCEPTED.
+- Adds owner/reviewer vs analyst/implementer/contributor role matrix, stable cursor/filter validation, and migration `012-audit-product-cursor.sql`.
+- Exact-head CI and browser/PostgreSQL evidence pending. No acceptance yet; main/production/live pilot untouched.
