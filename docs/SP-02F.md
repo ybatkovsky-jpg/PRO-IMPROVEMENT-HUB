@@ -22,3 +22,13 @@ SP-02F extends the isolated SP-02E prototype. It is not a production deployment.
 ## Migration and verification
 
 Apply migrations 001 through 004 in order to a fresh disposable PostgreSQL 16 database. CI uses synthetic identities only. No live database, production environment or real user account is modified.
+
+
+## Verification evidence
+
+- GitHub Actions run 52941955929 — SUCCESS on `bfd639cb6f8036c7ae1b3ba792b80a821ac1d91b`.
+- PostgreSQL 16 disposable database: 42/42 tests across 5 test files.
+- ESLint, TypeScript, production build — PASS.
+- `npm audit --audit-level=high` — 0 vulnerabilities.
+- HTTPS Chrome: invite, recovery, owner role changes, session revocation, audit history, owner demotion, logout and 390px mobile layout — PASS.
+- This is synthetic-data CI evidence only; it is not production acceptance or a live deployment.
