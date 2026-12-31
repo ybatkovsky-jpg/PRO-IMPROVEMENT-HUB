@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import "../workspace.css";
 
-type Session={productGrants:{productId:string;role:string}[]};
+type Session={organizationRole?:string;productGrants:{productId:string;role:string}[]};
 type RequestItem={id:string;request_key:string;title:string;problem:string;desired_outcome:string;priority:string;status:string;version:number;created_at:string;updated_at:string};
 const statusLabels:Record<string,string>={DRAFT:"Черновик",TRIAGE:"Первичная оценка",ANALYSIS:"Анализ",NEEDS_CLARIFICATION:"Нужно уточнение",READY_FOR_SPECIFICATION:"Готов к спецификации",OWNER_REVIEW:"На рассмотрении владельца",APPROVED:"Одобрен",PLANNED:"Запланирован",IMPLEMENTING:"В работе",TECHNICAL_VERIFICATION:"Техническая проверка",INDEPENDENT_REVIEW:"Независимая проверка",OWNER_ACCEPTANCE:"Приёмка владельцем",ACCEPTED:"Принят",CLOSED:"Закрыт",REJECTED:"Отклонён",DUPLICATE:"Дубликат",DEFERRED:"Отложен",BLOCKED:"Заблокирован",RETURNED_FOR_REWORK:"Возвращён на доработку",CANCELLED:"Отменён"};
 const date=(value:string)=>new Date(value).toLocaleString("ru-RU");
 
 export default function RequestsPage(){
-  const [productId,setProductId]=useState("");const [items,setItems]=useState<RequestItem[]>([]);
+  const [productId,setProductId]=useState("");const [items,setItems]=useState<RequestItem[]>([]);const [canDraft,setCanDraft]=useState(false);
   const [title,setTitle]=useState("");const [problem,setProblem]=useState("");const [outcome,setOutcome]=useState("");const [priority,setPriority]=useState("NORMAL");
   const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [notice,setNotice]=useState("");
   async function load(id:string){
@@ -49,7 +49,7 @@ export default function RequestsPage(){
     <header className="workspace-topbar"><Link href="/workspace">← Рабочее пространство</Link><Link href={"/feedback?productId="+encodeURIComponent(productId)}>Обратная связь →</Link></header>
     <section className="workspace-hero compact"><p className="eyebrow">IMPROVEMENT REQUESTS</p><h1>Запросы на улучшение</h1><p>Статус запроса отражает решение по изменению. Он не подменяет статус отдельных задач исполнения.</p></section>
     <section className="workspace-content">
-      <form className="workspace-form" onSubmit={submit}>
+      {canDraft&&<form className="workspace-form" onSubmit={submit}>
         <div className="workspace-form-heading"><div><p className="eyebrow">NEW REQUEST</p><h2>Создать запрос</h2></div><span className="workspace-count">Черновик</span></div>
         <label>Название<input value={title} onChange={e=>setTitle(e.target.value)} minLength={2} maxLength={200} required placeholder="Краткое название"/></label>
         <label>Проблема<textarea value={problem} onChange={e=>setProblem(e.target.value)} minLength={5} maxLength={6000} required placeholder="Что происходит сейчас?"/></label>
@@ -58,7 +58,7 @@ export default function RequestsPage(){
         <div className="workspace-form-actions"><span>Ключ формируется автоматически</span><button disabled={busy}>{busy?"Сохранение…":"Создать черновик"}</button></div>
         {notice&&<p className="workspace-success" role="status">{notice}</p>}{error&&<p className="workspace-error" role="alert">{error}</p>}
       </form>
-      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={loading||busy} onClick={()=>{setLoading(true);void load(productId).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
+      {!canDraft&&<p className="workspace-state">Создание запросов доступно владельцу организации и аналитику. Вы можете просматривать запросы продукта.</p>}\n      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={loading||busy} onClick={()=>{setLoading(true);void load(productId).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
       {loading?<p className="workspace-state">Загрузка…</p>:!items.length?<div className="workspace-empty"><h3>Запросов пока нет</h3><p>Создайте первый запрос на улучшение.</p></div>:
         <div className="workspace-list">{items.map(item=><Link className="workspace-row workspace-request-row" href={"/requests/"+item.id} key={item.id}>
           <div className="workspace-row-meta"><span>{item.request_key}</span><time>{date(item.updated_at)}</time></div>
