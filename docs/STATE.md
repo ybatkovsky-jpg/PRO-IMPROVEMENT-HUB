@@ -199,3 +199,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #109 / run 53020695063: all 26-table restore, restored MFA login, SP-03A PostgreSQL DB invariants and all 78 unit tests passed. The final explicit service-integration command found no test files because the filename `workflow-service.integration.ts` does not match Vitest's default `*.test.ts|*.spec.ts` discovery pattern. Added a dedicated `vitest.workflow.config.mts` that explicitly includes this integration file and changed the CI command to use it. CI #109 excluded; full rerun required.
+
+
+- CI #110 / run 53021255168: test discovery is fixed; the dedicated workflow integration suite ran and found two real JSONB binding defects. The service passed JSON.stringify strings into postgres-js for `hub_feedback.source_metadata` and `hub_idempotency.response_body`, which the driver encoded as JSON scalar strings, violating object constraints. The same pattern existed for requirement arrays/objects, evidence limitations and review snapshots. All JSONB parameters now pass typed JS objects/arrays directly to postgres-js; the driver serializes them as JSON values. CI #110 excluded; full rerun required.

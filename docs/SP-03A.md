@@ -65,3 +65,8 @@ CI #107 passed the migration approval-version guard and restore path but failed 
 ## CI #109 failure and test-discovery correction
 
 The database-level workflow harness passed, including latest-version approval, owner/reviewer separation, evidence snapshots, dependency gates, idempotency and rollback. CI then ran `npx vitest run src/domain/workflow-service.integration.ts`, but Vitest 5 did not treat the file as a test because its name does not match the default `*.test.ts` or `*.spec.ts` convention. This was a test-discovery/configuration failure, not a domain assertion. A dedicated config now explicitly includes the integration file; the full pipeline will rerun it after the DB migration harness.
+
+
+## CI #110 failure and JSONB binding correction
+
+The dedicated Vitest integration suite was discovered and executed. It exposed two persisted-data contract defects: stringifying JSON before passing it to postgres-js caused the driver to encode the string as a JSON scalar, so object constraints failed on `source_metadata` and `response_body`. The same unsafe pattern was present in requirement scope/assumptions/risk, evidence limitations and review findings/snapshots. Service functions now pass the original typed JS object/array values to the postgres-js JSONB parameter encoder. No DB constraints were loosened.
