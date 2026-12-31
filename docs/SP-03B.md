@@ -118,3 +118,8 @@ This does not accept the rest of SP-03B. Feedback annotations/links, requests, r
 The shared `executeIdempotent` helper had a defect: it read `existing.expires_at` without selecting that column. Expired keys therefore were not reclaimed before payload comparison. The helper now selects the row ID and expiry, deletes only expired rows (the DB guard still protects unexpired rows), and then executes the new mutation. A PostgreSQL integration test seeds an expired record with a valid created_at/expiry ordering and proves the key is reclaimed and the new operation executes exactly once.
 
 Feedback POST now requires a bounded `Idempotency-Key`, stores the result and audit mutation in the same transaction, replays the original response for identical payloads, and returns 409 for a changed payload under the same key. Browser acceptance asserts replayed item identity, one feedback row, one audit event, conflict denial and quota accounting. Full CI rerun required.
+
+
+## Least-privilege idempotency correction — 2027-01-01
+
+The API runtime role has SELECT/INSERT/DELETE on `hub_idempotency` but intentionally no UPDATE privilege; the database trigger rejects mutation of unexpired keys. `executeIdempotent` already acquires a transaction-scoped advisory lock keyed by organization, actor, idempotency key and operation, which serializes concurrent uses. Removed the unnecessary `SELECT FOR UPDATE` so the API does not require UPDATE privilege. Unique constraint remains the final race guard; expired-key DELETE remains protected by the database trigger. Browser harness now asserts the runtime role has no UPDATE privilege and still completes create/replay/conflict successfully. Full CI rerun required.

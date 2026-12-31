@@ -351,3 +351,10 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Feedback POST now requires `Idempotency-Key` (16–128 safe characters), persists response with the feedback/audit transaction, replays identical payloads and returns 409 for a different payload under the same key.
 - Browser tests verify same response/item ID on replay, 409 conflict, one feedback row, exactly one `feedback.create` audit event and correct global/source quota counters.
 - New full CI on the current exact HEAD is required. The previously accepted feedback slice CI #135 remains historical evidence for the pre-idempotency candidate only; this new work is not accepted yet.
+
+
+## SP-03B idempotency least-privilege correction — 2027-01-01
+
+- `executeIdempotent` uses a transaction-scoped advisory lock to serialize the idempotency tuple. Removed unnecessary `FOR UPDATE` from the row lookup because `hub_ci_web` intentionally has no UPDATE privilege on `hub_idempotency`; this preserves least privilege and does not weaken concurrency protection.
+- Unique constraint remains the final race guard. Expired-key deletion remains restricted by the DB trigger. Browser harness explicitly asserts `has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') = false` and then exercises idempotent API create/replay/conflict through the restricted runtime role.
+- Full CI on the corrected exact HEAD is required.

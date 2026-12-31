@@ -165,6 +165,8 @@ try {
     VALUES (${second.organizationId},gen_random_uuid(),'Foreign product') RETURNING id`;
   const ownerStatus = () => page.evaluate(async () => (await fetch("/api/owner")).status);
   assert.equal(await ownerStatus(),200);
+  const [idempotencyUpdatePrivilege] = await db`SELECT has_table_privilege('hub_ci_web','hub_idempotency','UPDATE') AS allowed`;
+  assert.equal(idempotencyUpdatePrivilege.allowed,false);
   const apiOrigin = origin + "/api/v1/feedback?productId=" + apiProduct.id;
   const feedbackBody = {sourceType:"MANUAL",originalText:"API feedback",sourceMetadata:{channel:"browser"}};
   const feedbackIdempotencyKey = "feedback-create-browser-0001";

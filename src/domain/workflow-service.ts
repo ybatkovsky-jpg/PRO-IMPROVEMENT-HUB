@@ -285,9 +285,11 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
   const lockKey=[input.orgId,input.actorId,input.idempotencyKey,input.operation].join(":");
   return db.begin(async tx=>{
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
+    // The transaction-scoped advisory lock serializes this key. Avoid FOR UPDATE:
+    // the web role intentionally has no UPDATE privilege on the idempotency table.
     const [existing]=await tx`SELECT id,request_sha256,response_status,response_body,expires_at FROM hub_idempotency
       WHERE org_id=${input.orgId} AND actor_id=${input.actorId}
-        AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation} FOR UPDATE`;
+        AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation}`;
     if(existing && new Date(existing.expires_at).getTime() <= Date.now()) {
       await tx`DELETE FROM hub_idempotency WHERE id=${existing.id}`;
     } else if(existing) {
