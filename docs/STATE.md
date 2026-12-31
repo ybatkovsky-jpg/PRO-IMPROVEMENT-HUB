@@ -190,3 +190,6 @@ No formal PR reviews or inline review threads are recorded on #6–13. CI succes
 
 
 - CI #103 / run 53018914792 on `4f9f85b`: after exact SQLSTATE 0A000 assertion fix, the DB workflow harness uncovered a real migration defect: approval trigger referenced nonexistent `NEW.version`. The trigger is corrected to join `NEW.requirement_version_id` and compare its version to the latest tenant-scoped version. Added DB test for stale v1 rejection, latest v2 approval (with its own acceptance criterion) and non-owner rejection. CI #103 excluded; full rerun required.
+
+
+- CI #105 / run 53019726257 on `1e46f1d`: migration trigger fix and stale-version v1/v2 approval checks passed, as did restore 26/26 and MFA login. Workflow DB test then found malformed SQL fixture expressions `'a'.repeat(40)` / `'b'.repeat(40)` embedded as SQL text. Replaced with bound 40-character SHA parameters and review snapshots containing actual returned evidence IDs. CI #105 excluded; full rerun required.

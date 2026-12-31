@@ -54,3 +54,6 @@ CI #103 passed the 26-table restore and restored MFA login, then the workflow DB
 
 
 The database integration fixture now creates two immutable requirement versions, gives each its own acceptance criterion, proves the older version cannot be approved, approves only the latest version, and rejects approval by a non-owner. The work items and final owner decision are pinned to the latest approved version.
+
+
+CI #105 progressed past the latest-version approval trigger and confirmed stale-version rejection and owner-only approval. It then exposed malformed SQL test fixture syntax for evidence commit SHAs and non-referential evidence snapshot IDs. The harness now binds SHA values as parameters and references the actual inserted evidence IDs in review snapshots. Full CI rerun required.

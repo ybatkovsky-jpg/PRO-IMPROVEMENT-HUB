@@ -83,22 +83,24 @@ try {
 
   await db`UPDATE hub_work_item SET status='READY' WHERE id=${w1.id}`;
   await db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w1.id}`;
-  await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
-    VALUES (${w1.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},'a'.repeat(40),0)`;
+  const commitShaA = "a".repeat(40);
+  const [evidenceA] = await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
+    VALUES (${w1.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},${commitShaA},0) RETURNING id`;
   await denied(db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w1.id},${org},${product},${worker.id},'ACCEPTED','a'.repeat(40),'[{"id":"evidence"}]'::jsonb)`);
+    VALUES (${w1.id},${org},${product},${worker.id},'ACCEPTED',${commitShaA},${JSON.stringify([{id:evidenceA.id}])}::jsonb)`);
   await db`UPDATE hub_work_item SET status='REVIEW' WHERE id=${w1.id}`;
   await db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w1.id},${org},${product},${reviewer.id},'ACCEPTED','a'.repeat(40),'[{"id":"evidence"}]'::jsonb)`;
+    VALUES (${w1.id},${org},${product},${reviewer.id},'ACCEPTED',${commitShaA},${JSON.stringify([{id:evidenceA.id}])}::jsonb)`;
   await db`UPDATE hub_work_item SET status='DONE' WHERE id=${w1.id}`;
 
   await db`UPDATE hub_work_item SET status='READY' WHERE id=${w2.id}`;
   await db`UPDATE hub_work_item SET status='IN_PROGRESS' WHERE id=${w2.id}`;
   await db`UPDATE hub_work_item SET status='REVIEW' WHERE id=${w2.id}`;
-  await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
-    VALUES (${w2.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},'b'.repeat(40),0)`;
+  const commitShaB = "b".repeat(40);
+  const [evidenceB] = await db`INSERT INTO hub_evidence_record(work_item_id,org_id,product_id,evidence_type,provenance_type,actor_id,target_commit_sha,exit_code)
+    VALUES (${w2.id},${org},${product},'TEST','MACHINE_VERIFIED',${worker.id},${commitShaB},0) RETURNING id`;
   await db`INSERT INTO hub_work_review(work_item_id,org_id,product_id,reviewer_id,verdict,reviewed_commit_sha,evidence_snapshot)
-    VALUES (${w2.id},${org},${product},${reviewer.id},'ACCEPTED','b'.repeat(40),'[{"id":"evidence"}]'::jsonb)`;
+    VALUES (${w2.id},${org},${product},${reviewer.id},'ACCEPTED',${commitShaB},${JSON.stringify([{id:evidenceB.id}])}::jsonb)`;
   await db`UPDATE hub_work_item SET status='DONE' WHERE id=${w2.id}`;
 
   for (const status of ["PLANNED","IMPLEMENTING","TECHNICAL_VERIFICATION","INDEPENDENT_REVIEW","OWNER_ACCEPTANCE"]) {
