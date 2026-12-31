@@ -321,8 +321,7 @@ export async function recordWorkReviewInTransaction(tx:Sql,input:ActorScope & {
       ${tx.json(toJsonValue(input.findings??[]))}::jsonb,${tx.json(toJsonValue(input.evidenceSnapshot))}::jsonb,${input.reviewedCommitSha??null})
     RETURNING *`;
     await appendAudit(tx,{...input,action:"work_item.review",targetType:"work_item",targetId:input.workItemId,after:row});
-    return row;
-  });
+  return row;
 }
 
 
@@ -347,8 +346,7 @@ export async function recordOwnerDecisionInTransaction(tx:Sql,input:ActorScope &
     ) VALUES (${input.requestId},${input.requirementVersionId},${input.orgId},${input.productId},
       ${input.decisionType},${input.rationale},${input.actorId}) RETURNING *`;
     await appendAudit(tx,{...input,action:"request.owner_decision",targetType:"request",targetId:input.requestId,after:row});
-    return row;
-  });
+  return row;
 }
 
 
