@@ -9,7 +9,6 @@ const tokenDigest = (v: string) => createHash("sha256").update(v).digest("hex");
 
 export async function ownerPanel(db: Sql, sid: string, command?: Record<string, unknown>) {
   const inviteToken = command?.action === "invite" ? randomBytes(32).toString("base64url") : null;
-  const placeholderHash = inviteToken ? await hash(randomBytes(32)) : null;
   return db.begin(async tx => {
     const [actor] = await tx`SELECT s.account_id, s.org_id FROM hub_session s
       JOIN hub_account a ON a.id=s.account_id
@@ -94,13 +93,15 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
           if (old.is_active === active) return null;
           await tx`UPDATE hub_product SET is_active=${active},updated_at=clock_timestamp()
             WHERE org_id=${org} AND id=${product}`;
+          if (!active) await tx`DELETE FROM hub_grant WHERE org_id=${org} AND product_id=${product}`;
           await tx`INSERT INTO hub_owner_event(org_id,actor,target,action,product_id,details)
             VALUES (${org},${actor.account_id},${actor.account_id},${action},${product},
               jsonb_build_object('name',${old.name}))`;
         }
       } else if (action === "invite") {
         const login = clean(command.login,100).toLowerCase();
-        if (!/^[a-z0-9._@+-]{2,100}$/.test(login) || !inviteToken || !placeholderHash) return null;
+        if (!/^[a-z0-9._@+-]{2,100}$/.test(login) || !inviteToken) return null;
+        const placeholderHash = await hash(randomBytes(32));
         const [created] = await tx`INSERT INTO hub_account(login,password_hash)
           VALUES (${login},${placeholderHash}) ON CONFLICT(login) DO NOTHING RETURNING id,auth_version`;
         if (!created) return null;

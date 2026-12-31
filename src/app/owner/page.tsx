@@ -59,7 +59,7 @@ export default function Owner(){
       <section>
         <h2>Организация</h2>
         <form onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==data.organization.name)void change({action:"org_update",name});}}>
-          <label>Название<input name="name" defaultValue={data.organization.name} maxLength={120} minLength={2} required disabled={busy}/></label>
+          <label>Название<input name="name" key={data.organization.name} defaultValue={data.organization.name} maxLength={120} minLength={2} required disabled={busy}/></label>
           <button disabled={busy}>Сохранить</button>
         </form>
       </section>
@@ -69,7 +69,7 @@ export default function Owner(){
           <label>Новый продукт<input name="name" minLength={2} maxLength={80} required disabled={busy} placeholder="Например, PRO Мебель"/></label>
           <button disabled={busy}>Добавить продукт</button>
         </form>
-        {data.products.map(p=><form className="admin-row" key={p.id} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
+        {data.products.map(p=><form className="admin-row" key={p.id+":"+p.name} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
           <label>{p.is_active?"Активен":"Архив"}<input name="name" defaultValue={p.name} maxLength={80} minLength={2} required disabled={busy||!p.is_active}/></label>
           {p.is_active&&<button disabled={busy}>Переименовать</button>}
           <button type="button" disabled={busy} onClick={()=>void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}>{p.is_active?"В архив":"Восстановить"}</button>
@@ -99,7 +99,7 @@ export default function Owner(){
             })}
             <h3>Активные сессии · {sessions.length}</h3>
             {sessions.map(s=><div className="device" key={s.public_ref}><span>№ {s.public_ref.slice(0,8)} · до {date(s.expires_at)}</span><button disabled={busy} onClick={()=>{if(confirm("Завершить сессию "+user.login+"?"))void change({action:"revoke",target:user.id,ref:s.public_ref});}}>Завершить</button></div>)}
-            {user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id);}}>Отменить приглашение</button>
+            {user.pending?<button disabled={busy} onClick={()=>{if(confirm("Отменить приглашение "+user.login+"?"))void change({action:"invite_cancel",target:user.id});}}>Отменить приглашение</button>
               :<button disabled={busy} onClick={()=>{if(confirm("Удалить участника "+user.login+" из этой организации? Его сессии и права в этой организации будут отозваны."))void change({action:"member_remove",target:user.id});}}>Удалить из организации</button>}
           </>}
         </section>

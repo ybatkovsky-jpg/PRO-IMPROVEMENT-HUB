@@ -97,7 +97,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     const target = await account();
     await db`UPDATE hub_membership SET is_owner=false WHERE account_id=${target}`;
     const product = randomUUID();
-    await db`INSERT INTO hub_product VALUES (${org},${product},'test')`;
+    await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},${product},'test')`;
     return { sid, owner, target, product };
   }
 
@@ -108,7 +108,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     await db`INSERT INTO hub_organization(id,name) VALUES (${foreign},'Foreign organization')`;
     await db`UPDATE hub_membership SET org_id=${foreign},is_owner=false WHERE account_id=${stranger}`;
     const other = randomUUID();
-    await db`INSERT INTO hub_product VALUES (${foreign},${other},'foreign')`;
+    await db`INSERT INTO hub_product(org_id,id,name) VALUES (${foreign},${other},'foreign')`;
     const cmd = {action:"role",target,product,role:"analyst"};
     for (const patch of [{target:owner},{target:stranger},{product:other},{role:"owner"}])
       expect(await ownerPanel(db,sid,{...cmd,...patch})).toBeNull();
@@ -132,7 +132,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   });
 
   it("manages organization and product catalog with transactional audit", async () => {
-    const {sid,owner} = await panelFixture();
+    const {sid,owner,target} = await panelFixture();
     const renamed = await ownerPanel(db,sid,{action:"org_update",name:"PRO Improvement"});
     expect(renamed?.organization.name).toBe("PRO Improvement");
     const created = await ownerPanel(db,sid,{action:"product_create",name:"PRO Climate"});
@@ -144,7 +144,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     });
     const archived = await ownerPanel(db,sid,{action:"product_archive",product:product?.id});
     expect(archived?.products.find(p=>p.id===product?.id)?.is_active).toBe(false);
-    expect(await ownerPanel(db,sid,{action:"role",target:owner,product:product?.id,role:"analyst"})).toBeNull();
+    expect(await ownerPanel(db,sid,{action:"role",target,product:product?.id,role:"analyst"})).toBeNull();
     const restored = await ownerPanel(db,sid,{action:"product_activate",product:product?.id});
     expect(restored?.products.find(p=>p.id===product?.id)?.is_active).toBe(true);
     expect((await db`SELECT action FROM hub_owner_event WHERE org_id=${org}`).length).toBeGreaterThanOrEqual(5);
