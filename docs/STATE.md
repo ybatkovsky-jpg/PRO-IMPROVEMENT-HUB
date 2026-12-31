@@ -312,4 +312,9 @@ This acceptance applies to exact candidate `aab650e` and CI #121. The stacked br
 - Correction: compare exported operator history rows to the actual scoped `hub_operator_event` count and assert the known scenario total 3. No security assertion or permission check was relaxed. Full CI rerun required on the corrected exact HEAD.
 
 
-- CI #130 / run `53026746570` on prior head `dc43dd9` reached the SP-03B feedback create test and failed closed with 503 because PostgreSQL rejected the new route label `feedback` against existing CHECK constraints on request/source/denial windows. Added migration `009-feedback-rate-limit.sql` extending the three allowlists to include feedback; no limits or denial controls are relaxed. The harness now also verifies invalid HMAC → 403 and exact global/source counter accounting. CI #130 is excluded; full rerun required.
+## SP-03B CI #130 — quota route schema correction — 2027-01-01
+
+- Exact PR #21 HEAD `dc43dd9307f03e429b4975c255fc7c4f6b76d563`; CI #130 / run `53026746570` — FAILURE in the HTTPS browser step. Audit/lint/typecheck/unit/build passed. First feedback POST returned 503 because `guarded("feedback")` correctly attempted to increment `hub_request_window`, but the DB route CHECK still allowed only `login/access/owner`.
+- Root cause: schema allowlists in migrations 005/007 did not include the new `feedback` quota route. The fail-closed middleware was correct; do not bypass or weaken it.
+- Added `db/009-feedback-api-quotas.sql` extending CHECK constraints on `hub_request_window`, `hub_source_window` and `hub_denial` to include `feedback`, without changing quota limits, counters or retention behavior. Browser harness now applies migration 009 and tests missing trusted-proxy assertion denial (403).
+- Full CI on the corrected exact HEAD is required before SP-03B slice acceptance.
