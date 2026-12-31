@@ -1,3 +1,4 @@
+import { proxyConfigured } from "@/security/request-window";
 import { NextResponse } from "next/server";
 import { readRuntimeConfig } from "@/lib/env";
 import { config } from "@/security/access-db";
@@ -9,10 +10,19 @@ export async function GET() {
   try {
     readRuntimeConfig();
     const env = config();
-    if (env && !process.env.HUB_TOTP_SECRETS) {
+    if (env && proxyConfigured() && !process.env.HUB_TOTP_SECRETS) {
       // Resolve columns and check SELECT permissions without reading account data.
       const [row] = await env.db`SELECT
         NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'
+        AND has_table_privilege('hub_source_window','INSERT')
+        AND has_table_privilege('hub_source_window','UPDATE')
+        AND has_table_privilege('hub_source_window','SELECT')
+        AND has_column_privilege('hub_denial','route','INSERT')
+        AND has_column_privilege('hub_denial','source_tag','INSERT')
+        AND has_column_privilege('hub_denial','status','INSERT')
+        AND has_column_privilege('hub_denial','reason','INSERT')
+        AND NOT has_any_column_privilege('hub_denial','SELECT,UPDATE')
+        AND NOT has_table_privilege('hub_denial','DELETE,TRUNCATE')
         AND has_table_privilege('hub_request_window','INSERT')
         AND has_table_privilege('hub_request_window','UPDATE')
         AND has_table_privilege('hub_owner_event','INSERT')

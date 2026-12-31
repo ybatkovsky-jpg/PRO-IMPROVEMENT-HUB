@@ -1,7 +1,7 @@
-import { counted } from "./request-window";
+import { sourceTag, counted, proxyModeValid } from "./request-window";
 import { ownerPanel } from "./owner";
 import { activate, unseal } from "./access";
-import { createHash } from "node:crypto";
+import { createHmac, createHash } from "node:crypto";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { hash } from "@node-rs/argon2";
@@ -28,7 +28,7 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
   beforeAll(async () => {
     await db`CREATE SCHEMA ${db(schema)}`;
     await db`SET search_path TO ${db(schema)}`;
-    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards"])
+    for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source"])
       await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
     await db`INSERT INTO hub_organization(id,name) VALUES (${org},'Test organization')`;
     digest = await hash(password);
@@ -51,6 +51,51 @@ describe.skipIf(!url)("local sessions on disposable PostgreSQL", () => {
     expect((await counted(db,"login",run)).status).toBe(403);
     const [sum] = await db`SELECT sum(denied) AS total FROM hub_request_window WHERE route='access'`;
     expect(Number(sum.total)).toBe(2);
+  });
+
+  it("fails readiness closed when proxy mode is required but its key is missing or invalid", () => {
+    const key = "a".repeat(64);
+    expect(proxyModeValid(undefined,"true")).toBe(false);
+    expect(proxyModeValid(undefined,"false")).toBe(true);
+    expect(proxyModeValid(undefined,undefined)).toBe(true);
+    expect(proxyModeValid(undefined,"unexpected")).toBe(false);
+    expect(proxyModeValid(key,"true")).toBe(true);
+    expect(proxyModeValid("bad","true")).toBe(false);
+    expect(proxyModeValid(key,"true",key)).toBe(false);
+  });
+
+  it("checks source signature, scope and age", () => {
+    const key = randomBytes(32).toString("hex");
+    const tag = "c".repeat(64);
+    const time = String(Math.floor(Date.now()/1000));
+    const signature = createHmac("sha256",Buffer.from(key,"hex")).update("login."+time+"."+tag).digest("hex");
+    const h = new Headers({"x-hub-source":tag,"x-hub-time":time,"x-hub-signature":signature});
+    expect(sourceTag(h,"login",key)).toBe(tag);
+    expect(sourceTag(h,"owner",key)).toBe(false);
+    expect(sourceTag(new Headers(),"login",key)).toBe(false);
+    vi.mocked(Date.now).mockReturnValue(Date.now()+31000);
+    expect(sourceTag(h,"login",key)).toBe(false);
+  });
+
+  it("counts invalid proxy traffic globally and bounds denial-log writes", async () => {
+    await db`DELETE FROM hub_denial`;
+    await db`DELETE FROM hub_source_window`;
+    await db`DELETE FROM hub_request_window`;
+    const run = vi.fn(async () => new Response(null,{status:200}));
+    for (let i=0;i<5;i++)
+      expect((await counted(db,"login",run,false)).status).toBe(403);
+    const tag = "d".repeat(64);
+    for (let i=0;i<12;i++)
+      expect((await counted(db,"login",run,tag)).status).toBe(i<10?200:429);
+    expect(run).toHaveBeenCalledTimes(10);
+    const rows = await db`SELECT reason,source_tag FROM hub_denial WHERE reason IN ('source_limit','proxy') ORDER BY id`;
+    expect([...rows]).toEqual([
+      {reason:"proxy",source_tag:null},
+      {reason:"source_limit",source_tag:tag}
+    ]);
+    const [window] = await db`SELECT attempts,denied FROM hub_request_window WHERE route='login'`;
+    expect(Number(window.attempts)).toBe(17);
+    expect(Number(window.denied)).toBe(7);
   });
 
   it("protects recovery from membership deletion and cancellation across organizations", async () => {

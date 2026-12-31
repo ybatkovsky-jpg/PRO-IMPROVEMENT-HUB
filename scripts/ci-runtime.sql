@@ -14,3 +14,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON hub_membership TO hub_ci_web;
 GRANT SELECT, INSERT, UPDATE ON hub_product, hub_request_window TO hub_ci_web;
 GRANT SELECT, UPDATE ON hub_organization TO hub_ci_web;
 GRANT SELECT, INSERT ON hub_owner_event TO hub_ci_web;
+
+GRANT SELECT, INSERT, UPDATE ON hub_source_window TO hub_ci_web;
+GRANT INSERT (route,status,reason,source_tag) ON hub_denial TO hub_ci_web;
