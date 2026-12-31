@@ -756,7 +756,10 @@ try {
   await page.goto(origin+uiRequestHref);
   await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
   await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
+  await page.locator('textarea[name="rationale"]').waitFor({state:"visible"});
+  await page.waitForTimeout(500);
   await page.locator('textarea[name="rationale"]').fill("Фиксация минимального браузерного acceptance scope.");
+  assert.equal(await page.locator('textarea[name="rationale"]').inputValue(),"Фиксация минимального браузерного acceptance scope.");
   await page.locator('textarea[name="scopeIn"]').fill("Рабочий экран запроса\\nОдобрение требования владельцем");
   await page.locator('textarea[name="scopeOut"]').fill("Production deployment");
   await page.locator('textarea[name="scenario"]').fill("Владелец создаёт запрос и формирует версию требований.");
