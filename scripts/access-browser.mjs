@@ -458,6 +458,26 @@ try {
   const cycleUrl = origin + "/api/v1/work-items/" + workItemId + "/dependencies";
   const cycle = await page.request.post(cycleUrl,{data:{predecessorId:secondWorkItemId,dependencyType:"BLOCKS"},headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cycle-browser-0001"}});
   assert.equal(cycle.status(),409);
+  // Reject dependency edges across different requests even when tenant and product match.
+  const crossRequestId=randomUUID();
+  const crossRequirementId=randomUUID();
+  const crossWorkItemId=randomUUID();
+  await db`INSERT INTO hub_improvement_request(id,org_id,product_id,request_key,title,problem,desired_outcome,created_by)
+    VALUES (${crossRequestId},${org},${apiProduct.id},${"REQ-CROSS-"+crossRequestId.slice(0,8)},"Separate request","Scope test","No cross-request dependency",${ownerId})`;
+  await db`INSERT INTO hub_requirement_version(id,request_id,org_id,product_id,version,rationale,content_sha256,created_by)
+    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},1,"Cross-request fixture",${"e".repeat(64)},${ownerId})`;
+  await db`INSERT INTO hub_requirement_approval(requirement_version_id,request_id,org_id,product_id,approved_by)
+    VALUES (${crossRequirementId},${crossRequestId},${org},${apiProduct.id},${ownerId})`;
+  for(const status of ["TRIAGE","ANALYSIS","READY_FOR_SPECIFICATION","OWNER_REVIEW","APPROVED"])
+    await db`UPDATE hub_improvement_request SET status=${status} WHERE id=${crossRequestId}`;
+  await db`INSERT INTO hub_work_item(id,org_id,product_id,request_id,requirement_version_id,title,role,implementer_id,created_by)
+    VALUES (${crossWorkItemId},${org},${apiProduct.id},${crossRequestId},${crossRequirementId},
+      "Other request work item","IMPLEMENTER",${workItemImplementerId},${ownerId})`;
+  const crossRequestDependency=await page.request.post(dependencyUrl,{
+    data:{predecessorId:crossWorkItemId,dependencyType:"BLOCKS"},
+    headers:{...dependencyHeaders,"Idempotency-Key":"dependency-cross-request-browser-0001"},
+  });
+  assert.equal(crossRequestDependency.status(),409);
   const [dependencyCount] = await db`SELECT count(*)::int AS total FROM hub_work_item_dependency WHERE org_id=${org} AND product_id=${apiProduct.id}`;
   const [dependencyAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.dependency.add'`;
   assert.equal(Number(dependencyCount.total),1);
@@ -481,8 +501,8 @@ try {
   assert.equal(Number(evidenceCount.total),1);
   assert.equal(Number(evidenceAudit.total),1);
   const [finalWorkQuota] = await db`SELECT sum(attempts)::int AS attempts,sum(denied)::int AS denied FROM hub_request_window WHERE route='workItems'`;
-  assert.equal(Number(finalWorkQuota.attempts),16);
-  assert.equal(Number(finalWorkQuota.denied),6);
+  assert.equal(Number(finalWorkQuota.attempts),17);
+  assert.equal(Number(finalWorkQuota.denied),7);
   console.log("SP-03B dependency cycle guards and evidence provenance/idempotency/atomic audit PASS");
 
   // SP-03B.4: independent review and owner decision HTTP gates.
