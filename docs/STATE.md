@@ -61,6 +61,12 @@
 - New database migration 002 and independent HUB_MFA_KEY required. See docs/SP-02D.md.
 - Pilot approval remains open.
 
+## SP-02E — owner panel prototype
+
+Apply db/003-owner.sql after 002. Existing grants seed hub_product. Operators must populate names and new (org_id,id,name) rows in the test catalog. Open /owner from /login with a fixture owner. The panel lists members and active sessions, assigns or removes individual product roles and revokes a selected employee session. Owner accounts are read-only. Invitation and recovery remain operator-only per SP-02D.
+
+The latest 50 successful panel changes are shown per organization. Events share a transaction with the change. This is not a tamper-proof system-wide audit log. Add retention, export, denied-action logging and catalog management before wider rollout.
+
 ## Next gate
 
 Confirm hosting/data region, identity sources, recovery, session policy and pilot membership before live use. Commit a verified dependency lock and switch to npm ci before pilot.

@@ -97,6 +97,7 @@ export default function Login() {
         <div role="status">{message}</div>
         <button disabled={busy}>{busy ? "Подождите…" : actor ? "Выйти" : mode === "login" ? "Войти" : mode === "start" ? "Продолжить" : "Сохранить доступ"}</button>
       </form>
+      {actor?.organizationRole === "owner" && <Link href="/owner" className="switch" style={{display:"block"}}>Управление доступом →</Link>}
       {!actor && <button className="switch" disabled={busy} onClick={() => {
         setMode(mode === "login" ? "start" : "login"); setSetup(undefined); setMessage("");
       }}>{mode === "login" ? "Первый вход или восстановление" : "Вернуться ко входу"}</button>}
