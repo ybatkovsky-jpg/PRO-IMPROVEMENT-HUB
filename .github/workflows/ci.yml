@@ -33,6 +33,16 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s
           --health-timeout 5s --health-retries 10
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: hub_restore
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,15 +66,13 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-      - name: HTTPS account lifecycle in Chrome
+      - name: Chrome, database guards, cross-cluster restore and fresh MFA login
         env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          RESTORE_CONTAINER: ${{ job.services.restore.id }}
           NODE_ENV: production
           NEXT_TELEMETRY_DISABLED: 1
           HUB_TEST_DATABASE_URL: postgres://postgres:disposable@127.0.0.1:5432/hub_test
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem"
           node scripts/access-browser.mjs
-      - name: Restore synthetic database into separate database
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash scripts/ci-restore.sh
