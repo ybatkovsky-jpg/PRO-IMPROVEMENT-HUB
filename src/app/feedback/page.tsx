@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import "../workspace.css";
 
-type Session={productGrants:{productId:string;role:string}[]};
+type Session={organizationRole?:string;productGrants:{productId:string;role:string}[]};
 type Feedback={id:string;source_type:string;original_text:string;created_at:string;source_metadata:Record<string,unknown>};
 const sourceLabels:Record<string,string>={MANUAL:"Вручную",WEB:"Сайт",EMAIL:"Почта",IMPORT:"Импорт",INTEGRATION:"Интеграция"};
 const date=(value:string)=>new Date(value).toLocaleString("ru-RU");
@@ -33,7 +33,9 @@ export default function FeedbackPage(){
         if(!sessionResponse.ok)throw Error("Сессия недоступна.");
         const session:Session=await sessionResponse.json();
         const requested=new URLSearchParams(location.search).get("productId");
-        const id=session.productGrants.find(x=>x.productId===requested)?.productId??session.productGrants[0]?.productId;
+        let grants=session.productGrants;
+        if(session.organizationRole==="owner"){const owner=await fetch("/api/owner",{cache:"no-store",signal:controller.signal});if(owner.ok){const panel=await owner.json();grants=panel.products.filter((p:{is_active:boolean})=>p.is_active).map((p:{id:string})=>({productId:p.id,role:"owner"}));}}
+        const grant=grants.find(x=>x.productId===requested)??grants[0];const id=grant?.productId;
         if(!id)throw Error("Для вашей учётной записи не назначен продукт.");
         if(!controller.signal.aborted){setProductId(id);await load(id);}
       }catch(e){if(!controller.signal.aborted)setError((e as Error).message||"Сервис недоступен.");}
