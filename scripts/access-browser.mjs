@@ -72,7 +72,7 @@ try {
     key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
   }, (req,res) => {
     const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/")) ? "workItems" : (pathname === "/api/v1/feedback" || pathname.startsWith("/api/v1/feedback/") ? "feedback" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner"}[pathname]));
+    const route = pathname.endsWith("/work-items") || pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/") ? "workItems" : pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/feedback" || pathname.startsWith("/api/v1/feedback/") ? "feedback" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner"}[pathname]));
     if (req.method === "POST" && route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
       const time = String(Math.floor(Date.now()/1000));
       req.headers["x-hub-source"] = tag;
