@@ -45,3 +45,8 @@ CI #100 / run 53018367548 on `be9af04cb1e4b0557fc2e1653f90c051a0f1c13d` — SUCC
 ## CI #102 isolation correction
 
 CI #102 verified all SP-02M quota assertions, including exact global cap and invalid-assertion accounting, but the subsequent restored-cluster MFA login received 429 because the restore snapshot intentionally contained the exhausted login quota created by the preceding 70-request negative test. The tests were coupled through shared disposable quota state. The harness now clears only `hub_request_window` and `hub_source_window` after asserting their evidence and before the independent restore/MFA scenario. It does not change quota values, remove denial/audit records, or weaken assertions. CI #102 is excluded; new full CI required.
+
+
+## CI #104 evidence and DB failure coverage
+
+CI #104 / run 53019354447 on `529fff4b20b89378e6846fb8d6ee316eec4c9d79` — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; six-process quota exactness; invalid assertion quota accounting; missing database configuration returns 503; 12/12 restore and fresh MFA login. CI #102 is excluded because restore MFA inherited the deliberately exhausted login quota; the test harness now clears only the two disposable quota-window tables after evidence assertions and before restore. CI #104 verifies the isolation fix.

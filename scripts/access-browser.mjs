@@ -418,7 +418,16 @@ try {
     });
     assert.equal(noDatabaseConfig.status(),503);
   } finally { process.env.DATABASE_URL = configuredDatabaseUrl; }
-  console.log("Invalid proxy assertions consume installation quota; DB config absence fails closed PASS");
+  await db`REVOKE INSERT,UPDATE ON hub_request_window FROM hub_ci_web`;
+  try {
+    const databaseDenied = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(databaseDenied.status(),503);
+  } finally {
+    await db`GRANT SELECT,INSERT,UPDATE ON hub_request_window TO hub_ci_web`;
+  }
+  console.log("Invalid proxy assertions consume installation quota; DB config absence and DB permission failure fail closed PASS");
   const [ownerAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
   const [operatorAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
   await denied(cleanupDb`DELETE FROM hub_owner_event`);
