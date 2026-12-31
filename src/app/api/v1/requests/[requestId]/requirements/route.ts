@@ -90,15 +90,18 @@ async function post(request:NextRequest,requestId:string) {
       orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
       actorId:loaded.value.principal.userId,idempotencyKey,operation:"requirement.version.create",
       payload:{requestId,body},
-    },tx=>createRequirementVersionInTransaction(tx,{
-      orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
-      actorId:loaded.value.principal.userId,requestId,rationale:body.rationale.trim(),
-      scopeIn:body.scopeIn.map((x:string)=>x.trim()),scopeOut:(body.scopeOut as string[]).map(x=>x.trim()),
-      assumptions:((body.assumptions??[]) as string[]).map(x=>x.trim()),
-      openQuestions:((body.openQuestions??[]) as string[]).map(x=>x.trim()),
-      risk:(body.risk??{}) as Record<string,unknown>,
-      criteria:body.criteria as Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>,
-    }));
+    },async tx=>{
+      const item=await createRequirementVersionInTransaction(tx,{
+        orgId:loaded.value.principal.organizationId,productId:loaded.value.item.product_id,
+        actorId:loaded.value.principal.userId,requestId,rationale:body.rationale.trim(),
+        scopeIn:body.scopeIn.map((x:string)=>x.trim()),scopeOut:(body.scopeOut as string[]).map(x=>x.trim()),
+        assumptions:((body.assumptions??[]) as string[]).map(x=>x.trim()),
+        openQuestions:((body.openQuestions??[]) as string[]).map(x=>x.trim()),
+        risk:(body.risk??{}) as Record<string,unknown>,
+        criteria:body.criteria as Array<{key:string;scenario:string;expectedResult:string;verificationMethod:string;mandatory?:boolean}>,
+      });
+      return {status:201,body:{item}};
+    });
     return apiSuccess(loaded.value,result.status,result.body);
   } catch(error) {
     return mutationFailure(loaded.value.requestId,error);
