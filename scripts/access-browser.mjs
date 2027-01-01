@@ -756,15 +756,28 @@ try {
   await page.goto(origin+uiRequestHref);
   await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
   await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
+  await page.getByRole("heading",{name:"Сформировать новую версию требований",exact:true}).waitFor();
   await page.locator('textarea[name="rationale"]').waitFor({state:"visible"});
-  await page.waitForTimeout(500);
-  await page.locator('textarea[name="rationale"]').fill("Фиксация минимального браузерного acceptance scope.");
-  assert.equal(await page.locator('textarea[name="rationale"]').inputValue(),"Фиксация минимального браузерного acceptance scope.");
-  await page.locator('textarea[name="scopeIn"]').fill("Рабочий экран запроса\\nОдобрение требования владельцем");
-  await page.locator('textarea[name="scopeOut"]').fill("Production deployment");
-  await page.locator('textarea[name="scenario"]').fill("Владелец создаёт запрос и формирует версию требований.");
-  await page.locator('textarea[name="expectedResult"]').fill("Сервер сохраняет неизменяемую версию и критерий.");
-  await page.locator('input[name="verificationMethod"]').fill("HTTPS browser acceptance");
+  // Wait for the route's React hydration after the state-transition reload.
+  await page.waitForLoadState("networkidle");
+  const requirementFields = [
+    ['textarea[name="rationale"]',"Фиксация минимального браузерного acceptance scope."],
+    ['textarea[name="scopeIn"]',"Рабочий экран запроса\\nОдобрение требования владельцем"],
+    ['textarea[name="scopeOut"]',"Production deployment"],
+    ['textarea[name="scenario"]',"Владелец создаёт запрос и формирует версию требований."],
+    ['textarea[name="expectedResult"]',"Сервер сохраняет неизменяемую версию и критерий."],
+    ['input[name="verificationMethod"]',"HTTPS browser acceptance"],
+  ];
+  for (const [selector,value] of requirementFields) {
+    const field=page.locator(selector);
+    await field.fill(value);
+    await page.waitForFunction(({selector,value}) => {
+      const element=document.querySelector(selector);
+      return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? element.value===value : false;
+    },{selector,value});
+    assert.equal(await field.inputValue(),value,"React-controlled field did not retain " + selector);
+  }
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
   await page.waitForTimeout(300);
   const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
