@@ -754,11 +754,14 @@ try {
   assert.ok(uiRequestHref);
   const uiRequestId=uiRequestHref.split("/").pop();
   await page.goto(origin+uiRequestHref);
-  await page.getByRole("button",{name:"TRIAGE",exact:true}).click();
-  await page.getByRole("button",{name:"ANALYSIS",exact:true}).click();
-  // Transition endpoint reloads the route; explicitly reopen the dossier to avoid
-  // filling a stale pre-navigation document before the new React tree is ready.
-  await page.goto(origin+"/requests/"+uiRequestId);
+  await Promise.all([
+    page.waitForNavigation({waitUntil:"load"}),
+    page.getByRole("button",{name:"TRIAGE",exact:true}).click(),
+  ]);
+  await Promise.all([
+    page.waitForNavigation({waitUntil:"load"}),
+    page.getByRole("button",{name:"ANALYSIS",exact:true}).click(),
+  ]);
   await page.getByRole("heading",{name:"Сформировать новую версию требований",exact:true}).waitFor();
   await page.locator('textarea[name="rationale"]').waitFor({state:"visible"});
   // Wait for the route's React hydration after the state-transition reload.
