@@ -1,7 +1,7 @@
 # Project State
 
 **As of:** 2027-01-01  
-**Status:** SP-01 ACCEPTED; SP-02A AUTHORIZATION POLICY CORE ACCEPTED; SP-02B AUTHENTICATION BOUNDARY CONTRACT ACCEPTED. SP-02C through SP-02J remain isolated prototypes/review pending.
+**Status:** SP-03C in progress. Owner browser workflow through READY verified in CI #301. See latest entry below. Earlier entries record historical milestones.
 
 ## Repository
 - Repository: ybatkovsky-jpg/PRO-IMPROVEMENT-HUB
@@ -580,3 +580,11 @@ Implementation SHA `7554381c0b84768f833cbf81966a1a922a2ae7a2`; Draft PR #32; CI 
 PR #33 Draft; implementation SHA `0f5d7968f02a6d639dee91a5e5acdaf02612ba37`; CI #278 / run `53049312898` SUCCESS on exact HEAD. 0 dependency vulnerabilities; lint/typecheck/build PASS; unit tests 86/86 across 12 files. HTTPS browser marker: `SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS`. Existing SP-03B.6 owner acceptance and SP-03B.7 audit HTTP role/tenant markers PASS. PostgreSQL restore 26/26, restored-cluster HTTPS MFA login/demotion/logout PASS, SP-03A PostgreSQL workflow invariants PASS, workflow integration tests 1/1.
 
 Implemented first read/UI shell slice: authenticated workspace, feedback intake/inbox, role-aware request registry, request dossier, read-only request work board and role-gated audit history. Full SP-03C remains OPEN: UI mutation path, requirement editor/owner approval, work-item create/transitions, evidence/review/owner-decision controls, full role matrix, mobile/error/offline/session-expiry acceptance. PR #33 remains Draft; no main merge, production deployment, live credentials or pilot. External independent security review and owner operational gates remain OPEN.
+
+## SP-03C — owner browser path through READY (2027-01-01)
+
+Draft PR #33, implementation `51980f3bb3e2a6faebe059d79466808a67a6ec92`, [CI #301](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53137177787) SUCCESS. Lint, typecheck, build, 86/86 unit tests, 3/3 integration tests, PostgreSQL restore and fresh HTTPS MFA login passed.
+
+Chrome verified feedback intake and a separate request draft, specification, owner approval, work-item POST 201, READY and board visibility. Runs #297–298 timed out on task visibility. After synchronizing on persisted approval, #300 passed this path but failed the role audit. The test now checks the worker's initial implementer role before verifying implementer → analyst → no access, session revocation and demotion.
+
+Full SP-03C remains OPEN. Feedback linkage, evidence, independent review, final owner decision, role matrix and recovery scenarios still need browser acceptance. No merge, deployment or pilot. External security review and owner gates remain open.
