@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sourceTag, proxyConfigured, proxyModeValid } from "./request-window";
 
 
+
 describe("trusted proxy configuration", () => {
   it("fails closed in production when the proxy key is missing, even if direct mode is requested", () => {
     vi.stubEnv("NODE_ENV", "production");
@@ -20,6 +21,8 @@ describe("trusted proxy configuration", () => {
   it("rejects malformed or key-reused proxy secrets", () => {
     expect(proxyModeValid("short", "true")).toBe(false);
     expect(proxyModeValid("1".repeat(64), "true", "1".repeat(64), "2".repeat(64))).toBe(false);
+  });
+});
 
 const current = "a".repeat(64);
 const previous = "b".repeat(64);
