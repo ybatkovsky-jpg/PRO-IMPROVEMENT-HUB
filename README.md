@@ -20,7 +20,7 @@
 | SP-02L/02M — HTTPS proxy и многопроцессные лимиты | Принят с условиями | PR #16 CI #92; PR #18 CI #106/#108 |
 | SP-03A — схема и доменные сервисы | Принят с условиями | PR #17, CI #126 / 53025503299 |
 | SP-03B — API, права доступа, зависимости, доказательства, независимое ревью, решение владельца и аудит | Принят с условиями в проверенном объёме | PR #32, CI #259 / 53046187956 |
-| SP-03C — браузерное рабочее пространство | В работе; первый UI-срез проверен | PR #33, CI #278 / 53049312898 SUCCESS; последующий CI #297 FAILURE |
+| SP-03C — браузерное рабочее пространство | Частично проверено | [Draft PR #33](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/33) · [CI #301](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53137177787) SUCCESS |
 
 ### Проверенные возможности
 
@@ -31,10 +31,15 @@
 
 Последняя зафиксированная приёмка SP-03B.7: SHA `7554381c0b84768f833cbf81966a1a922a2ae7a2`, 86/86 unit tests, PostgreSQL restore 26/26, HTTPS MFA и проверки разграничения доступа PASS.
 
+### Браузерный сценарий SP-03C
+
+Владелец через браузер сохранил замечание и отдельно создал запрос, сформировал и одобрил версию требований, создал задачу, перевёл её в `READY` и увидел на доске. Связь замечания с запросом и весь путь до итогового решения ещё требуют сквозной проверки.
+
+Пройдено 86/86 модульных и 3/3 интеграционных тестов. Восстановление PostgreSQL и повторный вход с MFA прошли успешно. Проверенный коммит — `51980f3bb3e2a6faebe059d79466808a67a6ec92`. В CI #297 и #298 браузер не дождался задачи в досье. Тест теперь ждёт отображения статуса «Одобрен» после перезагрузки, проверяет единственную запись версии требования в БД и требует HTTP 201 от API создания задачи.
+
 ### Открытые задачи
 
-- SP-03C: полный браузерный цикл создания и исполнения задач, доказательства, ревью, решения владельца, мобильные и ролевые сценарии, ошибки и offline.
-- Последний проверенный кандидат SP-03C: SHA `6fc45d2c4691e0c9b2d8367e9632e71d54e6e56f`, [CI #297](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53112738566) — FAILURE: версия требований создана (DB count 1), но рабочая задача не появилась в UI за время ожидания. Причина окончательно не установлена. Lint, typecheck, unit tests и build прошли.
+- Завершить [браузерную приёмку](docs/SP-03C-BROWSER-ACCEPTANCE.md) от замечания до решения владельца, включая доказательства, независимое ревью, проверку ролей, мобильную версию, потерю сети и истечение сессии.
 - Расширенные проверки пагинации аудита, экспорт и retention.
 - Независимый внешний security review, реальный perimeter/WAF и операционные гейты владельца.
 
@@ -47,13 +52,15 @@
 - Node.js 22+
 - npm
 
-## Локальный запуск
+## Локальный запуск интерфейса
 
 ```bash
 npm ci
 cp .env.example .env
 npm run dev
 ```
+
+Для проверки досье и задач нужны настроенная изолированная БД PostgreSQL, HTTPS и тестовые учётные записи. Запуск dev-сервера сам по себе не подтверждает работоспособность этого сценария.
 
 ## Проверки
 
@@ -78,12 +85,12 @@ npm run build
 
 ## Документация
 
-- `docs/PRODUCT_VISION.md`
-- `docs/ARCHITECTURE.md`
-- `docs/DELIVERY_PROTOCOL.md`
-- `docs/MVP-01-REQUIREMENTS.md`
-- `docs/PH-02-TECHNICAL-SPIKE.md`
-- `docs/PH-02-DATA-MODEL.md`
-- `docs/PH-02-API-CONTRACT.md`
-- `docs/SECURITY-THREAT-MODEL.md`
-- `docs/STATE.md`
+- [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/DELIVERY_PROTOCOL.md](docs/DELIVERY_PROTOCOL.md)
+- [docs/MVP-01-REQUIREMENTS.md](docs/MVP-01-REQUIREMENTS.md)
+- [docs/PH-02-TECHNICAL-SPIKE.md](docs/PH-02-TECHNICAL-SPIKE.md)
+- [docs/PH-02-DATA-MODEL.md](docs/PH-02-DATA-MODEL.md)
+- [docs/PH-02-API-CONTRACT.md](docs/PH-02-API-CONTRACT.md)
+- [docs/SECURITY-THREAT-MODEL.md](docs/SECURITY-THREAT-MODEL.md)
+- [docs/STATE.md](docs/STATE.md)
