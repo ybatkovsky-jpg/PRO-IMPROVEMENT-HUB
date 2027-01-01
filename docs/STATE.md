@@ -588,3 +588,76 @@ Draft PR #33, implementation `51980f3bb3e2a6faebe059d79466808a67a6ec92`, [CI #30
 Chrome verified feedback intake and a separate request draft, specification, owner approval, work-item POST 201, READY and board visibility. Runs #297–298 timed out on task visibility. After synchronizing on persisted approval, #300 passed this path but failed the role audit. The test now checks the worker's initial implementer role before verifying implementer → analyst → no access, session revocation and demotion.
 
 Full SP-03C remains OPEN. Feedback linkage, evidence, independent review, final owner decision, role matrix and recovery scenarios still need browser acceptance. No merge, deployment or pilot. External security review and owner gates remain open.
+**Other operational gates:** actual reverse-proxy/WAF deployment and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; approved retention period and DBA provisioning. These are not claimed as completed by CI.
+
+
+## SP-02L — trusted proxy boundary and key lifecycle (IN PROGRESS)
+
+- Branch: `spike/sp-02l-trusted-proxy-key-rotation`, based on SP-02K closure commit `5249b974e3a712bd7b506e2e7417eaba0fd4b29b`.
+- Draft PR will be stacked on SP-02K / PR #14.
+- Goal: close the remaining code-level trust-boundary gap without claiming an actual perimeter deployment.
+- External security review remains a separate release gate; this package is isolated and synthetic only.
+- Acceptance criteria are defined in `docs/SP-02L.md`. No production, main or live credentials.
+
+
+SP-02L implementation commit `06af5660249e8645101c3b65081d8bbd20532b80` adds the HTTPS proxy process, source pseudonym and signing-key overlap. Browser and restore harnesses are being moved behind that process; no SP-02L acceptance verdict yet.
+
+
+SP-02L implementation status: `proxy/trusted-proxy.mjs`, CLI `proxy/server.mjs`, current/previous key verification, source pseudonym unit tests and separate proxy browser/restore harness integration have been added. CI #86 is the first validation run; no SP-02L acceptance verdict is made yet.
+
+
+SP-02L CI #87 failed one unit assertion: the initial header deny-list regex matched the literal prefixes rather than all header names beginning with `x-hub-` and `x-forwarded-`. Corrected the expressions to match the complete prefixes. No security assertion was weakened; CI #87 is excluded. New full CI required.
+
+
+SP-02L CI #88 integration review: parent browser harness keeps the Next upstream bound to 127.0.0.1:3444 while the restored-cluster child process also attempted to bind its HTTPS edge to 3444. The child edge/upstream have been moved to 3446/3447 and both harnesses now reject listen errors explicitly. CI #88 is not acceptance evidence; next full CI validates this port isolation.
+
+
+- CI #89 / run 53016269326 on `6b6b248a6b7adbdbe1a788ab8e53a1082f910d97` — SUCCESS: 76/76 tests; npm audit 0; lint/typecheck/build; independent HTTPS proxy in browser and restored-login flows; spoofed header stripping/source pseudonym/edge Content-Length cap; 12/12 restore and fresh MFA login. Next iteration adds chunked-edge, wrong-Host and upstream-failure scenarios; SP-02L is not yet accepted.
+
+
+## SP-02L — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated reference proxy and synthetic boundary tests only.**
+
+- Candidate: `c87bc14bf8e7d258d9b2239d6796a62526b48435`.
+- CI #90 / run 53016827332 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/build; HTTPS Chrome through a separate proxy process; spoofed header stripping and HMAC source pseudonym; Content-Length/chunked edge body limits; wrong Host 421; upstream error 502; key overlap/retirement tests; operator/retention guards; 12/12 restore; fresh MFA login after restore.
+- CI #87 excluded: header-prefix regex defect. CI #88 excluded: restore child port collision/timeout. Fixes are included and verified by #89/#90.
+- PR #16 remains Draft, stacked on #14. No merge, production deployment, live credentials or owner release approval.
+
+External security review, real public perimeter/WAF/DDoS controls, hosting/data region, secret custody, off-site encrypted backup/RPO/RTO and DBA-approved retention remain external/owner gates. They do not block isolated engineering.
+
+
+## SP-02M — multiprocess quota correctness (IN PROGRESS)
+
+- Branch: `spike/sp-02m-multiprocess-rate-limits`, based on SP-02L closure commit `96b89504097fae83282e3b20622303f0af3a03b7`.
+- Scope: prove PostgreSQL-backed global/per-source request quotas remain atomic across independent Node worker processes and distinct client peer addresses.
+- All tests use disposable PostgreSQL and the local synthetic HTTPS proxy. No production, main or live credentials.
+- Acceptance criteria: `docs/SP-02M.md`.
+
+
+SP-02M first implementation: six independent Node worker processes send HTTPS POST requests through the edge proxy from distinct loopback peer addresses. Worker processes receive no database URL, proxy signing/source keys, session/MFA keys or other application credentials. They exercise only the public HTTP boundary.
+
+
+- CI #100 / run 53018367548 on `be9af04cb1e4b0557fc2e1653f90c051a0f1c13d` — SUCCESS: 77/77 tests, npm audit 0, lint/typecheck/build, six independent Node worker processes from six distinct loopback peers; 300 requests produce exact 180×401 and 120×429; PostgreSQL aggregate attempts/denied 300; source counters total 180; bounded global denial sample; restart worker remains rate-limited; restore 12/12 and fresh MFA login. Invalid-proxy quota accounting and missing-DB-config 503 are being added.
+
+
+SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), invalid-proxy quota (70 attempts, 60×403/10×429), bounded denial samples and missing-DATABASE_URL 503 all passed. Restore MFA then correctly returned 429 because the restored snapshot inherited the deliberately exhausted login quota from the preceding invalid-proxy test. This is test-state coupling, not an auth failure. The harness now truncates only synthetic request/source minute-window counters after their assertions and before the independent restore/MFA scenario; denial/audit evidence is preserved. CI #102 is excluded; next full CI verifies isolation.
+
+
+- CI #104 / run 53019354447 — SUCCESS: 77/77 tests; npm audit 0; lint/typecheck/build; 6 processes / 6 peers / 300 attempts / exact 180×401 and 120×429; invalid proxy assertions 70 attempts / 60×403 and 10×429; missing DATABASE_URL 503; 12/12 restore and fresh MFA login. CI #102 excluded: restored login inherited deliberately exhausted test quota; CI #104 clears only disposable request/source windows after asserting evidence and before restore.
+- DB privilege failure is being added as a negative-path check before final SP-02M verdict.
+
+
+## SP-02M — final technical acceptance (2027-01-01)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated synthetic multi-process quota verification only.**
+
+- Current code candidate: `ace44aa6989f06b4a4636f879b3e4d2628290552`.
+- CI #106 / run 53019875391 — SUCCESS: 77/77 tests across 10 files; npm audit 0; lint/typecheck/production build; HTTPS Chrome through independent edge proxy; six independent Node workers from six distinct loopback peer IPs; 300 owner-route attempts, exactly 180×401 and 120×429; global attempts=300/denied=300; source windows total 180 attempts with no source over 50; one global-limit denial sample; worker restart preserved counters and returned 429; invalid proxy assertions consumed the installation-wide login quota (60×403 followed by 10×429); missing DB configuration and DB permission failure both returned fail-closed 503; denial telemetry/retention and audit preservation; 12/12 restored tables; fresh restored-cluster HTTPS MFA login, demotion and logout.
+- Worker processes receive no database URL, proxy signing/source key, session/MFA key or application credential.
+- CI #100 was green for the six-process core. CI #102 exposed correct 429 on restore because the test snapshot retained an exhausted login minute; CI #104 was a green intermediate after test isolation. CI #106 is the full green current-head evidence including DB privilege failure. Earlier failures are not acceptance evidence.
+- PR #18 remains Draft and stacked on PR #16. No merge, production traffic, live credentials or owner release approval.
+
+### Remaining gates
+
+This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.

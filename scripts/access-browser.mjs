@@ -1,8 +1,10 @@
 import { retention } from "./retention.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:https";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { Agent as HttpAgent, createServer as createHttpServer, request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createTrustedProxyServer, deriveSourceTag } from "../proxy/trusted-proxy.mjs";
 import { strict as assert } from "node:assert";
 import { chromium } from "playwright-core";
 import postgres from "postgres";
@@ -26,14 +28,14 @@ runtime.username = "hub_ci_web";
 runtime.password = "disposable";
 Object.assign(process.env, {
   HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
-  HUB_MFA_KEY: randomBytes(32).toString("hex"),
+  HUB_MFA_KEY: randomBytes(32).toString("hex"), HUB_PROXY_SOURCE_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
-const app = next({ dev: false, hostname: "127.0.0.1", port: 3443 });
+const app = next({ dev: false, hostname: "127.0.0.1", port: 3444 });
 const login = "tester";
 let org, restoreCredentials;
 const dir = process.env.RUNNER_TEMP;
-let browser, server, cleanupDb;
+let browser, server, upstreamServer, cleanupDb;
 async function freshCode(otp) {
   const ms = Date.now() % 30000;
   if (ms > 25000) await new Promise(resolve => setTimeout(resolve, 30100 - ms));
@@ -67,22 +69,22 @@ try {
   assert.equal((await db`SELECT 1 FROM hub_operator_event WHERE action='bootstrap'`).length,1);
   await app.prepare();
   const handler = app.getRequestHandler();
-  const tag = randomBytes(32).toString("hex");
-  server = createServer({
-    key: await readFile(dir + "/key.pem"), cert: await readFile(dir + "/cert.pem"),
-  }, (req,res) => {
-    const pathname = new URL(req.url ?? "/",origin).pathname;
-    const route = pathname === "/api/v1/audit-events" ? "requests" : pathname.endsWith("/work-items") || pathname === "/api/v1/work-items" || pathname.startsWith("/api/v1/work-items/") ? "workItems" : pathname === "/api/v1/requests" || pathname.startsWith("/api/v1/requests/") ? "requests" : (pathname === "/api/v1/feedback" || pathname.startsWith("/api/v1/feedback/") ? "feedback" : ({"/api/access":"access","/api/session":"login","/api/owner":"owner"}[pathname]));
-    if (route && process.env.HUB_PROXY_KEY && !req.headers["x-hub-signature"]) {
-      const time = String(Math.floor(Date.now()/1000));
-      req.headers["x-hub-source"] = tag;
-      req.headers["x-hub-time"] = time;
-      req.headers["x-hub-signature"] = createHmac("sha256",Buffer.from(process.env.HUB_PROXY_KEY,"hex"))
-        .update([route,time,tag].join(".")).digest("hex");
-    }
-    return handler(req,res);
+  upstreamServer = createHttpServer(handler);
+  await new Promise((resolve,reject) => {
+    upstreamServer.once("error",reject);
+    upstreamServer.listen(3444,"127.0.0.1",resolve);
   });
-  await new Promise(resolve => server.listen(3443, "127.0.0.1", resolve));
+  server = createTrustedProxyServer({
+    tlsKey:await readFile(dir + "/key.pem"),tlsCert:await readFile(dir + "/cert.pem"),
+    upstreamHost:"127.0.0.1",upstreamPort:3444,
+    signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
+    externalHost:"127.0.0.1:3443",
+  });
+  await new Promise((resolve,reject) => {
+    server.once("error",reject);
+    server.listen(3443,"127.0.0.1",resolve);
+  });
+  const tag = deriveSourceTag("127.0.0.1",process.env.HUB_PROXY_SOURCE_KEY);
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ ignoreHTTPSErrors: true });
   page.setDefaultTimeout(10000);
@@ -93,6 +95,49 @@ try {
     assert.match(response.headers()["cache-control"],/no-store/);
   }
   await readiness(200);
+  const spoofed = await page.request.post(origin + "/api/session",{
+    data:{},
+    headers:{"Origin":origin,"x-hub-source":"f".repeat(64),"x-hub-time":"0000000000",
+      "x-hub-signature":"e".repeat(64),"x-forwarded-for":"203.0.113.77","x-real-ip":"203.0.113.77"},
+  });
+  assert.equal(spoofed.status(),400);
+  const [spoofRecord] = await db`SELECT source_tag FROM hub_denial
+    WHERE route='login' AND status=400 ORDER BY happened_at DESC LIMIT 1`;
+  assert.equal(spoofRecord.source_tag,tag);
+  const oversizedAtEdge = await page.request.post(origin + "/api/session",{
+    data:"x".repeat(16*1024+1),headers:{"Origin":origin,"Content-Type":"application/json"},
+  });
+  assert.equal(oversizedAtEdge.status(),413);
+  const chunkedAtEdge = await new Promise((resolve,reject) => {
+    const req = httpsRequest(origin + "/api/session",{
+      method:"POST",rejectUnauthorized:false,
+      headers:{"Origin":origin,"Content-Type":"application/json","Transfer-Encoding":"chunked"},
+    },response => { response.resume(); resolve(response.statusCode); });
+    req.once("error",reject);
+    req.write("x".repeat(9000));
+    req.write("x".repeat(9000));
+    req.end();
+  });
+  assert.equal(chunkedAtEdge,413);
+  const wrongHost = await page.request.get(origin + "/api/ready",{headers:{Host:"spoofed.invalid"}});
+  assert.equal(wrongHost.status(),421);
+  const unavailableProxy = createTrustedProxyServer({
+    tlsKey:await readFile(dir + "/key.pem"),tlsCert:await readFile(dir + "/cert.pem"),
+    upstreamHost:"127.0.0.1",upstreamPort:1,
+    signingKey:process.env.HUB_PROXY_KEY,sourceKey:process.env.HUB_PROXY_SOURCE_KEY,
+    externalHost:"127.0.0.1:3448",
+  });
+  await new Promise((resolve,reject) => {
+    unavailableProxy.once("error",reject);
+    unavailableProxy.listen(3448,"127.0.0.1",resolve);
+  });
+  try {
+    const upstreamFailure = await page.request.get("https://127.0.0.1:3448/api/ready",{headers:{Host:"127.0.0.1:3448"}});
+    assert.equal(upstreamFailure.status(),502);
+  } finally { await new Promise(resolve => unavailableProxy.close(resolve)); }
+  console.log("Trusted proxy strips spoofed headers and pseudonymizes peer PASS");
+  console.log("Trusted proxy fixed-length and chunked body limits PASS");
+  console.log("Trusted proxy host and upstream failure guards PASS");
   const proxyKey = process.env.HUB_PROXY_KEY;
   process.env.HUB_PROXY_REQUIRED = "true";
   delete process.env.HUB_PROXY_KEY;
@@ -973,6 +1018,116 @@ try {
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);
   console.log("Scoped history and access denial counts PASS");
+  // Six independent Node processes, each on a distinct loopback peer, share one PostgreSQL minute window.
+  const minuteOffset = Date.now() % 60000;
+  if (minuteOffset > 45000) await new Promise(resolve => setTimeout(resolve,61000-minuteOffset));
+  await db`DELETE FROM hub_source_window WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  await db`DELETE FROM hub_request_window WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  const rateStartedAt = new Date();
+  const [denialsBeforeRateTest] = await db`SELECT count(*)::int AS total FROM hub_denial WHERE route='owner'`;
+  async function runRateWorker(localAddress,count) {
+    return await new Promise((resolve,reject) => {
+      const child = spawn(process.execPath,["scripts/ci-rate-limit-worker.mjs"],{
+        env:{
+          PATH:process.env.PATH,
+          NODE_ENV:process.env.NODE_ENV,
+          HUB_RATE_TEST_ORIGIN:origin,
+          HUB_RATE_TEST_LOCAL_ADDRESS:localAddress,
+          HUB_RATE_TEST_COUNT:String(count),
+        },
+        stdio:["ignore","pipe","pipe"],
+      });
+      let stdout="",stderr="";
+      child.stdout.on("data",chunk => { stdout += chunk; });
+      child.stderr.on("data",chunk => { stderr += chunk; });
+      child.once("error",reject);
+      child.once("close",code => {
+        if (code !== 0) return reject(new Error("rate worker failed: " + stderr));
+        try { resolve(JSON.parse(stdout.trim())); }
+        catch (error) { reject(new Error("invalid rate worker output: " + stdout + " " + error)); }
+      });
+    });
+  }
+  const rateWorkers = await Promise.all(
+    [2,3,4,5,6,7].map(last => runRateWorker("127.0.0." + last,50)),
+  );
+  const rateStatuses = rateWorkers.flatMap(worker => worker.statuses);
+  assert.equal(rateStatuses.length,300);
+  assert.equal(rateStatuses.filter(status => status === 401).length,180);
+  assert.equal(rateStatuses.filter(status => status === 429).length,120);
+  assert.equal(rateStatuses.every(status => status === 401 || status === 429),true);
+  const [quotaWindow] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(quotaWindow.attempts),300);
+  assert.equal(Number(quotaWindow.denied),300);
+  const sourceWindows = await db`SELECT source_tag,attempts FROM hub_source_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(sourceWindows.reduce((sum,row) => sum + Number(row.attempts),0),180);
+  assert.equal(sourceWindows.every(row => Number(row.attempts) <= 50),true);
+  const [globalDenial] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='owner' AND reason='global_limit' AND happened_at >= ${rateStartedAt}`;
+  assert.equal(Number(globalDenial.total),1);
+  const [denialsAfterRateTest] = await db`SELECT count(*)::int AS total FROM hub_denial WHERE route='owner'`;
+  assert.equal(Number(denialsAfterRateTest.total)-Number(denialsBeforeRateTest.total),181);
+  const restartWorker = await runRateWorker("127.0.0.2",1);
+  assert.deepEqual(restartWorker.statuses,[429]);
+  const [quotaAfterRestart] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='owner' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(quotaAfterRestart.attempts),301);
+  assert.equal(Number(quotaAfterRestart.denied),301);
+  console.log("Six-process shared global quota 180/300, six source peers and exact 401/429 boundary PASS");
+  console.log("Rate-limit counters survive worker restart; denial sample remains bounded PASS");
+  const loginMinuteOffset = Date.now() % 60000;
+  if (loginMinuteOffset > 45000) await new Promise(resolve => setTimeout(resolve,61000-loginMinuteOffset));
+  await db`DELETE FROM hub_source_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  await db`DELETE FROM hub_request_window WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  const invalidStartedAt = new Date();
+  const [proxyDenialsBefore] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit')`;
+  const directAgent = new HttpAgent({keepAlive:true,maxSockets:20});
+  const invalidStatuses = await Promise.all(Array.from({length:70},() => new Promise((resolve,reject) => {
+    const req = httpRequest("http://127.0.0.1:3444/api/session",{
+      method:"POST",agent:directAgent,
+      headers:{
+        Origin:origin,"Content-Type":"application/json","Content-Length":"2",
+        "x-hub-source":"0".repeat(64),"x-hub-time":String(Math.floor(Date.now()/1000)),
+        "x-hub-signature":"0".repeat(64),
+      },
+    },response => { response.resume(); resolve(response.statusCode); });
+    req.once("error",reject);
+    req.end("{}");
+  })));
+  directAgent.destroy();
+  assert.equal(invalidStatuses.filter(status => status === 403).length,60);
+  assert.equal(invalidStatuses.filter(status => status === 429).length,10);
+  const [invalidWindow] = await db`SELECT attempts,denied FROM hub_request_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(Number(invalidWindow.attempts),70);
+  assert.equal(Number(invalidWindow.denied),70);
+  const invalidSourceRows = await db`SELECT 1 FROM hub_source_window
+    WHERE route='login' AND minute=date_trunc('minute',clock_timestamp())`;
+  assert.equal(invalidSourceRows.length,0);
+  const [proxyDenialsAfter] = await db`SELECT count(*)::int AS total FROM hub_denial
+    WHERE route='login' AND reason IN ('proxy','global_limit') AND happened_at >= ${invalidStartedAt}`;
+  assert.equal(Number(proxyDenialsAfter.total),2);
+  const configuredDatabaseUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const noDatabaseConfig = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(noDatabaseConfig.status(),503);
+  } finally { process.env.DATABASE_URL = configuredDatabaseUrl; }
+  await db`REVOKE INSERT,UPDATE ON hub_request_window FROM hub_ci_web`;
+  try {
+    const databaseDenied = await page.request.post(origin + "/api/session",{
+      data:{},headers:{Origin:origin},
+    });
+    assert.equal(databaseDenied.status(),503);
+  } finally {
+    await db`GRANT SELECT,INSERT,UPDATE ON hub_request_window TO hub_ci_web`;
+  }
+  console.log("Invalid proxy assertions consume installation quota; DB config absence and DB permission failure fail closed PASS");
   const [ownerAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_owner_event`;
   const [operatorAuditBefore] = await db`SELECT count(*)::int AS total FROM hub_operator_event`;
   await denied(cleanupDb`DELETE FROM hub_owner_event`);
@@ -994,6 +1149,9 @@ try {
   assert.equal(Number(ownerAuditAfter.total),Number(ownerAuditBefore.total));
   assert.equal(Number(operatorAuditAfter.total),Number(operatorAuditBefore.total));
   console.log("Denial records, retention preview, bounded cleanup and audit preservation PASS");
+  // Quota-exhaustion evidence has been asserted above. Clear only synthetic minute windows
+  // before the separate restore/MFA scenario so the restored login tests auth, not rate-limit carryover.
+  await db`TRUNCATE hub_source_window,hub_request_window`;
   if (process.env.CI || process.env.RESTORE_CONTAINER) {
     execFileSync("bash",["scripts/ci-restore.sh"],{stdio:"inherit"});
     const childEnv = {...process.env};
@@ -1009,6 +1167,7 @@ try {
 } finally {
   await browser?.close();
   server?.close();
+  upstreamServer?.close();
   await cleanupDb?.end();
   await app.close();
   await db.end();
