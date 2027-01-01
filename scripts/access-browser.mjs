@@ -398,6 +398,7 @@ try {
   const target = randomUUID();
   await db`INSERT INTO hub_account(id,login,password_hash) VALUES (${target},'worker','fixture')`;
   await db`INSERT INTO hub_membership VALUES (${target},${org},false)`;
+  await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${target},${org},${apiProduct.id},'implementer')`;
   const workItemImplementerId = target;
   const workItemsOrigin = origin + "/api/v1/requests/" + requestId + "/work-items";
   const workItemBody = {requirementVersionId,title:"API work item",description:"Verify scoped work-item lifecycle",role:"IMPLEMENTER",assigneeId:target,implementerId:target};
@@ -720,6 +721,100 @@ try {
   assert.equal("request_body" in auditCursorProbeBody.items[0],false);
   assert.equal("raw_payload" in auditCursorProbeBody.items[0],false);
 
+  await page.goto(origin+"/workspace");
+  await page.getByRole("heading",{name:"Рабочее пространство",exact:true}).waitFor();
+  await page.getByRole("link",{name:/Обратная связь/}).waitFor();
+  await page.getByRole("link",{name:/Доска исполнения/}).waitFor();
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByText("API feedback",{exact:true}).waitFor();
+  await page.goto(origin+"/requests?productId="+apiProduct.id);
+  await page.getByText("REQ-FINAL-"+finalRequestId.slice(0,8).toUpperCase(),{exact:true}).waitFor();
+  await page.goto(origin+"/requests/"+finalRequestId);
+  await page.getByRole("heading",{name:"Final acceptance API scenario",exact:true}).waitFor();
+  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.goto(origin+"/board?productId="+apiProduct.id);
+  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.goto(origin+"/audit?productId="+apiProduct.id);
+  await page.getByText("request.owner_decision",{exact:true}).first().waitFor();
+
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByLabel("Источник").selectOption("WEB");
+  await page.getByLabel("Исходный текст").fill("SP-03C UI feedback intake scenario");
+  await page.getByRole("button",{name:"Сохранить замечание",exact:true}).click();
+  await page.getByText("Замечание сохранено.",{exact:true}).waitFor();
+  await page.getByText("SP-03C UI feedback intake scenario",{exact:true}).waitFor();
+  await page.goto(origin+"/requests?productId="+apiProduct.id);
+  await page.getByLabel("Название").fill("SP-03C UI workflow request");
+  await page.getByLabel("Проблема").fill("Проверить создание запроса через браузерный интерфейс.");
+  await page.getByLabel("Ожидаемый результат").fill("Запрос проходит до одобренной версии требований и созданной рабочей задачи.");
+  await page.getByRole("button",{name:"Создать черновик",exact:true}).click();
+  const uiRequestLink=page.getByRole("link",{name:/SP-03C UI workflow request/});
+  await uiRequestLink.waitFor();
+  const uiRequestHref=await uiRequestLink.getAttribute("href");
+  assert.ok(uiRequestHref);
+  const uiRequestId=uiRequestHref.split("/").pop();
+  await page.goto(origin+uiRequestHref);
+  await Promise.all([
+    page.waitForNavigation({waitUntil:"load"}),
+    page.getByRole("button",{name:"TRIAGE",exact:true}).click(),
+  ]);
+  await Promise.all([
+    page.waitForNavigation({waitUntil:"load"}),
+    page.getByRole("button",{name:"ANALYSIS",exact:true}).click(),
+  ]);
+  await page.getByRole("heading",{name:"Сформировать новую версию требований",exact:true}).waitFor();
+  await page.locator('textarea[name="rationale"]').waitFor({state:"visible"});
+  // Wait for the route's React hydration after the state-transition reload.
+  await page.waitForLoadState("networkidle");
+  const requirementFields = [
+    ['textarea[name="rationale"]',"Фиксация минимального браузерного acceptance scope."],
+    ['textarea[name="scopeIn"]',"Рабочий экран запроса\\nОдобрение требования владельцем"],
+    ['textarea[name="scopeOut"]',"Production deployment"],
+    ['textarea[name="scenario"]',"Владелец создаёт запрос и формирует версию требований."],
+    ['textarea[name="expectedResult"]',"Сервер сохраняет неизменяемую версию и критерий."],
+    ['input[name="verificationMethod"]',"HTTPS browser acceptance"],
+  ];
+  for (const [selector,value] of requirementFields) {
+    const field=page.locator(selector);
+    await field.fill(value);
+    await page.waitForFunction(({selector,value}) => {
+      const element=document.querySelector(selector);
+      return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? element.value===value : false;
+    },{selector,value});
+    assert.equal(await field.inputValue(),value,"React-controlled field did not retain " + selector);
+  }
+  await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
+  await page.getByText("Версия 1",{exact:false}).first().waitFor();
+  const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
+  assert.equal(Number(uiVersionCount.total),1);
+  await page.getByRole("button",{name:"READY_FOR_SPECIFICATION",exact:true}).click();
+  await page.getByRole("button",{name:"OWNER_REVIEW",exact:true}).click();
+  await page.getByRole("button",{name:"Одобрить версию",exact:true}).click();
+  await page.getByText("Версия требований одобрена сервером.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"APPROVED",exact:true}).click();
+  // APPROVED reloads the dossier. Wait for persisted state before filling the new form.
+  await page.locator(".workspace-hero").getByText("Одобрен",{exact:true}).waitFor();
+  await page.getByLabel("Версия требований").selectOption({index:1});
+  await page.getByLabel("Исполнитель").selectOption({label:"worker"});
+  await page.getByLabel("Название задачи").fill("SP-03C UI work item");
+  await page.getByLabel("Описание").fill("Задача создана из браузерного досье после одобрения требования.");
+  const [createdWork] = await Promise.all([
+    page.waitForResponse(response => response.request().method()==="POST" &&
+      new URL(response.url()).pathname==="/api/v1/requests/"+uiRequestId+"/work-items"),
+    page.getByRole("button",{name:"Создать задачу",exact:true}).click()
+  ]);
+  assert.equal(createdWork.status(),201,"SP-03C work item creation HTTP status");
+  await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"READY",exact:true}).click();
+  await page.getByText("Задача READY",{exact:false}).waitFor();
+  await page.goto(origin+"/board?productId="+apiProduct.id);
+  await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
+  console.log("SP-03C owner UI request, requirement version, approval, work-item creation and READY transition PASS");
+  await page.goto(origin+"/login");
+  await page.getByText("Управление доступом →").waitFor();
+  console.log("SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS");
+
   async function signedInRole(loginName,role){
     const token=await issue(db,"invite",loginName,org);
     const [account]=await db`SELECT id FROM hub_account WHERE login=${loginName}`;
@@ -826,9 +921,11 @@ try {
   page.on("dialog", dialog => dialog.accept());
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
+  // The workflow fixture already assigned worker as implementer on apiProduct.
+  assert.equal(await page.locator("select").inputValue(),"implementer");
   await page.locator("select").selectOption("analyst");
   await click("Применить");
-  await page.getByText(/Без доступа → Аналитик/).waitFor();
+  await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
