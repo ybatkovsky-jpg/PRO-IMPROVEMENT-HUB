@@ -921,9 +921,11 @@ try {
   page.on("dialog", dialog => dialog.accept());
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
+  // The workflow fixture already assigned worker as implementer on apiProduct.
+  assert.equal(await page.locator("select").inputValue(),"implementer");
   await page.locator("select").selectOption("analyst");
   await click("Применить");
-  await page.getByText(/Без доступа → Аналитик/).waitFor();
+  await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
