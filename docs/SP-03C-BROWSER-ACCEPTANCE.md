@@ -2,7 +2,15 @@
 
 Status: **IN PROGRESS** — first browser workspace slice implemented and exact-head CI verified. PR #33 remains Draft.
 
-## Current exact-head evidence
+## SP-03C — owner browser path through READY (2027-01-01)
+
+Draft PR #33, implementation `51980f3bb3e2a6faebe059d79466808a67a6ec92`, [CI #301](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53137177787) SUCCESS. Lint, typecheck, build, 86/86 unit tests, 3/3 integration tests, PostgreSQL restore and fresh HTTPS MFA login passed.
+
+Chrome verified feedback intake and a separate request draft, specification, owner approval, work-item POST 201, READY and board visibility. Runs #297–298 timed out on task visibility. After synchronizing on persisted approval, #300 passed this path but failed the role audit. The test now checks the worker's initial implementer role before verifying implementer → analyst → no access, session revocation and demotion.
+
+Full SP-03C remains OPEN. Feedback linkage, evidence, independent review, final owner decision, role matrix and recovery scenarios still need browser acceptance. No merge, deployment or pilot. External security review and owner gates remain open.
+
+## First slice evidence
 
 - Implementation SHA: `0f5d7968f02a6d639dee91a5e5acdaf02612ba37`
 - Draft PR: #33, stacked on SP-03B.7 / PR #32.
@@ -26,9 +34,9 @@ Status: **IN PROGRESS** — first browser workspace slice implemented and exact-
 
 ## Remaining SP-03C work — OPEN
 
-1. Exercise actual UI feedback creation, request draft creation, idempotency/replay and conflict feedback.
-2. Add requirement-version editor and owner approval UI over the existing exact API contract.
-3. Add owner work-item creation and permitted implementer transitions with stale-version handling.
+1. Verify feedback-to-request linkage, idempotency, replay and conflict feedback.
+2. Exercise stale versions and repeated owner approval.
+3. Verify implementer transitions and stale-version handling.
 4. Add append-only evidence submission, independent review and owner-decision UI; preserve reviewer/implementer and owner/implementer separation.
 5. Exercise the complete UI critical path from feedback to owner decision.
 6. Browser role matrix for owner, analyst, implementer, reviewer and contributor; verify hidden/disabled actions match server authorization.
