@@ -785,10 +785,9 @@ try {
     assert.equal(await field.inputValue(),value,"React-controlled field did not retain " + selector);
   }
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
-  await page.waitForTimeout(300);
+  await page.getByText("Версия 1",{exact:false}).first().waitFor();
   const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
   assert.equal(Number(uiVersionCount.total),1);
-  await page.getByText("Версия 1",{exact:false}).first().waitFor();
   await page.getByRole("button",{name:"READY_FOR_SPECIFICATION",exact:true}).click();
   await page.getByRole("button",{name:"OWNER_REVIEW",exact:true}).click();
   await page.getByRole("button",{name:"Одобрить версию",exact:true}).click();
