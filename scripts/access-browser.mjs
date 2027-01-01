@@ -787,19 +787,25 @@ try {
   await page.getByRole("button",{name:"Сохранить версию требований",exact:true}).click();
   await page.waitForTimeout(300);
   const [uiVersionCount]=await db`SELECT count(*)::int AS total FROM hub_requirement_version WHERE request_id=${uiRequestId}`;
-  console.log("SP-03C requirement creation DB diagnostic",Number(uiVersionCount.total),JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll("form")).map(x=>({valid:x.checkValidity(),invalid:Array.from(x.elements).filter(e=>!e.checkValidity()).map(e=>({name:e.name,value:e.value,required:e.required,minLength:e.minLength,validity:e.validity.valid,validationMessage:e.validationMessage})),text:x.innerText.slice(0,100)})))));
-  if(await page.getByText("Версия 1",{exact:false}).count()===0) console.log("SP-03C requirement creation UI diagnostic",await page.locator("body").innerText());
+  assert.equal(Number(uiVersionCount.total),1);
   await page.getByText("Версия 1",{exact:false}).first().waitFor();
   await page.getByRole("button",{name:"READY_FOR_SPECIFICATION",exact:true}).click();
   await page.getByRole("button",{name:"OWNER_REVIEW",exact:true}).click();
   await page.getByRole("button",{name:"Одобрить версию",exact:true}).click();
   await page.getByText("Версия требований одобрена сервером.",{exact:true}).waitFor();
   await page.getByRole("button",{name:"APPROVED",exact:true}).click();
+  // APPROVED reloads the dossier. Wait for persisted state before filling the new form.
+  await page.locator(".workspace-hero").getByText("Одобрен",{exact:true}).waitFor();
   await page.getByLabel("Версия требований").selectOption({index:1});
   await page.getByLabel("Исполнитель").selectOption({label:"worker"});
   await page.getByLabel("Название задачи").fill("SP-03C UI work item");
   await page.getByLabel("Описание").fill("Задача создана из браузерного досье после одобрения требования.");
-  await page.getByRole("button",{name:"Создать задачу",exact:true}).click();
+  const [createdWork] = await Promise.all([
+    page.waitForResponse(response => response.request().method()==="POST" &&
+      new URL(response.url()).pathname==="/api/v1/requests/"+uiRequestId+"/work-items"),
+    page.getByRole("button",{name:"Создать задачу",exact:true}).click()
+  ]);
+  assert.equal(createdWork.status(),201,"SP-03C work item creation HTTP status");
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
   await page.getByRole("button",{name:"READY",exact:true}).click();
   await page.getByText("Задача READY",{exact:false}).waitFor();
