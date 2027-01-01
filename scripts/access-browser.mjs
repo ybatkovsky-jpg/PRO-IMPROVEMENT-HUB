@@ -248,7 +248,11 @@ try {
   process.env.HUB_PROXY_KEY = proxyKeyForFeedback;
   delete process.env.HUB_PROXY_REQUIRED;
   console.log("SP-03B feedback mutation without proxy key fails closed 503 PASS");
-  const invalidProxyFeedback = await page.request.post(apiOrigin,{
+  // The public proxy strips client assertions. Exercise rejection at the app boundary.
+  const invalidUpstream = new URL(apiOrigin);
+  invalidUpstream.protocol = "http:";
+  invalidUpstream.port = "3444";
+  const invalidProxyFeedback = await page.request.post(invalidUpstream.href,{
     data:{sourceType:"MANUAL",originalText:"invalid proxy must be denied"},
     headers:{Origin:origin,"Content-Type":"application/json","X-Hub-Source":"a".repeat(64),
       "X-Hub-Time":String(Math.floor(Date.now()/1000)),"X-Hub-Signature":"0".repeat(64)},
