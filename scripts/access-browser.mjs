@@ -662,11 +662,24 @@ try {
     });
     assert.equal(response.status(),200);
   }
+  const implementerPage=await signedInRole("audit.implementer","implementer");
+  const reviewerPage=await signedInRole("audit.reviewer","reviewer");
+  async function sessionActor(rolePage){
+    const session=await rolePage.request.get(origin+"/api/session");
+    assert.equal(session.status(),200);
+    const {userId}=await session.json();
+    assert.ok(userId);
+    return userId;
+  }
+  const implementerId=await sessionActor(implementerPage);
+  const reviewerId=await sessionActor(reviewerPage);
+  assert.equal(await sessionActor(page),ownerId);
+  assert.equal(new Set([implementerId,reviewerId,ownerId]).size,3);
   const finalWorkItemsUrl=origin+"/api/v1/requests/"+finalRequestId+"/work-items";
   const finalWorkItemCreate=await page.request.post(finalWorkItemsUrl,{
     data:{requirementVersionId:finalRequirementId,title:"Final acceptance work item",
       description:"Single synthetic work item for complete owner acceptance",role:"IMPLEMENTER",
-      assigneeId:target,implementerId:target},
+      assigneeId:implementerId,implementerId},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-work-item-create-browser-0001"},
   });
   assert.equal(finalWorkItemCreate.status(),201);
@@ -684,7 +697,7 @@ try {
   }
   const finalEvidenceUrl=origin+"/api/v1/work-items/"+finalWorkItemId+"/evidence";
   const finalCommitSha="e".repeat(40);
-  const finalEvidence=await page.request.post(finalEvidenceUrl,{
+  const finalEvidence=await implementerPage.request.post(finalEvidenceUrl,{
     data:{evidenceType:"TEST",provenanceType:"MACHINE_VERIFIED",toolName:"Playwright",toolVersion:"1.x",
       commandOrScenario:"SP-03B.6 full owner acceptance browser scenario",targetCommitSha:finalCommitSha,
       environmentId:"ci-synthetic",exitCode:0,artifactSha256:"f".repeat(64),limitations:[]},
@@ -698,7 +711,7 @@ try {
   });
   assert.equal(finalReviewState.status(),200);
   const finalReviewsUrl=origin+"/api/v1/work-items/"+finalWorkItemId+"/reviews";
-  const finalReview=await page.request.post(finalReviewsUrl,{
+  const finalReview=await reviewerPage.request.post(finalReviewsUrl,{
     data:{verdict:"ACCEPTED",findings:[],evidenceSnapshot:[finalEvidenceId],reviewedCommitSha:finalCommitSha},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-independent-review-browser-0001"},
   });
@@ -728,6 +741,22 @@ try {
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-owner-acceptance-browser-0001"},
   });
   assert.equal(finalOwnerDecision.status(),201);
+  for(const [action,targetId,actorId] of [
+    ["evidence.record",finalEvidenceId,implementerId],
+    ["work_item.review",finalWorkItemId,reviewerId],
+    ["request.owner_decision",finalRequestId,ownerId],
+  ]){
+    const events=await db`SELECT actor_id FROM hub_audit_event
+      WHERE org_id=${org} AND product_id=${apiProduct.id} AND action=${action} AND target_id=${targetId}`;
+    assert.equal(events.length,1,action);
+    assert.equal(events[0].actor_id,actorId,action);
+  }
+  const [binding]=await db`SELECT w.requirement_version_id,e.target_commit_sha
+    FROM hub_evidence_record e JOIN hub_work_item w ON w.id=e.work_item_id
+    WHERE e.id=${finalEvidenceId} AND w.id=${finalWorkItemId}`;
+  assert.equal(binding.requirement_version_id,finalRequirementId);
+  assert.equal(binding.target_commit_sha,finalCommitSha);
+  console.log("Distinct implementer, reviewer and owner audit actors and evidence version PASS");
   const finalRequestAccepted=await page.request.post(finalRequestTransitionUrl,{
     data:{expectedVersion:11,nextStatus:"ACCEPTED",reason:"Owner acceptance decision recorded"},
     headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"final-request-accepted-browser-0001"},
@@ -857,6 +886,28 @@ try {
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
   await page.getByRole("button",{name:"READY",exact:true}).click();
   await page.getByText("Задача READY",{exact:false}).waitFor();
+  const sections=["Зависимости","Доказательства","Независимая проверка","Решения владельца"];
+  const recordsRoute=/\/api\/v1\/(?:work-items\/[^/]+\/(?:dependencies|evidence|reviews)|requests\/[^/]+\/owner-decisions)(?:\?.*)?$/;
+  let sectionStatus=403;
+  const mockRecords=route=>route.fulfill({status:sectionStatus,json:sectionStatus===200?{data:{items:[]}}:{}});
+  await page.route(recordsRoute,mockRecords);
+  for(const status of [403,503]){
+    sectionStatus=status;
+    await page.reload();
+    for(const title of sections){
+      const panel=page.locator("article").filter({has:page.getByRole("heading",{name:title,exact:true})});
+      await panel.getByText(status===403?"Нет доступа к данным раздела.":"Не удалось загрузить данные раздела.",{exact:true}).waitFor();
+      assert.equal(await panel.getByRole("button").count(),status===503?1:0);
+    }
+  }
+  sectionStatus=200;
+  for(const title of sections){
+    const panel=page.locator("article").filter({has:page.getByRole("heading",{name:title,exact:true})});
+    await panel.getByRole("button",{name:"Повторить загрузку"}).click();
+    await page.getByRole("heading",{name:title+" · 0",exact:true}).waitFor();
+  }
+  await page.unroute(recordsRoute,mockRecords);
+  console.log("Four dossier sections distinguish 403, 503 and empty 200 after retry PASS");
   await page.goto(origin+"/board?productId="+apiProduct.id);
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
   console.log("SP-03C owner UI request, requirement version, approval, work-item creation and READY transition PASS");
@@ -896,11 +947,12 @@ try {
     assert.equal(roleSessionStatus,200);
     return rolePage;
   }
-  const reviewerPage=await signedInRole("audit.reviewer","reviewer");
+  assert.equal((await implementerPage.request.get(auditBase)).status(),403);
+  await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
   assert.equal((await reviewerPage.request.get(origin+"/api/v1/audit-events?productId="+foreignProduct.id)).status(),404);
   await reviewerPage.close();
-  for(const [loginName,role] of [["audit.analyst","analyst"],["audit.implementer","implementer"],["audit.contributor","contributor"]]){
+  for(const [loginName,role] of [["audit.analyst","analyst"],["audit.contributor","contributor"]]){
     const rolePage=await signedInRole(loginName,role);
     assert.equal((await rolePage.request.get(auditBase)).status(),403);
     await rolePage.close();

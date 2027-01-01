@@ -17,7 +17,7 @@ const key=()=>crypto.randomUUID();
 
 export default function RequestDetailPage({params}:{params:Promise<{requestId:string}>}){
  const [productId,setProductId]=useState("");const [item,setItem]=useState<RequestItem>();const [versions,setVersions]=useState<Version[]>([]);const [criteria,setCriteria]=useState<Record<string,unknown>[]>([]);const [workItems,setWorkItems]=useState<WorkItem[]>([]);
- const [dependencies,setDependencies]=useState<Record<string,unknown>[]>([]);const [evidence,setEvidence]=useState<Record<string,unknown>[]>([]);const [reviews,setReviews]=useState<Record<string,unknown>[]>([]);const [decisions,setDecisions]=useState<Record<string,unknown>[]>([]);
+ const [sectionsReady,setSectionsReady]=useState(false);
  const [session,setSession]=useState<Session>();const [isOwner,setIsOwner]=useState(false);const [canDraft,setCanDraft]=useState(false);const [canImplement,setCanImplement]=useState(false);const [implementers,setImplementers]=useState<Member[]>([]);
  const [rationale,setRationale]=useState("");const [scopeIn,setScopeIn]=useState("");const [scopeOut,setScopeOut]=useState("");const [scenario,setScenario]=useState("");const [expected,setExpected]=useState("");const [verification,setVerification]=useState("");
  const [selectedVersion,setSelectedVersion]=useState("");const [selectedImplementer,setSelectedImplementer]=useState("");const [workTitle,setWorkTitle]=useState("");const [workDescription,setWorkDescription]=useState("");
@@ -37,15 +37,7 @@ export default function RequestDetailPage({params}:{params:Promise<{requestId:st
     fetch("/api/v1/requests/"+id+"/work-items",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Не удалось загрузить рабочие задачи.");return (await r.json()).data.items as WorkItem[];})
   ]);
   if(!active)return;setVersions(reqs.versions??detail.requirementVersions??[]);setCriteria(reqs.criteria??[]);setWorkItems(works);
-  const childResults=await Promise.all(works.map(async w=>{
-    const [d,e,r]=await Promise.all([
-      fetch("/api/v1/work-items/"+w.id+"/dependencies",{cache:"no-store"}).then(async x=>x.ok?(await x.json()).data.items??[]:[]),
-      fetch("/api/v1/work-items/"+w.id+"/evidence",{cache:"no-store"}).then(async x=>x.ok?(await x.json()).data.items??[]:[]),
-      fetch("/api/v1/work-items/"+w.id+"/reviews",{cache:"no-store"}).then(async x=>x.ok?(await x.json()).data.items??[]:[])
-    ]);return {d,e,r};
-  }));
-  if(active){setDependencies(childResults.flatMap(x=>x.d));setEvidence(childResults.flatMap(x=>x.e));setReviews(childResults.flatMap(x=>x.r));}
-  if(owner){const d=await fetch("/api/v1/requests/"+id+"/owner-decisions?productId="+encodeURIComponent(request.product_id),{cache:"no-store"});if(d.ok&&active)setDecisions((await d.json()).data.items??[]);}
+  setSectionsReady(true);
  }catch(e){if(active)setError((e as Error).message||"Сервис недоступен.");}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[params]);
 
  async function saveRequirement(event:FormEvent){
@@ -105,11 +97,67 @@ export default function RequestDetailPage({params}:{params:Promise<{requestId:st
  <div className="workspace-list-heading"><h2>Рабочие задачи · {workItems.length}</h2></div>
  {!workItems.length?<div className="workspace-empty"><p>Рабочие задачи ещё не созданы. Для их создания требуется одобренная версия требований и действие владельца.</p></div>:<div className="workspace-list">{workItems.map(w=>{const canChange=isOwner||(canImplement&&session?.userId===w.assignee_id);return <article className="workspace-row" key={w.id}><div className="workspace-row-meta"><span>{w.role}</span><span>Задача {w.status} · v{w.version}</span></div><h3>{w.title}</h3><p>{w.description}</p><small>Назначен: {w.assignee_id??"не назначен"} · Исполнитель: {w.implementer_id??"не назначен"}</small>{canChange&&(workNext[w.status]??[]).length>0&&<div className="workspace-form-actions"><span>Допустимые переходы</span><div className="workspace-action-group">{(workNext[w.status]??[]).map(next=><button type="button" className="workspace-secondary" key={next} disabled={busy} onClick={()=>transitionWork(w,next)}>{next}</button>)}</div></div>}</article>;})}</div>}
  <div className="workspace-dossier-grid">
-  <article className="workspace-panel"><h2>Зависимости · {dependencies.length}</h2>{dependencies.length?dependencies.map((d,i)=><p key={i}>{JSON.stringify(d)}</p>):<small>Зависимости не зарегистрированы.</small>}</article>
-  <article className="workspace-panel"><h2>Доказательства · {evidence.length}</h2>{evidence.length?evidence.map((e,i)=><p key={i}>{JSON.stringify(e)}</p>):<small>Доказательства не приложены.</small>}</article>
-  <article className="workspace-panel"><h2>Независимая проверка · {reviews.length}</h2>{reviews.length?reviews.map((r,i)=><p key={i}>{JSON.stringify(r)}</p>):<small>Решения проверяющего отсутствуют.</small>}</article>
-  <article className="workspace-panel"><h2>Решения владельца · {decisions.length}</h2>{decisions.length?decisions.map((d,i)=><p key={i}>{JSON.stringify(d)}</p>):<small>Решения владельца не зарегистрированы или недоступны этой роли.</small>}</article>
+  {sectionsReady && <>
+   <Records title="Зависимости" empty="Зависимости не зарегистрированы." works={workItems} path="dependencies"/>
+   <Records title="Доказательства" empty="Доказательства не приложены." works={workItems} path="evidence"/>
+   <Records title="Независимая проверка" empty="Решения проверяющего отсутствуют." works={workItems} path="reviews"/>
+   <Records title="Решения владельца" empty="Решения владельца не зарегистрированы." works={workItems} path="owner-decisions" request={isOwner?item:undefined}/>
+  </>}
  </div>
  </section></>}
  </main>;
+}
+
+type Result = {state:"ok";items:unknown[]} | {state:"denied"|"failed"};
+
+async function readRecords(url:string):Promise<Result>{
+ try {
+  const response=await fetch(url,{cache:"no-store"});
+  if(response.status===401 || response.status===403)return {state:"denied"};
+  if(!response.ok)return {state:"failed"};
+  const items=(await response.json())?.data?.items;
+  return Array.isArray(items)?{state:"ok",items}:{state:"failed"};
+ } catch {
+  return {state:"failed"};
+ }
+}
+
+function Records({title,empty,works,path,request}:{
+ title:string;empty:string;works:WorkItem[];request?:RequestItem;
+ path:"dependencies"|"evidence"|"reviews"|"owner-decisions";
+}){
+ const [result,setResult]=useState<Result>();
+ const [attempt,setAttempt]=useState(0);
+ useEffect(()=>{
+  let active=true;
+  async function load(){
+   if(path==="owner-decisions"){
+    const response:Result=request
+     ?await readRecords("/api/v1/requests/"+request.id+"/owner-decisions?productId="+encodeURIComponent(request.product_id))
+     :{state:"denied"};
+    if(active)setResult(response);
+    return;
+   }
+   const rows=await Promise.all(works.map(w=>readRecords("/api/v1/work-items/"+w.id+"/"+path)));
+   if(!active)return;
+   // Only a complete set of responses can establish a total.
+   if(rows.some(r=>r.state==="denied"))setResult({state:"denied"});
+   else if(rows.some(r=>r.state==="failed"))setResult({state:"failed"});
+   else setResult({state:"ok",items:rows.flatMap(r=>r.state==="ok"?r.items:[])});
+  }
+  void load();
+  return ()=>{active=false;};
+ },[works,path,request,attempt]);
+ return <article className="workspace-panel" aria-live="polite">
+  <h2>{title}{result?.state==="ok" && " · "+result.items.length}</h2>
+  {!result && <small>Загрузка…</small>}
+  {result?.state==="denied" && <small>Нет доступа к данным раздела.</small>}
+  {result?.state==="failed" && <>
+   <p role="alert">Не удалось загрузить данные раздела.</p>
+   <button type="button" className="workspace-secondary" onClick={()=>{setResult(undefined);setAttempt(n=>n+1);}}>Повторить загрузку</button>
+  </>}
+  {result?.state==="ok" && (result.items.length
+   ?result.items.map((row,i)=><p key={i}>{JSON.stringify(row)}</p>)
+   :<small>{empty}</small>)}
+ </article>;
 }
