@@ -11,13 +11,37 @@
 
 Универсальный процесс отделён от профиля конкретного продукта. Исходные замечания и история решений сохраняются.
 
-## Текущий этап
+## Текущий этап — 01.01.2027
 
-SP-02L/02M — изолированный HTTPS proxy и синтетическая многопроцессная проверка лимитов приняты с условиями. PR #16 CI #92 PASS; PR #18 CI #106/#108 PASS. Production merge/deploy запрещены до независимого внешнего security review, real perimeter/WAF и owner operational gates.
+Проект находится на стадии изолированного инженерного прототипа. Приёмка отдельных пакетов не означает готовность к промышленной эксплуатации.
 
-SP-03A schema/domain services — **ACCEPTED WITH CONDITIONS** для изолированного синтетического прототипа. PR #17 exact HEAD `ceb6456651a7b2c89113238b8af37989fb972aec`, CI #126 / run 53025503299 SUCCESS (78/78 unit, 2/2 service integration, PostgreSQL invariants, HTTPS Chrome, 26/26 restore and restored MFA). Parent PR #15 exact HEAD `21f74a669d5916de0fc85daf462a062dd2d62cc1`, CI #125 / run 53025193677 SUCCESS. PR #15/#17 remain Draft; main and production are untouched.
+| Пакет | Статус | Подтверждение |
+| --- | --- | --- |
+| SP-02L/02M — HTTPS proxy и многопроцессные лимиты | Принят с условиями | PR #16 CI #92; PR #18 CI #106/#108 |
+| SP-03A — схема и доменные сервисы | Принят с условиями | PR #17, CI #126 / 53025503299 |
+| SP-03B — API, права доступа, зависимости, доказательства, независимое ревью, решение владельца и аудит | Принят с условиями в проверенном объёме | PR #32, CI #259 / 53046187956 |
+| SP-03C — браузерное рабочее пространство | В работе; первый UI-срез проверен | PR #33, CI #278 / 53049312898 SUCCESS; последующий CI #297 FAILURE |
 
-SP-03B — API and resource authorization, Draft PR #21. Feedback GET/POST vertical slice ACCEPTED WITH CONDITIONS on exact HEAD `6d4f17ad4f2aa6513e4eeccdafb7d8045a730fdd`, CI #140 / run `53029504099` SUCCESS (85 unit tests, 3 service integration, auth/scope/idempotency/proxy/quota browser checks, 26/26 restore). Feedback, request collection/detail and requirement version/owner approval APIs are ACCEPTED WITH CONDITIONS on exact HEAD 02cd1a1f, CI #160 / run 53033053059 SUCCESS (85 unit tests, 3 service integration, browser idempotency/scope/audit, 26/26 restore). Feedback annotations and request links passed exact-head CI #165 / run 53033971030 on 93deb809: 85/85 unit, 3/3 PostgreSQL integration, proxy/scope/idempotency browser markers, restore 26/26 and MFA. Work-item list/create/transition in Draft PR #24 is ACCEPTED WITH CONDITIONS on exact HEAD c32f133e, CI #181 / run 53035735890 SUCCESS (85 unit tests, 3 service integration, request approval precondition, idempotent work-item create/transitions, stale-version denial, 26/26 restore). Dependency, evidence, independent reviews, owner decisions and audit read APIs remain OPEN. Contract: [SP-03B](docs/SP-03B.md). No production data or live integrations.
+### Проверенные возможности
+
+- Приём замечаний, реестр запросов, версии требований и согласование владельцем.
+- Рабочие задачи, зависимости, неизменяемые доказательства, независимое ревью и итоговое решение владельца на уровне API.
+- Продуктовый журнал аудита с ролевыми ограничениями и курсорной пагинацией.
+- Первый браузерный срез: рабочее пространство, входящие замечания, досье запроса, доска задач и аудит.
+
+Последняя зафиксированная приёмка SP-03B.7: SHA `7554381c0b84768f833cbf81966a1a922a2ae7a2`, 86/86 unit tests, PostgreSQL restore 26/26, HTTPS MFA и проверки разграничения доступа PASS.
+
+### Открытые задачи
+
+- SP-03C: полный браузерный цикл создания и исполнения задач, доказательства, ревью, решения владельца, мобильные и ролевые сценарии, ошибки и offline.
+- Последний проверенный кандидат SP-03C: SHA `6fc45d2c4691e0c9b2d8367e9632e71d54e6e56f`, [CI #297](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53112738566) — FAILURE: версия требований создана (DB count 1), но рабочая задача не появилась в UI за время ожидания. Причина окончательно не установлена. Lint, typecheck, unit tests и build прошли.
+- Расширенные проверки пагинации аудита, экспорт и retention.
+- Независимый внешний security review, реальный perimeter/WAF и операционные гейты владельца.
+
+[Активный Draft PR #33](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/pull/33) · [История приёмки и точные SHA](docs/STATE.md) · [Контракт API](docs/SP-03B.md).
+
+**Production merge/deploy, реальные данные и пилот не разрешены до отдельной приёмки и решения владельца.**
+
 ## Требования
 
 - Node.js 22+
