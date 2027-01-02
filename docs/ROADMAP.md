@@ -67,3 +67,11 @@ Scope: a fixed-upstream HTTPS edge proxy, removal of client-supplied forwarding/
 ## SP-02M — multiprocess request-quota correctness
 
 Verify that installation-wide and per-source quotas remain atomic across independent Node processes, distinct source peers and concurrent request bursts. Exercise exact boundary counts, persistent counters after worker restart, bounded denial records, and fail-closed behavior on database/configuration failure. This is a synthetic integration package; no production traffic or live credentials.
+
+
+## Current implementation state — 2027-01-02
+
+- SP-03C browser acceptance: PR #35 candidate `6c2c19daf2ef06c0ad29294506761dd18cf61c22`, verify run `53252232167` SUCCESS; documentation closure run `53252922434` SUCCESS. Technical verdict ACCEPTED WITH CONDITIONS; PR remains Draft.
+- SP-03C.8 owner dependency authoring: implementation candidate `9c4da9362b647ef7525b01d884e4d28154169ade`, full CI `53254843246` SUCCESS. PR #38 documentation-only follow-up HEAD `aa1f458291c364aa978bad01c1f7b6fcc5e06646` is undergoing final exact-head CI `53255338575`; acceptance is conditional on that run completing SUCCESS.
+- External release gates remain OPEN: independent security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup with owner-approved RPO/RTO and restore drill, DBA retention/provisioning, owner operational approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+- Next engineering stage SP-04A: deterministic read-only agent work-package snapshot. Draft PR branch `feature/sp04a-agent-work-packages`; scope and acceptance in `docs/SP-04A-AGENT-WORK-PACKAGE.md`. Initial GET endpoint and HTTPS browser acceptance are implemented; exact-head CI pending. No remote agent execution or GitHub writes are included.
