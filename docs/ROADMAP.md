@@ -51,12 +51,34 @@ This roadmap is a proposal. Each phase requires discovery, acceptance criteria, 
 
 A pilot product completes one request end-to-end: feedback → drafted/approved requirement → scoped work item → implementation in authorized branch → test evidence → independent review → owner acceptance. All steps are auditable; no production action occurs implicitly.
 
-## Current implementation state — 2027-01-01
+## Current implementation state — 2027-01-02
 
-- SP-02L: ACCEPTED WITH CONDITIONS, isolated trusted-proxy reference implementation; PR #16.
-- SP-02M: ACCEPTED WITH CONDITIONS, synthetic multiprocess quota verification; PR #18.
-- SP-03A: ACCEPTED WITH CONDITIONS, schema/domain services; PR #17 synchronized head 8ff8fd0, CI #114 SUCCESS. PR #19 remediation is incorporated into PR #17 feature branch, not main.
-- Next: SP-03B API/authorization, contract docs/SP-03B.md.
+### Phase 0 — Foundation
+- Baseline, architecture and threat model artifacts exist. Hosting/data region, external security review and production operational decisions remain owner gates.
+
+### Phase 1–2 — Product registry, feedback, requirements and approval
+- SP-03A: ACCEPTED WITH CONDITIONS for isolated schema/domain services.
+- SP-03B: API/resource families implemented and independently exercised by exact-head CI; technical acceptance is scoped to the documented candidates.
+- Feedback intake, immutable originals, request linkage, versioned requirements and owner approval are browser-verified.
+
+### Phase 3–4 — Delivery orchestration, quality and acceptance
+- SP-03C core browser acceptance: ACCEPTED WITH CONDITIONS. Candidate `6c2c19daf2ef06c0ad29294506761dd18cf61c22`, CI #53252232167 SUCCESS; documentation closure commit `0606db6`, CI #53252922434 SUCCESS. Draft PR #35.
+- SP-03C.8 dependency authoring: ACCEPTED WITH CONDITIONS. Candidate `9c4da9362b647ef7525b01d884e4d28154169ade`, CI #53254843246 SUCCESS; documentation closure commit `aa1f458`, CI #53255338575 SUCCESS. Draft PR #38.
+- Browser acceptance covers feedback → request → approved requirements → assigned work → evidence → independent review → owner decision, five roles, mobile, offline/conflict/session recovery, stable pagination and owner-only dependency creation.
+- SP-02L and SP-02M: ACCEPTED WITH CONDITIONS for isolated proxy-reference and synthetic multiprocess-quota verification (Draft PRs #16/#18).
+
+### Next engineering stage — SP-04A
+- Prepare immutable, versioned agent task packages from approved requirement versions and work-item scope.
+- Include role, expected output, acceptance criteria, allowed repository/branch boundaries, required evidence and prohibited actions.
+- Add read-only GitHub repository/branch/commit/PR traceability; no GitHub write integration in the first package.
+- Keep package export deterministic, auditable and idempotent. Do not invent credentials or allow an agent to alter owner gates.
+- Draft plan/specification and synthetic acceptance before implementation.
+
+### OPEN external / owner release gates
+Independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
+
+No merge, production migration, deployment, live credentials or pilot is authorized by technical acceptance.
+ 
 ## Security engineering continuation — SP-02L
 
 SP-02L closes the remaining implementation-level gap identified by the SP-02C–K review: the app verifies HMAC proxy assertions, but prior browser/restore tests generated them inside the test server rather than crossing a separately running trust boundary.

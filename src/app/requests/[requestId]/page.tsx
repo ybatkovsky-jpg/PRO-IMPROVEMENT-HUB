@@ -98,10 +98,10 @@ export default function RequestDetailPage({params}:{params:Promise<{requestId:st
  {!workItems.length?<div className="workspace-empty"><p>Рабочие задачи ещё не созданы. Для их создания требуется одобренная версия требований и действие владельца.</p></div>:<div className="workspace-list">{workItems.map(w=>{const canChange=isOwner||(canImplement&&session?.userId===w.assignee_id);return <article className="workspace-row" key={w.id}><div className="workspace-row-meta"><span>{w.role}</span><span>Задача {w.status} · v{w.version}</span></div><h3>{w.title}</h3><p>{w.description}</p><small>Назначен: {w.assignee_id??"не назначен"} · Исполнитель: {w.implementer_id??"не назначен"}</small>{canChange&&(workNext[w.status]??[]).length>0&&<div className="workspace-form-actions"><span>Допустимые переходы</span><div className="workspace-action-group">{(workNext[w.status]??[]).map(next=><button type="button" className="workspace-secondary" key={next} disabled={busy} onClick={()=>transitionWork(w,next)}>{next}</button>)}</div></div>}</article>;})}</div>}
  <div className="workspace-dossier-grid">
   {sectionsReady && <>
-   <Records title="Зависимости" empty="Зависимости не зарегистрированы." works={workItems} path="dependencies"/>
-   <Records title="Доказательства" empty="Доказательства не приложены." works={workItems} path="evidence"/>
-   <Records title="Независимая проверка" empty="Решения проверяющего отсутствуют." works={workItems} path="reviews"/>
-   <Records title="Решения владельца" empty="Решения владельца не зарегистрированы." works={workItems} path="owner-decisions" request={isOwner?item:undefined}/>
+   <Records title="Зависимости" empty="Зависимости не зарегистрированы." works={workItems} path="dependencies" isOwner={isOwner}/>
+   <Records title="Доказательства" empty="Доказательства не приложены." works={workItems} path="evidence" isOwner={isOwner}/>
+   <Records title="Независимая проверка" empty="Решения проверяющего отсутствуют." works={workItems} path="reviews" isOwner={isOwner}/>
+   <Records title="Решения владельца" empty="Решения владельца не зарегистрированы." works={workItems} path="owner-decisions" request={isOwner?item:undefined} isOwner={isOwner}/>
   </>}
  </div>
  </section></>}
@@ -122,8 +122,30 @@ async function readRecords(url:string):Promise<Result>{
  }
 }
 
-function Records({title,empty,works,path,request}:{
- title:string;empty:string;works:WorkItem[];request?:RequestItem;
+function DependencyForm({work,works,onCreated}:{work:WorkItem;works:WorkItem[];onCreated:()=>void}){
+ const [predecessorId,setPredecessorId]=useState("");const [dependencyType,setDependencyType]=useState("BLOCKS");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
+ const candidates=works.filter(item=>item.id!==work.id);
+ if(!candidates.length)return null;
+ async function submit(event:FormEvent){
+  event.preventDefault();if(!predecessorId||busy)return;setBusy(true);setError("");setNotice("");
+  try{
+   const response=await fetch("/api/v1/work-items/"+work.id+"/dependencies",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key()},body:JSON.stringify({predecessorId,dependencyType})});
+   if(!response.ok){const body=await response.json().catch(()=>null);throw Error(response.status===409?body?.error?.message??"Зависимость конфликтует с графом задач.":response.status===403?"Добавлять зависимости может только владелец.":"Не удалось сохранить зависимость.");}
+   setNotice("Зависимость сохранена.");setPredecessorId("");onCreated();
+  }catch(e){setError((e as Error).message||"Ошибка сохранения.");}finally{setBusy(false);}
+ }
+ return <form className="workspace-form" data-testid={"dependency-form-"+work.id} onSubmit={submit}>
+  <h3>Добавить зависимость · {work.title}</h3>
+  <label>Предшествующая задача<select name="predecessorId" required value={predecessorId} onChange={e=>setPredecessorId(e.target.value)}><option value="">Выберите предшествующую задачу</option>{candidates.map(item=><option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}</select></label>
+  <label>Тип зависимости<select name="dependencyType" value={dependencyType} onChange={e=>setDependencyType(e.target.value)}><option value="BLOCKS">Блокирует выполнение</option><option value="RELATES_TO">Связана с задачей</option></select></label>
+  <div className="workspace-form-actions"><span>Только владелец. Циклы и область продукта проверяет сервер.</span><button disabled={busy||!predecessorId}>{busy?"Сохранение…":"Добавить зависимость"}</button></div>
+  {notice&&<p className="workspace-success" role="status">{notice}</p>}
+  {error&&<p className="workspace-error" role="alert">{error}</p>}
+ </form>;
+}
+
+function Records({title,empty,works,path,request,isOwner}:{
+ title:string;empty:string;works:WorkItem[];request?:RequestItem;isOwner:boolean;
  path:"dependencies"|"evidence"|"reviews"|"owner-decisions";
 }){
  const [result,setResult]=useState<Result>();
@@ -143,7 +165,7 @@ function Records({title,empty,works,path,request}:{
    // Only a complete set of responses can establish a total.
    if(rows.some(r=>r.state==="denied"))setResult({state:"denied"});
    else if(rows.some(r=>r.state==="failed"))setResult({state:"failed"});
-   else setResult({state:"ok",items:rows.flatMap(r=>r.state==="ok"?r.items:[])});
+   else {const items=rows.flatMap(r=>r.state==="ok"?r.items:[]);setResult({state:"ok",items:Array.from(new Map(items.map(item=>[(item as {id?:string}).id??JSON.stringify(item),item])).values())});}
   }
   void load();
   return ()=>{active=false;};
@@ -157,7 +179,15 @@ function Records({title,empty,works,path,request}:{
    <button type="button" className="workspace-secondary" onClick={()=>{setResult(undefined);setAttempt(n=>n+1);}}>Повторить загрузку</button>
   </>}
   {result?.state==="ok" && (result.items.length
-   ?result.items.map((row,i)=><p key={i}>{JSON.stringify(row)}</p>)
+   ?result.items.map((row,i)=>{
+    const value=row as {predecessor_id?:string;successor_id?:string;dependency_type?:string;id?:string};
+    const predecessor=works.find(work=>work.id===value.predecessor_id)?.title??value.predecessor_id;
+    const successor=works.find(work=>work.id===value.successor_id)?.title??value.successor_id;
+    return <p key={value.id??i}>{path==="dependencies"?predecessor+" → "+successor+" · "+(value.dependency_type==="BLOCKS"?"Блокирует выполнение":"Связана с задачей"):JSON.stringify(row)}</p>;
+   })
    :<small>{empty}</small>)}
+  {result?.state==="ok"&&path==="dependencies"&&isOwner&&works.length>1&&works.map(work=>
+    <DependencyForm key={work.id} work={work} works={works} onCreated={()=>setAttempt(n=>n+1)}/>
+  )}
  </article>;
 }

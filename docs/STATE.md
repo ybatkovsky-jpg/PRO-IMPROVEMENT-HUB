@@ -661,3 +661,41 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 ### Remaining gates
 
 This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.
+
+
+## SP-03C.8 — owner dependency authoring (2027-01-02)
+
+- Draft PR #38 / branch `spike/sp-03c-dependency-ui`, based on current main `aaa744e9e678034652bfe430b62d1500b77dc595`.
+- Implementation adds owner-only dependency authoring in the request dossier, readable predecessor→successor records, and deduplication across per-work-item reads. Existing API remains authoritative for scope, duplicate, self-edge and cycle constraints.
+- Browser acceptance creates two sibling tasks through the owner UI, records a BLOCKS edge through HTTPS, checks HTTP 201 and exact persisted PostgreSQL predecessor/successor/type, then verifies an authenticated implementer sees no authoring controls.
+- Full CI on this package is pending. Spec: `docs/SP-03C.8-DEPENDENCIES.md`.
+- Parent SP-03C technical evidence: candidate `6c2c19daf2ef06c0ad29294506761dd18cf61c22`, verify run `53252232167` SUCCESS (full Chrome/PostgreSQL/restore/fresh MFA). PR #35 remains Draft; docs closure commit `0606db6` records acceptance and external gates. This is technical acceptance with conditions, not release authorization.
+- External security review, real public perimeter/WAF/DDoS, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning, owner operational approval and AUTH-01 Windows/PostgreSQL local acceptance remain OPEN/PENDING. No merge/deploy/pilot.
+
+- CI #53253574215 on `1bbcdd8` reached the owner dependency UI but failed because the two native selects lacked stable `name` attributes used by the browser acceptance locator. The direct owner session and dependency GET checks passed; the missing `name="predecessorId"` / `name="dependencyType"` attributes are now added in `780815f`. No authorization or validation checks were weakened; rerun full CI required.
+
+
+### SP-03C.8 — technical acceptance (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — synthetic owner dependency workflow only.**
+
+- Candidate: `9c4da9362b647ef7525b01d884e4d28154169ade`.
+- Draft PR #38; verify run [53254843246](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53254843246) — SUCCESS on exact candidate. Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all passed.
+- Browser markers: owner dependency creation, exact persisted predecessor→successor edge and non-owner denial PASS; UI asserts the form is absent with one task and becomes available with two; exact PostgreSQL BLOCKS edge confirmed.
+- Existing API cycle guards, role matrix and idempotency tests remained green. Restore of all persisted hub tables and restored-cluster HTTPS MFA login/demotion/logout PASS.
+- Earlier CI #53253574215 and #53253996865 failed because the first test branch had no `name` attributes on the predecessor/type selects; corrected in `780815f`, then exact-head CI #53254333761 passed the full browser scenario. Final single-task visibility assertion was added and verified by #53254843246.
+- No main/production changes, merge, deploy, live pilot or owner-gate bypass.
+
+External gates remain OPEN: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
+
+
+## SP-03C.8 — final exact-head acceptance record (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — owner dependency authoring in isolated synthetic workflow.**
+
+- Code candidate `9c4da9362b647ef7525b01d884e4d28154169ade`; full CI [53254843246](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53254843246) SUCCESS on exact code SHA.
+- Final PR #38 documentation head before this record: `c53a93d55b9f0c85e55e4ba0b6636add86bd6bd6`; documentation/roadmap CI [53255835444](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53255835444) SUCCESS. Earlier documentation head `aa1f458291c364aa978bad01c1f7b6fcc5e06646` also passed CI `53255338575` SUCCESS.
+- Full Chrome/PostgreSQL/restore/fresh MFA job PASS. Browser marker `SP-03C owner dependency creation, exact persisted predecessor edge and non-owner denial PASS`; owner form visibility for one/two work items; exact PostgreSQL BLOCKS edge; implementer denied authoring controls. All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; dependency audit/lint/typecheck/unit/build PASS.
+- PR #38 remains Draft, unmerged. No main/production changes, deploy, pilot or owner-gate bypass.
+
+**OPEN external / owner gates:** independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
