@@ -79,4 +79,5 @@ jobs:
           node scripts/access-browser.mjs
           node scripts/workflow-db.mjs
           node scripts/sp04m-artifact-restore.mjs
+          node scripts/sp04s-attested-restore.mjs
           npx vitest run --config vitest.workflow.config.mts
