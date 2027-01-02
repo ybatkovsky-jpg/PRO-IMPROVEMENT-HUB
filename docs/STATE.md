@@ -721,3 +721,10 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - The two test-harness corrections remain: role-read digest compares a fresh baseline after TODO→READY; operator history asserts 9 events (six invite fixtures plus three baseline). No runtime guard or security check was weakened.
 - PR #40 remains Draft, unmerged, based on main. No agent invocation, GitHub writes, merge, main/production changes, deployment or pilot.
 - OPEN external/owner gates: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+
+
+### SP-04B — implementation started
+
+- Branch `feature/sp04b-github-readonly-traceability`, stacked on SP-04A PR #40 branch at `98a830d745feebdef77401ddff11753f1f8c46e6`; PR base remains the SP-04A branch, not main.
+- Added `docs/SP-04B-GITHUB-READONLY-TRACEABILITY.md`, a typed public GitHub read-only adapter and synthetic tests. Adapter accepts only explicit owner/repository binding, commit SHA or PR number; constructs fixed `api.github.com` URLs; uses GET/no-store/redirect-error/5s timeout; caps response at 128 KiB; projects minimal metadata; has no auth header, private repo support, writes, API route or production invocation.
+- Exact-head CI is pending. No repository binding, live provider call, database change, agent execution, GitHub write, merge or deployment. Owner approval remains required before registering a real repository.
