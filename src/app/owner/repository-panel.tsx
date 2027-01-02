@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import RepositoryHistory from "./repository-history";
 import { decodeRegistryView, draftFromBinding, prepareRegistryCommand, type RegistryCommand, type RegistryView } from "./repository-panel-model";
 
 type Product = { id:string; name:string; is_active:boolean };
@@ -87,9 +88,11 @@ function RepositoryEditor({product,onBusy}:{product:Product;onBusy:(busy:boolean
 }
 export default function RepositoryPanel({products}:{products:Product[]}) {
   const [selection,setSelection]=useState("");
+  const [historySelection,setHistorySelection]=useState("");
   const [busy,setBusy]=useState(false);
   const active=products.filter(p=>p.is_active);
   const product=active.find(p=>p.id===selection);
+  const historyProduct=products.find(p=>p.id===historySelection);
   return <section aria-label="Репозитории продуктов">
     <h2>Репозитории продуктов</h2>
     <label>Продукт для привязки<select disabled={busy} value={product?.id??""} onChange={e=>setSelection(e.target.value)}>
@@ -97,5 +100,14 @@ export default function RepositoryPanel({products}:{products:Product[]}) {
       {active.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select></label>
     {product&&<RepositoryEditor key={product.id} product={product} onBusy={setBusy}/>}
+    <div className="repository-history-selector">
+      <h3>История привязок</h3>
+      <p className="hint">Исторические записи не подтверждают текущую привязку и не предоставляют доступ к репозиторию.</p>
+      <label>Продукт для просмотра истории<select value={historySelection} onChange={e=>setHistorySelection(e.target.value)}>
+        <option value="">Выберите продукт</option>
+        {products.map(p=><option key={p.id} value={p.id}>{p.name}{p.is_active?"":" · архив"}</option>)}
+      </select></label>
+      {historyProduct&&<RepositoryHistory key={historyProduct.id} product={historyProduct}/>}
+    </div>
   </section>;
 }

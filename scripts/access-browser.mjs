@@ -1278,6 +1278,44 @@ try {
   assert.deepEqual(activeHistory.items.map(row=>row.version),[6,5]);
   assert.equal(activeHistory.nextBeforeVersion,5);
   assert.equal(JSON.stringify(activeHistory).includes("lifecycle-fixture"),false);
+
+  // SP-04G: explicit, read-only owner UI history for active and archived products.
+  await historyOwnerPage.goto(origin+"/owner");
+  const ownerPanel=historyOwnerPage.getByRole("region",{name:"Репозитории продуктов"});
+  const historySelect=ownerPanel.getByLabel("Продукт для просмотра истории");
+  const historyRequests=[];
+  const captureHistoryRequest=request=>{
+    if(new URL(request.url()).pathname.endsWith("/repository/history")) historyRequests.push(request.method());
+  };
+  historyOwnerPage.on("request",captureHistoryRequest);
+  await historySelect.selectOption(apiProduct.id);
+  await ownerPanel.getByRole("button",{name:"Показать историю",exact:true}).waitFor();
+  assert.equal(historyRequests.length,0,"History must not load before explicit user action");
+  const [firstUi]=await Promise.all([
+    historyOwnerPage.waitForResponse(response=>response.url().includes("/repository/history?limit=2")&&response.request().method()==="GET"),
+    ownerPanel.getByRole("button",{name:"Показать историю",exact:true}).click()
+  ]);
+  assert.equal(firstUi.status(),200);
+  await ownerPanel.getByText("Версия 6 · Отзыв",{exact:true}).waitFor();
+  await ownerPanel.getByText("Версия 5 · Подтверждение",{exact:true}).waitFor();
+  const [secondUi]=await Promise.all([
+    historyOwnerPage.waitForResponse(response=>response.url().includes("beforeVersion=5")&&response.request().method()==="GET"),
+    ownerPanel.getByRole("button",{name:"Загрузить ещё",exact:true}).click()
+  ]);
+  assert.equal(secondUi.status(),200);
+  await ownerPanel.getByText("Версия 4 · Подтверждение",{exact:true}).waitFor();
+  assert.equal(await ownerPanel.getByText("Версия 5 · Подтверждение",{exact:true}).count(),1);
+  await historySelect.selectOption(lifecycleProduct.id);
+  await ownerPanel.getByRole("button",{name:"Показать историю",exact:true}).waitFor();
+  const [archivedUi]=await Promise.all([
+    historyOwnerPage.waitForResponse(response=>response.url().includes("/repository/history?limit=2")&&response.request().method()==="GET"),
+    ownerPanel.getByRole("button",{name:"Показать историю",exact:true}).click()
+  ]);
+  assert.equal(archivedUi.status(),200);
+  await ownerPanel.getByText("Версия 4 · Отзыв",{exact:true}).waitFor();
+  assert.deepEqual(historyRequests,["GET","GET","GET"],"History UI must issue GET only");
+  historyOwnerPage.off("request",captureHistoryRequest);
+  console.log("SP-04G explicit owner history UI, no implicit fetch, active/archive, server cursor paging, no duplicate rows, GET-only network PASS");
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);

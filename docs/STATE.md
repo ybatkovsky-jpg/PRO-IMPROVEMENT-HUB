@@ -862,3 +862,8 @@ PR #46 remains open Draft stacked on PR #45; no merge, main/production changes, 
 ### SP-04F — documentation pointer correction CI closure (2027-01-02)
 
 Documentation closure HEAD `44440681de5a95dd449b0d099f4937e6c0d2ee11`; full exact-head CI [53275374302](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53275374302) **SUCCESS**, verify job `164985490548`. This follow-up corrects the distinction between the implementation HEAD (`943e5f5`) and the earlier documentation commit (`63f4447`); the documentation pointer correction itself is also CI-verified. PR #46 remains Draft, open and unmerged. Engineering acceptance and release gates unchanged.
+
+
+### SP-04G — read-only repository history UI accepted with conditions (2027-01-02)
+
+Implementation HEAD `847a73af87a5bf3faf5e57cbbdc4c6fe469b9a60`; full exact-HEAD CI [53276837742 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53276837742), all jobs and steps completed successfully. Browser acceptance verified active/archived product context, history rendering and pagination; the active event assertion is the actual confirmed event label `Версия 4 · Подтверждение`. No test weakening. PR #47 remains Draft and unmerged, stacked on #46. Historical rows are read-only and do not confer current authorization. Independent security review, owner approval, external AUTH-01 Windows/PostgreSQL evidence and release gates remain OPEN/PENDING. No merge, main/production changes, deployment, live GitHub provider, registration or agent execution is authorized.
