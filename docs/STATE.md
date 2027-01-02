@@ -661,3 +661,12 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 ### Remaining gates
 
 This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.
+
+
+## SP-04A — agent work-package snapshot (2027-01-02)
+
+- Draft branch `feature/sp04a-agent-work-packages`, based on main `aaa744e9e678034652bfe430b62d1500b77dc595`; independent of unmerged PR #38.
+- Added read-only `GET /api/v1/work-items/:workItemId/agent-package`. It requires a verified session and product-scoped `product:read`, binds the exact work item's immutable requirement version, and refuses package generation unless that exact version has an approval row.
+- Package v1 includes task/request identity and context, approved specification/hash, pinned acceptance criteria, predecessor/successor dependency direction, feedback link provenance, explicit execution constraints, unresolved inputs and a canonical SHA-256 digest. It does not expose original feedback text, credentials, cookies, signing keys or audit payloads; response is private/no-store.
+- Browser acceptance added for HTTP 200, no-store, exact work-item/requirement binding, criterion inclusion, absence of raw feedback field and stable digest across repeated reads. Full CI pending.
+- Specification: `docs/SP-04A-AGENT-WORK-PACKAGE.md`. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
