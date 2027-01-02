@@ -894,6 +894,8 @@ try {
   assert.equal(agentPackage.schemaVersion,"1.0");
   assert.equal(agentPackage.identity.workItemId,uiWork.id);
   assert.equal(agentPackage.identity.requirementVersionId,uiWork.requirement_version_id);
+  assert.equal(agentPackage.repositoryContext.state,"NOT_CONFIGURED");
+  assert.equal(agentPackage.repositoryContext.repositoryUrl,null);
   assert.equal(agentPackage.approvedSpecification.rationale.length>0,true);
   assert.ok(agentPackage.acceptanceCriteria.some(item=>item.key==="UI-01"));
   assert.match(agentPackage.packageDigest,/^[a-f0-9]{64}$/);
