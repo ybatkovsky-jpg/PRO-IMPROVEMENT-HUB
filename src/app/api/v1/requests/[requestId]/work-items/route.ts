@@ -1,3 +1,4 @@
+import {readCursor,recordPage} from "@/domain/record-page";
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { createWorkItemInTransaction,executeIdempotent } from "@/domain/workflow-service";
@@ -28,12 +29,15 @@ export async function GET(request:NextRequest,context:RouteContext) {
   const access=await authorizeProduct(loaded.value,loaded.value.item.product_id,"product:read");
   if(!access.ok) return access.response;
   try {
-    const items=await loaded.value.db`SELECT id,request_id,requirement_version_id,title,description,role,
+    const after=readCursor(request.url);
+    if(after===false)return invalidInput(loaded.value,"Invalid cursor");
+    const items=await loaded.value.db`SELECT created_at::text AS page_time,id,request_id,requirement_version_id,title,description,role,
       assignee_id,implementer_id,status,version,created_by,created_at,updated_at
       FROM hub_work_item WHERE request_id=${requestId} AND org_id=${loaded.value.principal.organizationId}
         AND product_id=${loaded.value.item.product_id}
-      ORDER BY created_at,id LIMIT 100`;
-    return apiSuccess(loaded.value,200,{items});
+      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) > (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      ORDER BY created_at,id LIMIT 101`;
+    return apiSuccess(loaded.value,200,recordPage(items,100));
   } catch { return apiError(loaded.value.requestId,503,"UNAVAILABLE","Service unavailable"); }
 }
 async function post(request:NextRequest,requestId:string) {

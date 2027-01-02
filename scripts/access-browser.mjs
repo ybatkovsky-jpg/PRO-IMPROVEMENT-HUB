@@ -948,15 +948,22 @@ try {
     return rolePage;
   }
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
-  await implementerPage.close();
+  const pages={owner:page,implementer:implementerPage,reviewer:reviewerPage};
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
   assert.equal((await reviewerPage.request.get(origin+"/api/v1/audit-events?productId="+foreignProduct.id)).status(),404);
-  await reviewerPage.close();
+
   for(const [loginName,role] of [["audit.analyst","analyst"],["audit.contributor","contributor"]]){
     const rolePage=await signedInRole(loginName,role);
     assert.equal((await rolePage.request.get(auditBase)).status(),403);
-    await rolePage.close();
+    pages[role]=rolePage;
   }
+  const {acceptance}=await import("./acceptance.mjs");
+  const acceptedId=await acceptance(pages,origin,apiProduct.id,"audit.implementer");
+  const [accepted]=await db`SELECT status FROM hub_improvement_request WHERE id=${acceptedId}`;
+  assert.equal(accepted.status,"ACCEPTED");
+  for(const rolePage of Object.values(pages))if(rolePage!==page)await rolePage.close();
+  await page.goto(origin+"/login");
+  await page.getByText("Управление доступом →").waitFor();
   console.log("SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS");
   console.log("SP-03B.6 scoped audit read, filter, stable cursor and validation PASS");
   const [reviewAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.review' AND target_id=${reviewWorkItemId}`;

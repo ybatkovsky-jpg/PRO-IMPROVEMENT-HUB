@@ -1,3 +1,4 @@
+import {readCursor,recordPage} from "@/domain/record-page";
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { createRequestInTransaction, executeIdempotent } from "@/domain/workflow-service";
@@ -22,12 +23,15 @@ export async function GET(request:NextRequest) {
   const access=await authorizeProduct(auth.value,productId,"product:read");
   if(!access.ok) return access.response;
   try {
-    const items=await auth.value.db`SELECT id,org_id,product_id,request_key,title,problem,desired_outcome,
+    const after=readCursor(request.url);
+    if(after===false)return invalidInput(auth.value,"Invalid cursor");
+    const items=await auth.value.db`SELECT created_at::text AS page_time,id,org_id,product_id,request_key,title,problem,desired_outcome,
       priority,status,version,created_by,created_at,updated_at
       FROM hub_improvement_request WHERE org_id=${auth.value.principal.organizationId}
         AND product_id=${access.value.productId}
-      ORDER BY created_at DESC,id DESC LIMIT 100`;
-    return apiSuccess(auth.value,200,{items});
+      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      ORDER BY created_at DESC,id DESC LIMIT 101`;
+    return apiSuccess(auth.value,200,recordPage(items,100));
   } catch {
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
   }

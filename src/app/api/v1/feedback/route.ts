@@ -1,3 +1,4 @@
+import {readCursor,recordPage} from "@/domain/record-page";
 import type { NextRequest } from "next/server";
 import { guarded } from "@/security/request-window";
 import { createFeedbackInTransaction, executeIdempotent } from "@/domain/workflow-service";
@@ -16,11 +17,14 @@ export async function GET(request: NextRequest) {
   const access = await authorizeProduct(auth.value,productId,"product:read");
   if (!access.ok) return access.response;
   try {
-    const items = await auth.value.db`SELECT id,source_type,original_text,reporter_id,source_metadata,created_at
+    const after=readCursor(request.url);
+    if(after===false)return invalidInput(auth.value,"Invalid cursor");
+    const items=await auth.value.db`SELECT created_at::text AS page_time,id,source_type,original_text,reporter_id,source_metadata,created_at
       FROM hub_feedback WHERE org_id=${auth.value.principal.organizationId}
         AND product_id=${access.value.productId}
-      ORDER BY created_at DESC,id DESC LIMIT 50`;
-    return apiSuccess(auth.value,200,{items});
+      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      ORDER BY created_at DESC,id DESC LIMIT 51`;
+    return apiSuccess(auth.value,200,recordPage(items,50));
   } catch {
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");
   }
