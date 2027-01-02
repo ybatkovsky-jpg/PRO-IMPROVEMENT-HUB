@@ -1,3 +1,4 @@
+import { repositoryContext, type RepositoryRevision } from "@/domain/repository-registry";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { apiError,apiSuccess,authenticateApi,authorizeProduct,isUuid } from "@/security/api";
@@ -31,7 +32,7 @@ export async function GET(request:NextRequest,context:RouteContext) {
     if(!work) return apiError(auth.value.requestId,404,"NOT_FOUND","Work item not found");
     const access=await authorizeProduct(auth.value,work.product_id,"product:read");
     if(!access.ok) return access.response;
-    const [product]=await auth.value.db`SELECT name FROM hub_product
+    const [product]=await auth.value.db`SELECT name,is_active FROM hub_product
       WHERE id=${work.product_id} AND org_id=${auth.value.principal.organizationId}`;
     const [requestRow]=await auth.value.db`SELECT id,request_key,title,problem,desired_outcome,priority,status,version
       FROM hub_improvement_request WHERE id=${work.request_id} AND org_id=${auth.value.principal.organizationId}
@@ -62,6 +63,9 @@ export async function GET(request:NextRequest,context:RouteContext) {
       FROM hub_feedback_request_link l WHERE l.request_id=${work.request_id}
         AND l.org_id=${auth.value.principal.organizationId} AND l.product_id=${work.product_id}
       ORDER BY l.feedback_id,l.link_type`;
+    const [binding]=await auth.value.db<RepositoryRevision[]>`SELECT version,status,owner,repository,allowed_branches
+      FROM hub_repository_revision WHERE org_id=${auth.value.principal.organizationId} AND product_id=${work.product_id}
+      ORDER BY version DESC LIMIT 1`;
     const payload={
       schemaVersion:"1.0",
       identity:{productId:work.product_id,productName:product.name,requestId:requestRow.id,
@@ -79,7 +83,7 @@ export async function GET(request:NextRequest,context:RouteContext) {
       dependencies:dependencies.map(d=>({predecessorId:d.predecessor_id,successorId:d.successor_id,
         type:d.dependency_type,predecessorTitle:d.predecessor_title,predecessorStatus:d.predecessor_status,
         successorTitle:d.successor_title,successorStatus:d.successor_status})),
-      repositoryContext:{state:"NOT_CONFIGURED",repositoryUrl:null,defaultBranch:null},
+      repositoryContext:repositoryContext(binding,product.is_active),
       feedbackProvenance:feedbackLinks.map(l=>({feedbackId:l.feedback_id,linkType:l.link_type,linkedAt:l.created_at})),
       executionRules:EXECUTION_RULES,
       sourceTrust:{

@@ -43,7 +43,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-registry"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -1000,6 +1000,42 @@ try {
     (SELECT version FROM hub_work_item WHERE id=${uiWork.id}) AS work_version`;
   assert.deepEqual(packageStateAfter,packageStateBefore,"Agent package GET must not mutate audit, idempotency or work-item state");
   console.log("SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS");
+  // SP-04C synthetic records only: no provider call or external URL navigation.
+  const ownerUrl=origin+"/api/owner";
+  const repoHeaders={Origin:origin,"Content-Type":"application/json"};
+  const repoConfirm={action:"repository_confirm",product:apiProduct.id,expectedVersion:0,
+    confirmation:"CONFIRM_REPOSITORY_BINDING",owner:"fixture-org",repository:"fixture-repo",
+    allowedBranches:["feature/fixture-b","feature/fixture-a"]};
+  const registryPost=(actor,data)=>actor.request.post(ownerUrl,{headers:repoHeaders,data});
+  assert.equal((await registryPost(implementerPage,repoConfirm)).status(),403);
+  assert.equal((await registryPost(reviewerPage,repoConfirm)).status(),403);
+  assert.equal((await registryPost(page,{...repoConfirm,product:foreignProduct.id})).status(),403);
+  assert.equal((await registryPost(page,{...repoConfirm,confirmation:""})).status(),403);
+  assert.equal((await registryPost(page,{...repoConfirm,allowedBranches:["main"]})).status(),403);
+  assert.equal((await db`SELECT count(*)::int AS n FROM hub_repository_revision`)[0].n,0);
+  const registered=await registryPost(page,repoConfirm);
+  assert.equal(registered.status(),200);
+  assert.equal((await registered.json()).repositories.find(r=>r.product_id===apiProduct.id).version,1);
+  assert.equal((await registryPost(page,repoConfirm)).status(),403,"Stale version rejected");
+  const boundPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package;
+  assert.equal(boundPackage.repositoryContext.state,"OWNER_CONFIRMED");
+  assert.equal(boundPackage.repositoryContext.repositoryUrl,"https://github.com/fixture-org/fixture-repo");
+  assert.deepEqual(boundPackage.repositoryContext.allowedBranches,["feature/fixture-a","feature/fixture-b"]);
+  assert.equal(boundPackage.repositoryContext.defaultBranch,null);
+  assert.equal(boundPackage.repositoryContext.liveAccess,false);
+  assert.notEqual(boundPackage.packageDigest,currentAgentPackage.packageDigest);
+  const readByWorker=(await (await implementerPage.request.get(agentPackageUrl)).json()).data.package;
+  assert.equal(readByWorker.packageDigest,boundPackage.packageDigest);
+  const revoke={action:"repository_revoke",product:apiProduct.id,expectedVersion:1,confirmation:"REVOKE_REPOSITORY_BINDING"};
+  assert.equal((await registryPost(page,revoke)).status(),200);
+  assert.equal((await registryPost(page,revoke)).status(),403);
+  const revokedPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package;
+  assert.equal(revokedPackage.repositoryContext.state,"NOT_CONFIGURED");
+  assert.equal(revokedPackage.repositoryContext.repositoryUrl,null);
+  assert.equal(revokedPackage.repositoryContext.bindingVersion,2);
+  assert.equal((await db`SELECT count(*)::int AS n FROM hub_repository_revision`)[0].n,2);
+  console.log("SP-04C owner-only explicit registration, tenant denial, protected branch, stale version, package projection and revocation PASS");
+
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
@@ -1059,6 +1095,9 @@ try {
     await denied(web`UPDATE hub_account SET disabled=true WHERE id=${target}`);
     await denied(web`INSERT INTO hub_operator_event(action) VALUES ('rotate')`);
     await denied(web`UPDATE hub_owner_event SET details='{}'`);
+    await denied(web`UPDATE hub_repository_revision SET status='REVOKED'`);
+    await denied(web`DELETE FROM hub_repository_revision`);
+    await denied(db`TRUNCATE hub_repository_revision`);
     await denied(db`DELETE FROM hub_operator_event`);
     await denied(db`TRUNCATE hub_owner_event`);
     await denied(db`UPDATE hub_operator_event SET action='rotate'`);

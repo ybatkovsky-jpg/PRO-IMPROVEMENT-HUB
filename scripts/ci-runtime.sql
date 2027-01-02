@@ -27,3 +27,6 @@ GRANT SELECT,INSERT ON hub_feedback,hub_feedback_annotation,hub_feedback_request
 GRANT UPDATE(status) ON hub_improvement_request,hub_work_item TO hub_ci_web;
 GRANT DELETE ON hub_idempotency TO hub_ci_web;
 GRANT USAGE,SELECT ON SEQUENCE hub_audit_event_id_seq TO hub_ci_web;
+
+-- SP-04C append-only registry; no UPDATE/DELETE/TRUNCATE.
+GRANT SELECT,INSERT ON hub_repository_revision TO hub_ci_web;

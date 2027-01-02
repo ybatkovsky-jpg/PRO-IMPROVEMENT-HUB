@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import type { Sql } from "postgres";
+import { parseRepositoryCommand } from "@/domain/repository-registry";
 
 const id = (v: unknown): v is string => typeof v === "string" &&
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
@@ -22,7 +23,24 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
 
     if (command) {
       const { action } = command;
-      if (action === "role" || action === "revoke") {
+      if (action === "repository_confirm" || action === "repository_revoke") {
+        const parsed = parseRepositoryCommand(command);
+        if (!parsed) return null;
+        const [product] = await tx`SELECT id FROM hub_product WHERE org_id=${org} AND id=${parsed.product} AND is_active FOR UPDATE`;
+        if (!product) return null;
+        const [previous] = await tx`SELECT version,status,owner,repository,allowed_branches FROM hub_repository_revision
+          WHERE org_id=${org} AND product_id=${parsed.product} ORDER BY version DESC LIMIT 1`;
+        if ((previous?.version ?? 0) !== parsed.expectedVersion) return null;
+        if (parsed.action === "repository_revoke") {
+          if (previous?.status !== "CONFIRMED") return null;
+          await tx`INSERT INTO hub_repository_revision(org_id,product_id,version,status,allowed_branches,actor_id)
+            VALUES (${org},${parsed.product},${parsed.expectedVersion+1},'REVOKED',ARRAY[]::text[],${actor.account_id})`;
+        } else {
+          await tx`INSERT INTO hub_repository_revision(org_id,product_id,version,status,owner,repository,allowed_branches,actor_id)
+            VALUES (${org},${parsed.product},${parsed.expectedVersion+1},'CONFIRMED',${parsed.owner},${parsed.repository},
+              ${parsed.allowedBranches}::text[],${actor.account_id})`;
+        }
+      } else if (action === "role" || action === "revoke") {
         const { target, product, role, ref } = command;
         if (!id(target) || target === actor.account_id) return null;
         const [member] = await tx`SELECT account_id FROM hub_membership
@@ -91,6 +109,13 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         } else {
           const active = action === "product_activate";
           if (old.is_active === active) return null;
+          if (!active) {
+            const [binding] = await tx`SELECT version,status FROM hub_repository_revision WHERE org_id=${org}
+              AND product_id=${product} ORDER BY version DESC LIMIT 1`;
+            if (binding?.status === "CONFIRMED") await tx`INSERT INTO hub_repository_revision
+              (org_id,product_id,version,status,allowed_branches,actor_id)
+              VALUES (${org},${product},${binding.version+1},'REVOKED',ARRAY[]::text[],${actor.account_id})`;
+          }
           await tx`UPDATE hub_product SET is_active=${active},updated_at=clock_timestamp()
             WHERE org_id=${org} AND id=${product}`;
           if (!active) await tx`DELETE FROM hub_grant WHERE org_id=${org} AND product_id=${product}`;
@@ -150,6 +175,9 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
       FROM hub_owner_event e LEFT JOIN hub_account aa ON aa.id=e.actor
       LEFT JOIN hub_account ta ON ta.id=e.target
       WHERE e.org_id=${org} ORDER BY e.id DESC LIMIT 100`;
-    return { org, organization, users, products, grants, sessions, events, invite };
+    const repositories = await tx`SELECT DISTINCT ON (product_id) product_id,version,status,owner,repository,
+      allowed_branches,actor_id,confirmed_at FROM hub_repository_revision WHERE org_id=${org}
+      ORDER BY product_id,version DESC`;
+    return { org, organization, users, products, grants, sessions, events, invite, repositories };
   });
 }

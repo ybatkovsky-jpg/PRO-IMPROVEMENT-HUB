@@ -8,6 +8,7 @@ type Product = {id:string;name:string;is_active:boolean;updated_at:string};
 type Panel = {
   org:string; organization:{id:string;name:string};
   users:User[]; products:Product[];
+  repositories:{product_id:string;version:number;status:string;owner:string|null;repository:string|null;allowed_branches:string[];actor_id:string;confirmed_at:string}[];
   grants:{account_id:string;product_id:string;role:string}[];
   sessions:{account_id:string;public_ref:string;expires_at:string}[];
   events:{id:string;actor:string;target:string;actor_login:string|null;target_login:string|null;
@@ -74,6 +75,33 @@ export default function Owner(){
           {p.is_active&&<button disabled={busy}>Переименовать</button>}
           <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта. После восстановления их придётся назначить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
         </form>)}
+      </section>
+      <section>
+        <h2>Репозитории продуктов</h2>
+        <p className="hint">Только локальная регистрация метаданных. GitHub не подключается; запуск агента и операции с ветками не разрешаются.</p>
+        {data.products.filter(p=>p.is_active).map(p=>{
+          const binding=data.repositories.find(r=>r.product_id===p.id);
+          const version=binding?.version??0;
+          return <article key={p.id+":"+version}>
+            <h3>{p.name}</h3>
+            <p>{binding?.status==="CONFIRMED"?"Подтверждён · версия "+version:"Не настроен · версия "+version}</p>
+            <form onSubmit={e=>{e.preventDefault();const fields=new FormData(e.currentTarget);
+              const owner=String(fields.get("repoOwner")??"");
+              const repository=String(fields.get("repoName")??"");
+              const allowedBranches=String(fields.get("branches")??"").split("\n").map(v=>v.trim()).filter(Boolean);
+              if(confirm("Подтвердить привязку "+p.name+" → "+owner+"/"+repository+"; ветки: "+allowedBranches.join(", ")+"?"))
+                void change({action:"repository_confirm",product:p.id,expectedVersion:version,confirmation:"CONFIRM_REPOSITORY_BINDING",owner,repository,allowedBranches});
+            }}>
+              <label>Владелец репозитория<input name="repoOwner" defaultValue={binding?.owner??""} maxLength={39} required disabled={busy}/></label>
+              <label>Имя репозитория<input name="repoName" defaultValue={binding?.repository??""} maxLength={100} required disabled={busy}/></label>
+              <label>Разрешённые ветки (одна строка — одна ветка)<textarea name="branches" defaultValue={binding?.allowed_branches.join("\n")??""} maxLength={2420} required disabled={busy}/></label>
+              <button disabled={busy}>Подтвердить привязку</button>
+              {binding?.status==="CONFIRMED"&&<button type="button" disabled={busy} onClick={()=>{
+                if(confirm("Отозвать привязку "+p.name+"?"))void change({action:"repository_revoke",product:p.id,expectedVersion:version,confirmation:"REVOKE_REPOSITORY_BINDING"});
+              }}>Отозвать привязку</button>}
+            </form>
+          </article>;
+        })}
       </section>
       <div className="admin-grid">
         <section>
