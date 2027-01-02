@@ -1162,7 +1162,24 @@ try {
     await historyOwnerPage.getByText("Вход выполнен").waitFor();
     assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),200,
       "History fixture must use a freshly authenticated current organization owner");
+    const ownerCookies=await historyOwnerPage.context().cookies(origin);
+    const ownerCookie=ownerCookies.find(cookie=>cookie.name==="__Host-hub")?.value;
+    assert.ok(ownerCookie,"Fresh owner session cookie must exist");
+    const ownerJwtPayload=JSON.parse(Buffer.from(ownerCookie.split(".")[1],"base64url").toString("utf8"));
+    const [sessionLink]=await db`SELECT s.id AS session_id,s.account_id,s.org_id,m.account_id AS membership_account_id,
+      m.org_id AS membership_org_id,m.is_owner,a.disabled,a.login
+      FROM hub_session s LEFT JOIN hub_membership m ON m.account_id=s.account_id AND m.org_id=s.org_id
+      LEFT JOIN hub_account a ON a.id=s.account_id
+      WHERE s.id=${ownerJwtPayload.jti}`;
+    console.log("SP-04F owner session identity diagnostic",JSON.stringify({
+      expectedOwnerId:ownerId,sessionAccountId:sessionLink?.account_id,sessionOrgId:sessionLink?.org_id,
+      membershipAccountId:sessionLink?.membership_account_id,membershipOrgId:sessionLink?.membership_org_id,
+      isOwner:sessionLink?.is_owner,disabled:sessionLink?.disabled,login:sessionLink?.login,
+      principalQueryMatches:sessionLink?.account_id===sessionLink?.membership_account_id &&
+        sessionLink?.org_id===sessionLink?.membership_org_id && sessionLink?.is_owner===true,
+    }));
     const emptyHistory=await historyOwnerPage.request.get(historyUrl);
+    if(emptyHistory.status()!==200) console.log("SP-04F history denial diagnostic",emptyHistory.status(),await emptyHistory.text());
     assert.equal(emptyHistory.status(),200);
     assert.deepEqual((await emptyHistory.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
     await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${implementerId},${org},${product},'implementer')`;
