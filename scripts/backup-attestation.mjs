@@ -16,8 +16,15 @@ export function verifyAttestation({ manifest, artifact, envelope, resolveTrustBu
     if (typeof resolveTrustBundle !== "function") return { ok:false, reason:"TRUST_BUNDLE_UNAVAILABLE" };
     const bundle = resolveTrustBundle();
     if (!bundle || !Array.isArray(bundle.keys)) return { ok:false, reason:"TRUST_BUNDLE_UNAVAILABLE" };
-    const key = bundle.keys.find(k => k.keyId === envelope.keyId && k.status === "active");
-    if (!key) return { ok:false, reason:"UNTRUSTED_KEY" };
+    const seen = new Set();
+    for (const entry of bundle.keys) {
+      if (!entry || typeof entry.keyId !== "string" || !entry.keyId || !["active","revoked"].includes(entry.status) || typeof entry.publicKeyPem !== "string" || seen.has(entry.keyId)) return { ok:false, reason:"MALFORMED_TRUST_BUNDLE" };
+      seen.add(entry.keyId);
+    }
+    const matching = bundle.keys.find(k => k.keyId === envelope.keyId);
+    if (!matching) return { ok:false, reason:"UNKNOWN_KEY" };
+    if (matching.status === "revoked") return { ok:false, reason:"REVOKED_KEY" };
+    const key = matching;
     const expected = canonicalManifestBytes({ manifest, artifactDigest: artifactDigest(artifact) });
     const supplied = Buffer.from(envelope.payload, "base64");
     if (!supplied.equals(expected)) return { ok:false, reason:"PAYLOAD_MISMATCH" };
