@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTrustedProxyServer, deriveSourceTag, normalizePeerAddress, sanitizeClientHeaders, signProxyAssertion } from "./trusted-proxy.mjs";
+import { classifyProxyRoute, createTrustedProxyServer, deriveSourceTag, normalizePeerAddress, sanitizeClientHeaders, signProxyAssertion } from "./trusted-proxy.mjs";
 
 const signingKey = "a".repeat(64);
 const sourceKey = "b".repeat(64);
@@ -39,6 +39,13 @@ describe("trusted proxy primitives",() => {
       upstreamHost:"127.0.0.1",upstreamPort:3000,
       signingKey,sourceKey:signingKey,externalHost:"example.test",
     })).toThrow();
+  });
+  it("classifies owner-only repository history GET under the requests quota and signs it",() => {
+    const product="123e4567-e89b-42d3-a456-426614174000";
+    expect(classifyProxyRoute("GET",`/api/v1/products/${product}/repository/history`)).toBe("requests");
+    expect(classifyProxyRoute("POST",`/api/v1/products/${product}/repository`)).toBe("owner");
+    expect(classifyProxyRoute("GET",`/api/v1/products/${product}/repository`)).toBeUndefined();
+    expect(classifyProxyRoute("GET","/api/v1/products/not-a-product/repository/history/extra")).toBeUndefined();
   });
   it("binds assertions to route, timestamp and pseudonym",() => {
     const signature = signProxyAssertion("login","1700000000","c".repeat(64),signingKey);

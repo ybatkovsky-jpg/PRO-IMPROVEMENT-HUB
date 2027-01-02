@@ -798,3 +798,67 @@ Initial candidate `39d1e86f93181aeb4408c8818d5749dcf042d13e` CI 53265521692 fail
 ### SP-04E — final documentation CI closure (2027-01-02)
 
 **ACCEPTED WITH CONDITIONS — synthetic-only repository lifecycle safety.** Exact implementation `ac98ba8bc88be5fc11b437a6225e645f49e6f61c` / CI 53265692360 SUCCESS; exact documentation HEAD `26012fec02c8f5c6bfc890169fb61192923327f8` / [full CI 53266286516](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266286516) SUCCESS, verify job 164956427734. Checkout abcea94 merged this exact head into SP-04D `5e7343383500b8e2aeab4aed71a67161e865cda2`. Logs verified: zero vulnerabilities; lint, typecheck, 125/125 unit (16 files), build, 3/3 workflow integration; SP-04E lifecycle owner denial, SQL guard, atomic rollback, archive revoke, restore without resurrection, stale and fresh confirmation PASS. SP-04A/C/D, SP-03A, owner role/revocation/demotion and scoped history PASS; 27/27 restore including registry, restored HTTPS MFA/demotion/logout PASS. PR #45 remains open Draft; no real registration, live access, branch operations, agent execution, main/production, merge or deployment. Legacy inactive confirmed bindings fail closed; repair outside scope, separate owner approval required. All independent review, owner and external operational/release gates OPEN; AUTH-01 external PENDING. Next SP-04F: bounded owner-only local repository version history for active/archived products, separate stacked Draft; no historical entry grants current authorization.
+
+
+### SP-04F — bounded owner repository history candidate (2027-01-02)
+
+Owner-only offline history GET, active and archived products, scoped immutable version cursor, strict limit and historical-only projection. Existing verified MFA/owner policy plus durable owner recheck, no registry or workflow mutation. Unit/Chrome acceptance criteria: `docs/SP-04F-REPOSITORY-HISTORY.md`; full exact-head CI pending. No UI, external calls, real registration, agent execution, branch operations, main/production, merge or deployment. Owner and independent/external gates remain OPEN.
+
+
+### SP-04F CI #369 — initial browser failure and remediation (2027-01-02)
+
+- Exact candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`; CI `53266891354` failed in Chrome acceptance at the first history GET (HTTP 403 where 200 was expected). Audit, lint, typecheck, unit tests and production build passed. Existing SP-04A/C/D markers passed before the new assertion.
+- Remediation moves product existence/tenant scoping and archived-product row locking into the same read transaction as the durable enabled-owner recheck; route no longer relies on the session's potentially stale organization-role projection for this owner-only history read. It validates UUID and returns non-disclosing 404 for absent/cross-tenant products; durable owner membership remains mandatory and locked. Browser fixture explicitly asserts a current owner session before history checks. No authorization condition, owner recheck, denial case or acceptance assertion is removed.
+- Remediation candidate exact-head CI pending. Initial failed run excluded. PR #46 remains Draft; no main/production, merge, live provider, registration or agent execution.
+
+
+### SP-04E — exact documentation synchronization closure (2027-01-02)
+
+**ACCEPTED WITH CONDITIONS — synthetic-only lifecycle safety.** Implementation `ac98ba8bc88be5fc11b437a6225e645f49e6f61c` / CI `53265692360` SUCCESS; documentation closure HEAD `1695485192020c822825bea9a0c9274d719dc66d` / [full exact-head CI 53266845121](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266845121) SUCCESS, verify job `164958153989`. Verified logs: zero dependency vulnerabilities; lint, typecheck, unit suite, production build; all prior SP-03A/B/C and SP-04A/C/D/E browser/security markers; 27/27 restore including `hub_repository_binding`; restored HTTPS MFA login, demotion and logout; SP-03A PostgreSQL workflow invariants and workflow integration 3/3 PASS. PR #45 remains open Draft/unmerged. No live registration, provider access, agent execution, main/production changes, merge or deployment. Owner, independent security and external operational/release gates remain OPEN.
+
+
+### SP-04F CI #372 — fresh owner login fixture correction (2027-01-02)
+
+- Candidate `6d50e75aa8ab8081032d7e98880bfc5e83da2590`; CI `53268875279` failed in Chrome at the fresh owner login: the browser timed out waiting for the success message. Audit, lint, typecheck, unit and production build passed; prior SP-03A/B/C and SP-04A/C/D markers passed.
+- The dedicated owner context now explicitly selects the synthetic organization ID before MFA login and asserts `/api/session` returns 200, with sanitized body diagnostics on denial. Existing persisted owner-membership assertion, current-owner history checks, all role/tenant/demotion cases and no-write assertions remain. No runtime authorization guard is relaxed.
+- Exact-head full CI on the corrected candidate is pending; failed runs excluded.
+
+
+### SP-04F CI #373 — login fixture missing account identifier (2027-01-02)
+
+- Candidate `c225bb2bc927de45fe77e931b4a01465c4068e7e`; CI `53269469017` failed at fresh owner login with `/api/session` 401. Audit, lint, typecheck, unit and production build passed; previous regression markers passed.
+- Browser log showed the login form still displayed after submit. The fixture supplied organization, password and TOTP but omitted the required login field. It now supplies the known synthetic owner login as well. This is a test-fixture correction; application auth and owner checks remain unchanged. Full exact-head CI pending.
+
+
+### SP-04F CI #375 — same-connection and transaction owner diagnostics
+
+- Candidate `2ebb23686ceafae5f75ca688f7450a839efdc0af`; CI `53271418126` failed with history GET 403. Browser-side database diagnostic confirmed the fresh MFA session's `account_id`, `org_id`, matching membership keys, `is_owner=true`, and enabled account; this matches the owner account used by `/api/owner`. The previous browser diagnostic used the privileged test connection, so it did not prove visibility through the restricted application DB role.
+- Added CI-only diagnostics at the route using the same restricted DB connection as `authenticateApi`, and inside the history read transaction immediately after the durable owner SELECT. They report only IDs and match booleans; no auth decisions or denial behavior change. History denial now logs response headers/body as well. The next exact-head run will distinguish restricted-role visibility from transaction/query behavior.
+
+
+### SP-04F CI #376 — trusted-proxy route classification root cause and fix
+
+- Exact candidate `b9382a4e50e71bd3997fddd83cc7cdb0447541ab`; CI `53272056756` reproduced the 403. Browser DB evidence showed the fresh MFA session and durable membership matched exactly: same account UUID, same organization UUID, `is_owner=true`, account enabled. The response was an empty 403 with only proxy no-store/security headers, not the JSON error emitted by the route.
+- Root cause: `guarded("requests")` validates a signed proxy source assertion for the history GET, but `proxy/trusted-proxy.mjs` did not classify GET `/api/v1/products/:id/repository/history`; it therefore forwarded no `x-hub-source/time/signature`. `counted()` rejected it as an invalid proxy assertion before the handler, explaining why no route/transaction diagnostics appeared. This was not an owner membership mismatch.
+- Fix: classify only the exact history GET path as `requests`, matching the handler's existing quota; proxy now injects the required signed assertion. Added pure classifier tests for the history GET, existing POST owner mutation and nonmatching paths. Removed temporary route/domain debug logging; retained exact session-to-membership assertions and response diagnostics in the browser test. No auth, role, owner, tenant, quota or denial condition weakened.
+- Exact-head full CI pending; PR #46 remains Draft and stacked on #45. Main/production, merge and owner gates unchanged.
+
+
+### SP-04F CI #377 — proxy fix verified; cache assertion aligned
+
+- Exact candidate `bdbeccc09231f35bb1037c2a7a306781f5b132ea`; CI `53272921394` passed dependency audit, lint, typecheck, unit tests and production build. Chrome passed trusted-proxy checks, fresh MFA session-to-membership match, initial empty owner history GET, SP-04A/C/D and SP-04E lifecycle regression markers. The new history request now reaches the route; the prior 403 is resolved.
+- CI then failed only at the history response cache assertion: trusted proxy intentionally overwrites upstream `private, no-store` with its global `no-store` response header. Both prevent storage; the existing proxy policy is retained. Browser acceptance now accepts exactly `no-store` or `private, no-store`, and rejects other values. No runtime policy or test scenario weakened; exact-head full CI pending.
+
+
+### SP-04F — exact-head implementation acceptance (2027-01-02)
+
+**ACCEPTED WITH CONDITIONS — offline synthetic-only owner history API.** Implementation candidate `bdbeccc09231f35bb1037c2a7a306781f5b132ea`; documentation/evidence HEAD `943e5f584eb81ae8f9bfb749365b53930da404bc`; [full exact-head CI 53273487969](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53273487969) SUCCESS, verify job `164979400661`. Verified: zero dependency vulnerabilities; lint, typecheck, production build; 143/143 unit tests (16 files); 3/3 workflow integration tests; trusted proxy route classification; SP-04A/C/D and SP-04E regression markers; fresh MFA session account/org matched durable enabled owner membership; SP-04F owner-only history, archived access, stable cursor, tenant and all-role denial, no domain writes and demotion PASS; logout and MFA rotation PASS; restore 27/27 including `hub_repository_binding`; restored HTTPS MFA login, demotion and logout PASS.
+
+Root cause of the repeated 403 was proxy classification, not account/membership mismatch: trusted proxy did not classify GET `/api/v1/products/:id/repository/history`, so it omitted the signed `requests` source assertion and `guarded("requests")` rejected the request before the route. Exact GET path is now classified as `requests`; POST repository mutation remains `owner`. Classifier tests added. Cache assertion matches the proxy's global `no-store` policy. No authorization, owner, tenant, quota or denial check was relaxed.
+
+PR #46 remains open Draft stacked on PR #45; no merge, main/production changes, deployment, live provider, real registration or agent execution. Historical rows confer no current authorization. Independent security review, owner and external operational/release gates remain OPEN; AUTH-01 external PENDING. Engineering acceptance only; not release authorization. Next stage: SP-04G read-only owner UI for browsing history, separate Draft stacked on PR #46; no export or mutation in that stage.
+
+
+### SP-04F — documentation pointer correction CI closure (2027-01-02)
+
+Documentation closure HEAD `44440681de5a95dd449b0d099f4937e6c0d2ee11`; full exact-head CI [53275374302](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53275374302) **SUCCESS**, verify job `164985490548`. This follow-up corrects the distinction between the implementation HEAD (`943e5f5`) and the earlier documentation commit (`63f4447`); the documentation pointer correction itself is also CI-verified. PR #46 remains Draft, open and unmerged. Engineering acceptance and release gates unchanged.

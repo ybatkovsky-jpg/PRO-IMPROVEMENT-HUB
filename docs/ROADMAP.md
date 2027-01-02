@@ -146,3 +146,40 @@ Initial candidate `39d1e86f93181aeb4408c8818d5749dcf042d13e` CI 53265521692 fail
 ### SP-04E — final documentation CI closure (2027-01-02)
 
 **ACCEPTED WITH CONDITIONS — synthetic-only repository lifecycle safety.** Exact implementation `ac98ba8bc88be5fc11b437a6225e645f49e6f61c` / CI 53265692360 SUCCESS; exact documentation HEAD `26012fec02c8f5c6bfc890169fb61192923327f8` / [full CI 53266286516](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266286516) SUCCESS, verify job 164956427734. Checkout abcea94 merged this exact head into SP-04D `5e7343383500b8e2aeab4aed71a67161e865cda2`. Logs verified: zero vulnerabilities; lint, typecheck, 125/125 unit (16 files), build, 3/3 workflow integration; SP-04E lifecycle owner denial, SQL guard, atomic rollback, archive revoke, restore without resurrection, stale and fresh confirmation PASS. SP-04A/C/D, SP-03A, owner role/revocation/demotion and scoped history PASS; 27/27 restore including registry, restored HTTPS MFA/demotion/logout PASS. PR #45 remains open Draft; no real registration, live access, branch operations, agent execution, main/production, merge or deployment. Legacy inactive confirmed bindings fail closed; repair outside scope, separate owner approval required. All independent review, owner and external operational/release gates OPEN; AUTH-01 external PENDING. Next SP-04F: bounded owner-only local repository version history for active/archived products, separate stacked Draft; no historical entry grants current authorization.
+
+
+### SP-04F — bounded owner repository history candidate (2027-01-02)
+
+Owner-only offline history GET, active and archived products, scoped immutable version cursor, strict limit and historical-only projection. Existing verified MFA/owner policy plus durable owner recheck, no registry or workflow mutation. Unit/Chrome acceptance criteria: `docs/SP-04F-REPOSITORY-HISTORY.md`; full exact-head CI pending. No UI, external calls, real registration, agent execution, branch operations, main/production, merge or deployment. Owner and independent/external gates remain OPEN.
+
+
+### SP-04F — CI remediation checkpoint (2027-01-02)
+
+Initial candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`, CI `53266891354` failed the first owner history GET (403 vs expected 200). Remediation makes product/tenant validation and archived-product row locking atomic with the durable enabled-owner recheck; it retains all role/tenant/demotion/no-write checks. Exact-head full CI pending. PR #46 remains Draft; main/production and owner gates unchanged.
+
+
+### SP-04E — documentation closure verified
+
+Exact documentation HEAD `1695485192020c822825bea9a0c9274d719dc66d`; full CI [53266845121](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266845121) SUCCESS. Zero dependency findings; lint/typecheck/unit/build; prior SP-03A/B/C and SP-04A/C/D/E browser/security markers; 27/27 restore and restored MFA/demotion/logout; PostgreSQL workflow invariants and 3/3 workflow integration PASS. PR #45 remains Draft/unmerged; owner/security/release gates stay OPEN.
+
+
+### SP-04F — fresh owner login fixture correction
+
+CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` timed out during dedicated owner login. The fixture now supplies the exact synthetic organization ID and asserts `/api/session` success before history checks; all owner/tenant/demotion denials remain. Exact-head full CI pending.
+
+
+### SP-04F — login fixture correction
+
+CI `53269469017` on `c225bb2bc927de45fe77e931b4a01465c4068e7e` failed because the fresh owner login fixture omitted the required login identifier (401). The fixture now supplies login + organization + password + TOTP; no application auth changes. Full exact-head CI pending.
+
+
+### SP-04F — final documentation CI closure (2027-01-02)
+
+**ACCEPTED WITH CONDITIONS — offline synthetic-only owner history API.** Implementation `bdbeccc09231f35bb1037c2a7a306781f5b132ea`; exact documentation HEAD `943e5f584eb81ae8f9bfb749365b53930da404bc`; [full CI 53273487969](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53273487969) SUCCESS, verify job `164979400661`. Zero dependency vulnerabilities; lint/typecheck/build; 143/143 unit tests (16 files); 3/3 workflow integration; SP-04A/C/D/E regressions; SP-04F owner-only history/archived access/cursor/tenant/all-role denial/no-write/demotion PASS; 27/27 restore including repository bindings; restored MFA/demotion/logout PASS. Root cause was trusted-proxy route classification; exact history GET now receives signed `requests` assertion. No auth or quota checks weakened. PR #46 remains Draft; no merge, main/production, deployment, live provider, real registration or execution. Independent security, owner and release gates OPEN; AUTH-01 external PENDING.
+
+**Next: SP-04G — read-only owner repository history UI.** Separate Draft stacked on #46. Add a bounded history panel to the existing owner product view, explicit product context, empty/loading/error states, cursor pagination and clear historical-only labeling. No confirmation, mutation, provider access, export or agent execution; current registration state remains separately authoritative.
+
+
+### SP-04F — documentation pointer correction CI closure (2027-01-02)
+
+Documentation closure HEAD `44440681de5a95dd449b0d099f4937e6c0d2ee11`; full exact-head CI [53275374302](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53275374302) **SUCCESS**, verify job `164985490548`. This follow-up corrects the distinction between the implementation HEAD (`943e5f5`) and the earlier documentation commit (`63f4447`); the documentation pointer correction itself is also CI-verified. PR #46 remains Draft, open and unmerged. Engineering acceptance and release gates unchanged.

@@ -1126,19 +1126,63 @@ try {
   // SP-04E: isolate lifecycle changes from the pre-existing workflow fixtures.
   const [lifecycleProduct]=await db`INSERT INTO hub_product(org_id,id,name)
     VALUES (${org},gen_random_uuid(),'SP-04E lifecycle fixture') RETURNING id`;
+  let historyOwnerPage;
   {
     const product=lifecycleProduct.id, endpoint=origin+"/api/v1/products/"+product+"/repository";
     const headers={Origin:origin,"Content-Type":"application/json"};
     const config={owner:"lifecycle-fixture",repository:"synthetic",allowedBranches:["feature/lifecycle"]};
-    const confirm=(version,key)=>page.request.post(endpoint,{headers:{...headers,"Idempotency-Key":key},
+    const confirm=(version,key)=>historyOwnerPage.request.post(endpoint,{headers:{...headers,"Idempotency-Key":key},
       data:{expectedVersion:version,confirm:true,configuration:config}});
-    const lifecycle=(action,actor=page)=>actor.request.post(origin+"/api/owner",{headers,data:{action,product}});
+    const lifecycle=(action,actor=historyOwnerPage)=>actor.request.post(origin+"/api/owner",{headers,data:{action,product}});
     const snapshot=async()=>(await db`SELECT
       (SELECT is_active FROM hub_product WHERE org_id=${org} AND id=${product}) AS active,
       (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product}) AS versions,
       (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${product} AND action IN ('repository.confirm','repository.revoke')) AS audits,
       (SELECT count(*)::int FROM hub_owner_event WHERE org_id=${org} AND product_id=${product}) AS owner_events,
       (SELECT count(*)::int FROM hub_grant WHERE org_id=${org} AND product_id=${product}) AS grants`)[0];
+    const historyUrl=endpoint+"/history";
+    const [durableOwnerFixture]=await db`SELECT is_owner FROM hub_membership WHERE org_id=${org} AND account_id=${ownerId}`;
+    assert.equal(durableOwnerFixture.is_owner,true,"History fixture owner membership must remain durable");
+    // Earlier browser workflows create several role sessions; authenticate a fresh
+    // owner context instead of assuming the long-lived page still represents owner.
+    historyOwnerPage=await browser.newPage({ignoreHTTPSErrors:true});
+    historyOwnerPage.setDefaultTimeout(10000);
+    await historyOwnerPage.goto(origin+"/login");
+    await historyOwnerPage.locator('[name="organizationId"]').fill(org);
+    assert.equal(await historyOwnerPage.locator('[name="organizationId"]').inputValue(),org);
+    await historyOwnerPage.locator('input[name="login"]').fill(login);
+    await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
+    const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
+    await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
+    await historyOwnerPage.getByRole("button",{name:"Войти",exact:true}).click();
+    await historyOwnerPage.waitForTimeout(150);
+    const ownerLoginStatus=await historyOwnerPage.evaluate(async()=>(await fetch("/api/session")).status);
+    if(ownerLoginStatus!==200) console.log("SP-04F fresh owner login diagnostic",ownerLoginStatus,await historyOwnerPage.locator("body").innerText());
+    assert.equal(ownerLoginStatus,200,"Fresh MFA owner login must succeed");
+    await historyOwnerPage.getByText("Вход выполнен").waitFor();
+    assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),200,
+      "History fixture must use a freshly authenticated current organization owner");
+    const ownerCookies=await historyOwnerPage.context().cookies(origin);
+    const ownerCookie=ownerCookies.find(cookie=>cookie.name==="__Host-hub")?.value;
+    assert.ok(ownerCookie,"Fresh owner session cookie must exist");
+    const ownerJwtPayload=JSON.parse(Buffer.from(ownerCookie.split(".")[1],"base64url").toString("utf8"));
+    const [sessionLink]=await db`SELECT s.id AS session_id,s.account_id,s.org_id,m.account_id AS membership_account_id,
+      m.org_id AS membership_org_id,m.is_owner,a.disabled,a.login
+      FROM hub_session s LEFT JOIN hub_membership m ON m.account_id=s.account_id AND m.org_id=s.org_id
+      LEFT JOIN hub_account a ON a.id=s.account_id
+      WHERE s.id=${ownerJwtPayload.jti}`;
+    assert.equal(sessionLink?.account_id,ownerId);
+    assert.equal(sessionLink?.membership_account_id,ownerId);
+    assert.equal(sessionLink?.org_id,org);
+    assert.equal(sessionLink?.membership_org_id,org);
+    assert.equal(sessionLink?.is_owner,true);
+    assert.equal(sessionLink?.disabled,false);
+    console.log("SP-04F fresh MFA session account/org matches durable enabled owner membership PASS");
+    const emptyHistory=await historyOwnerPage.request.get(historyUrl);
+    if(emptyHistory.status()!==200) console.log("SP-04F history denial diagnostic",emptyHistory.status(),
+      JSON.stringify(await emptyHistory.headers()),await emptyHistory.text());
+    assert.equal(emptyHistory.status(),200);
+    assert.deepEqual((await emptyHistory.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
     await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${implementerId},${org},${product},'implementer')`;
     assert.equal((await confirm(0,"sp04e-confirm-initial-0001")).status(),201);
     const before={active:true,versions:1,audits:1,owner_events:0,grants:1};
@@ -1153,10 +1197,10 @@ try {
     assert.deepEqual(await snapshot(),before);
     assert.equal((await lifecycle("product_archive")).status(),200);
     assert.deepEqual(await snapshot(),{active:false,versions:2,audits:2,owner_events:1,grants:0});
-    assert.equal((await page.request.get(endpoint)).status(),409);
+    assert.equal((await historyOwnerPage.request.get(endpoint)).status(),409);
     assert.equal((await confirm(2,"sp04e-inactive-confirm-0001")).status(),409);
     assert.equal((await lifecycle("product_activate")).status(),200);
-    const restored=await page.request.get(endpoint);
+    const restored=await historyOwnerPage.request.get(endpoint);
     assert.equal(restored.status(),200);
     const binding=(await restored.json()).data.binding;
     assert.equal(binding.state,"NOT_CONFIGURED");
@@ -1169,16 +1213,71 @@ try {
     assert.equal((await confirm(1,"sp04e-stale-confirm-0001")).status(),409);
     // An idempotent historical receipt is not a new confirmation or current state.
     assert.equal((await confirm(0,"sp04e-confirm-initial-0001")).status(),201);
-    assert.deepEqual((await (await page.request.get(endpoint)).json()).data.binding,binding);
+    assert.deepEqual((await (await historyOwnerPage.request.get(endpoint)).json()).data.binding,binding);
     assert.equal((await confirm(2,"sp04e-fresh-confirm-0001")).status(),201);
+    const firstHistoryPage=await historyOwnerPage.request.get(historyUrl+"?limit=1");
+    assert.equal(firstHistoryPage.status(),200);
+    const firstHistory=(await firstHistoryPage.json()).data;
+    assert.equal(firstHistory.historyOnly,true);
+    assert.equal(firstHistory.items.length,1);
+    assert.equal(firstHistory.items[0].version,3);
+    assert.equal(firstHistory.nextBeforeVersion,3);
     assert.equal((await lifecycle("product_archive")).status(),200);
     assert.deepEqual(await snapshot(),{active:false,versions:4,audits:4,owner_events:3,grants:0});
     const rows=await db`SELECT version,repository_owner,confirmed_by FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product} ORDER BY version`;
     assert.deepEqual(rows.map(row=>[row.version,row.repository_owner,row.confirmed_by]),
       [[1,"lifecycle-fixture",ownerId],[2,null,ownerId],[3,"lifecycle-fixture",ownerId],[4,null,ownerId]]);
     console.log("SP-04E lifecycle owner denial, SQL guard, atomic rollback, archive revoke, restore without resurrection, stale and fresh confirmation PASS");
+    // Stable descending cursor excludes a newer append; archived history is owner-readable.
+    const beforeHistory=await snapshot();
+    const [idempotencyBeforeHistory]=await db`SELECT count(*)::int AS n FROM hub_idempotency WHERE org_id=${org}`;
+    const nextHistoryPage=await historyOwnerPage.request.get(historyUrl+"?limit=2&beforeVersion="+firstHistory.nextBeforeVersion);
+    assert.equal(nextHistoryPage.status(),200);
+    const nextHistory=(await nextHistoryPage.json()).data;
+    assert.deepEqual(nextHistory.items.map(row=>row.version),[2,1]);
+    assert.equal(nextHistory.nextBeforeVersion,null);
+    const allHistory=await historyOwnerPage.request.get(historyUrl);
+    assert.equal(allHistory.status(),200);
+    assert.match(allHistory.headers()["cache-control"],/^(?:private, )?no-store$/);
+    const all=(await allHistory.json()).data;
+    assert.equal(all.productId,product);
+    assert.equal(all.historyOnly,true);
+    assert.deepEqual(all.items.map(row=>[row.version,row.event,row.repositoryUrl,row.allowedBranches]),
+      [[4,"REVOKED",null,[]],[3,"CONFIRMED","https://github.com/lifecycle-fixture/synthetic",["feature/lifecycle"]],
+       [2,"REVOKED",null,[]],[1,"CONFIRMED","https://github.com/lifecycle-fixture/synthetic",["feature/lifecycle"]]]);
+    for(const entry of all.items) {
+      assert.deepEqual(Object.keys(entry).sort(),["allowedBranches","confirmedAt","confirmedBy","event","executionAuthorized","liveAccess","repositoryUrl","version"]);
+      assert.equal(entry.confirmedBy,ownerId);
+      assert.ok(Number.isFinite(Date.parse(entry.confirmedAt)));
+      assert.equal(entry.liveAccess,false);
+      assert.equal(entry.executionAuthorized,false);
+    }
+    assert.equal(all.nextBeforeVersion,null);
+    const exhausted=await historyOwnerPage.request.get(historyUrl+"?beforeVersion=1&limit=50");
+    assert.equal(exhausted.status(),200);
+    assert.deepEqual((await exhausted.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
+    assert.equal((await historyOwnerPage.request.post(historyUrl,{headers,data:{version:4}})).status(),405);
+    assert.equal((await implementerPage.request.get(historyUrl)).status(),403);
+    assert.equal((await historyOwnerPage.request.get(endpoint)).status(),409);
+    assert.deepEqual(await snapshot(),beforeHistory);
+    assert.deepEqual((await db`SELECT count(*)::int AS n FROM hub_idempotency WHERE org_id=${org}`)[0],idempotencyBeforeHistory);
   }
 
+  const historyBase=origin+"/api/v1/products/"+apiProduct.id+"/repository/history";
+  assert.equal((await implementerPage.request.get(historyBase)).status(),403);
+  assert.equal((await reviewerPage.request.get(historyBase)).status(),403);
+  assert.equal(await historyOwnerPage.evaluate(async url=>(await fetch(url,{credentials:"omit"})).status,historyBase),401);
+  assert.equal((await historyOwnerPage.request.get(origin+"/api/v1/products/"+foreignProduct.id+"/repository/history")).status(),404);
+  assert.equal((await historyOwnerPage.request.get(origin+"/api/v1/products/"+randomUUID()+"/repository/history")).status(),404);
+  for(const query of ["limit=0","limit=51","limit=2&limit=3","beforeVersion=2147483648","productId="+foreignProduct.id])
+    assert.equal((await historyOwnerPage.request.get(historyBase+"?"+query)).status(),400);
+  const activeHistoryResponse=await historyOwnerPage.request.get(historyBase+"?limit=2");
+  assert.equal(activeHistoryResponse.status(),200);
+  const activeHistory=(await activeHistoryResponse.json()).data;
+  assert.equal(activeHistory.productId,apiProduct.id);
+  assert.deepEqual(activeHistory.items.map(row=>row.version),[6,5]);
+  assert.equal(activeHistory.nextBeforeVersion,5);
+  assert.equal(JSON.stringify(activeHistory).includes("lifecycle-fixture"),false);
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
@@ -1187,6 +1286,7 @@ try {
   for(const [loginName,role] of [["audit.analyst","analyst"],["audit.contributor","contributor"]]){
     const rolePage=await signedInRole(loginName,role);
     assert.equal((await rolePage.request.get(auditBase)).status(),403);
+    assert.equal((await rolePage.request.get(historyBase)).status(),403);
     await rolePage.close();
   }
   console.log("SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS");
@@ -1269,7 +1369,10 @@ try {
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
   await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
-  assert.equal(await ownerStatus(),403);
+  assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),403);
+  assert.equal((await historyOwnerPage.request.get(historyBase)).status(),403);
+  await historyOwnerPage.close();
+  console.log("SP-04F owner-only history, archived access, stable cursor, tenant and all-role denial, no domain writes and demotion PASS");
   await page.goto(origin+"/login");
   console.log("Owner roles, revocation, audit and demotion PASS");
   await click("Выйти");
