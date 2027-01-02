@@ -695,3 +695,16 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - CI `53257142517` on `620e911` failed only in the added role-matrix assertion: the test compared later role reads to the first package digest captured before the work item transitioned from TODO to READY. The package correctly includes current work-item status/version, so the digest correctly changed. The harness now captures a fresh baseline after the transition and compares all role reads to that current snapshot; no product checks or assertions are weakened. Full exact-head CI rerun required.
 
 - CI `53258006413` on `d52b479` passed SP-04A role/trust-boundary marker, but the existing operator-history fixture count then failed: six role-invite fixtures now create six operator events, plus three baseline events (actual 9; old assertion expected 7). The exact expected count/comment are updated to 9 in `13989ca`; no runtime security checks were weakened. Full exact-head CI rerun required.
+
+
+### SP-04A — final role/trust-boundary acceptance
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand package export for the synthetic product workflow.**
+
+- Exact candidate HEAD `8a6c063999581d5f88a27e16c3e03296b08731e1`; full verify run [53258588213](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53258588213) SUCCESS.
+- Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all PASS.
+- Browser markers PASS: approved requirement and criteria pinning; no-store; stable digest; repository `NOT_CONFIGURED`; product-read role matrix for owner, analyst, implementer, reviewer and contributor; unauthenticated 401; no-write audit/idempotency/work-item assertion; explicit untrusted user-authored data boundary. Marker: `SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS`.
+- All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- Two browser test corrections are documented above: digest comparison now uses a fresh baseline after the work-item state transition; operator history exact count is 9 (six synthetic role-invite events + three baseline events). Neither correction weakens runtime security checks.
+- PR #40 remains Draft, unmerged. No agent invocation, GitHub writes, branch creation, main/production changes, deployment or pilot.
+- External security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational gates remain OPEN. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
