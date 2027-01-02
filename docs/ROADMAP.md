@@ -171,3 +171,10 @@ CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` timed out during 
 ### SP-04F — login fixture correction
 
 CI `53269469017` on `c225bb2bc927de45fe77e931b4a01465c4068e7e` failed because the fresh owner login fixture omitted the required login identifier (401). The fixture now supplies login + organization + password + TOTP; no application auth changes. Full exact-head CI pending.
+
+
+### SP-04F — final documentation CI closure (2027-01-02)
+
+**ACCEPTED WITH CONDITIONS — offline synthetic-only owner history API.** Implementation `bdbeccc09231f35bb1037c2a7a306781f5b132ea`; exact documentation HEAD `943e5f584eb81ae8f9bfb749365b53930da404bc`; [full CI 53273487969](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53273487969) SUCCESS, verify job `164979400661`. Zero dependency vulnerabilities; lint/typecheck/build; 143/143 unit tests (16 files); 3/3 workflow integration; SP-04A/C/D/E regressions; SP-04F owner-only history/archived access/cursor/tenant/all-role denial/no-write/demotion PASS; 27/27 restore including repository bindings; restored MFA/demotion/logout PASS. Root cause was trusted-proxy route classification; exact history GET now receives signed `requests` assertion. No auth or quota checks weakened. PR #46 remains Draft; no merge, main/production, deployment, live provider, real registration or execution. Independent security, owner and release gates OPEN; AUTH-01 external PENDING.
+
+**Next: SP-04G — read-only owner repository history UI.** Separate Draft stacked on #46. Add a bounded history panel to the existing owner product view, explicit product context, empty/loading/error states, cursor pagination and clear historical-only labeling. No confirmation, mutation, provider access, export or agent execution; current registration state remains separately authoritative.
