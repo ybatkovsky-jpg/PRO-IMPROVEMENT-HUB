@@ -39,8 +39,9 @@ export function POST(request:NextRequest,context:Context) {
       const requestSha=digest(payload);
       const eventKey=deriveRepositoryEventKey({...scope,idempotencyKey:key});
       if(!eventKey) return invalidInput(auth.value,"Invalid durable repository request identity");
+      const syntheticReceiptTtl=syntheticRegistryEnabled() && process.env.HUB_TEST_REPOSITORY_RECEIPT_TTL_SECONDS==="1" ? 1 : undefined;
       const result=await executeIdempotent(auth.value.db,{...scope,idempotencyKey:key,operation:"repository.confirm",
-        payload},async tx=>{
+        payload,receiptTtlSeconds:syntheticReceiptTtl},async tx=>{
         // Durable mapping is checked after the generic receipt lookup. It survives receipt TTL.
         // Advisory locking in executeIdempotent serializes the full org/actor/key/operation namespace.
         const [prior]=await tx\`SELECT product_id,request_sha256,response_status,response_body
