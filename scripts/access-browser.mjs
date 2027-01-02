@@ -1312,6 +1312,7 @@ try {
     ownerPanel.getByRole("button",{name:"Показать историю",exact:true}).click()
   ]);
   assert.equal(archivedUi.status(),200);
+  console.log("SP-04G archived UI diagnostic",JSON.stringify((await archivedUi.json()).data),await ownerPanel.innerText());
   await ownerPanel.getByText("Версия 4 · Отзыв",{exact:true}).waitFor();
   assert.deepEqual(historyRequests,["GET","GET","GET"],"History UI must issue GET only");
   historyOwnerPage.off("request",captureHistoryRequest);
