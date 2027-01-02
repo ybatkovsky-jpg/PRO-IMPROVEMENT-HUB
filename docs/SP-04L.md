@@ -40,3 +40,11 @@ Extend SP-04J/SP-04K restore evidence beyond source-snapshot parity. Current res
 ## Initial status
 
 **OPEN — design and implementation not yet accepted.** Branch starts from SP-04K documentation closure HEAD e7ce3c23cdea97cd5adada286ef246425dd0f175 (documentation CI 53300573951 SUCCESS). SP-04K implementation remains accepted with conditions at bcc10d86d2c673432947e2f36d95220f40b48578 / CI 53299837812 SUCCESS. SP-04K external gates remain unchanged. This Draft does not authorize merge or deployment.
+
+## Verified baseline inspection (2027-01-02)
+
+Inspected scripts/ci-restore.sh, .github/workflows/ci.yml, and scripts/ci-restored-login.mjs at the SP-04K documentation closure base. Current CI creates two disposable PostgreSQL 16 services, runs the repository-binding integration fixture, streams pg_dump -Fc from hub_test into pg_restore --single-transaction on hub_restore, and compares row counts plus md5(string_agg(row_to_json(...))) for a hard-coded table inventory. It then runs repository-binding-restore.integration.ts and a fresh HTTPS MFA login/demotion/logout against the restored cluster.
+
+Observed limitation: the current pipeline demonstrates source-to-restored-cluster parity for the listed tables, but the inspected scripts do not create or verify an independently stored manifest, signed provenance, external monotonic sequence, or trusted backup identity. The digest is computed from live source rows during the CI run and compared to the restored rows; it is not an independently authenticated property of a retained backup artifact. CI workflow permissions are contents: read. No production backup/restore tooling or operational key authority is present in the inspected paths. Therefore source authenticity, artifact substitution resistance, and anti-rollback are presently UNVERIFIED_SOURCE. This is a factual scope boundary, not a claim that no external operational control exists; broader deployment/operations inventory remains required before designing runtime changes.
+
+No schema/runtime change made. Next inspection must establish whether repository has other operational backup paths or documented external key custody before proposing a manifest/signature mechanism.
