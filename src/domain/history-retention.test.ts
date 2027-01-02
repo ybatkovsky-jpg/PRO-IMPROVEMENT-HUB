@@ -22,5 +22,5 @@ describe("SP-04H offline retention/integrity",()=>{
   expect(verifyHistoryIntegrity(a,[a[0],{...a[1],confirmedBy:"tampered"}])).toBe(false);
   expect(canonicalHistory(a)).not.toBeNull();
  });
- it("rejects event shapes that could imply live authorization",()=>expect(evaluateHistoryRetention([{...confirmed(1,now),liveAccess:true}],{archiveAfterDays:1,now} as never)).toBeNull());
+ it("rejects event shapes that could imply live authorization",()=>expect(evaluateHistoryRetention([{...confirmed(1,now),liveAccess:true} as unknown as RetentionEvent],{archiveAfterDays:1,now})).toBeNull());
 });
