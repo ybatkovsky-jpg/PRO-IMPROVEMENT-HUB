@@ -7,7 +7,7 @@ const tables=[
  {name:"hub_repository_binding",rowCount:4,digest:sha256Hex("bindings")},
 ];
 const base=()=>buildBackupManifest({artifact,sourceClusterId:"ci-source-A",sequence:12,createdAt:"2027-01-02T10:00:00.000Z",schemaVersion:"015",tenantId:"tenant-A",tables});
-const verify=(a=artifact,m=base(),opts={})=>verifyBackupArtifact({artifact:a,manifest:m,expectedManifestSha256:manifestSha256(m),expectedSourceClusterId:"ci-source-A",expectedTenantId:"tenant-A",expectedSchemaVersion:"015",minimumSequence:12,expectedTables:["hub_account","hub_repository_binding"],...opts});
+const verify=(a=artifact,m=base(),opts={})=>verifyBackupArtifact({artifact:a,manifest:m,expectedManifestSha256:opts.anchorDigest??manifestSha256(base()),expectedSourceClusterId:"ci-source-A",expectedTenantId:"tenant-A",expectedSchemaVersion:"015",minimumSequence:12,expectedTables:["hub_account","hub_repository_binding"],...opts});
 
 describe("SP-04L offline backup manifest",()=>{
  it("canonicalizes inventory order and binds exact artifact bytes",()=>{
@@ -23,7 +23,7 @@ describe("SP-04L offline backup manifest",()=>{
  });
  it("rejects manifest tamper, source, tenant, schema and rollback",()=>{
   const m=base();
-  expect(verify(artifact,{...m,sequence:13}).reason).toBe("MANIFEST_DIGEST");
+  expect(verify(artifact,{...m,sequence:13},{anchorDigest:manifestSha256(m)}).reason).toBe("MANIFEST_DIGEST");
   expect(verify(artifact,m,{expectedSourceClusterId:"other"}).reason).toBe("SOURCE_CLUSTER_MISMATCH");
   expect(verify(artifact,m,{expectedTenantId:"tenant-B"}).reason).toBe("TENANT_MISMATCH");
   expect(verify(artifact,m,{expectedSchemaVersion:"016"}).reason).toBe("SCHEMA_MISMATCH");
@@ -31,9 +31,9 @@ describe("SP-04L offline backup manifest",()=>{
  });
  it("rejects missing and extra table inventory",()=>{
   const m=base();
-  expect(verify(artifact,{...m,tables:m.tables.slice(1)}).reason).toBe("MANIFEST_DIGEST");
+  expect(verify(artifact,{...m,tables:m.tables.slice(1)},{anchorDigest:manifestSha256(m)}).reason).toBe("MANIFEST_DIGEST");
   const extra={...m,tables:[...m.tables,{name:"hub_extra",rowCount:0,digest:sha256Hex("")}]};
-  expect(verify(artifact,extra).reason).toBe("MANIFEST_DIGEST");
+  expect(verify(artifact,extra,{anchorDigest:manifestSha256(m)}).reason).toBe("MANIFEST_DIGEST");
   expect(verify(artifact,m,{expectedTables:["hub_account"]}).reason).toBe("TABLE_INVENTORY_MISMATCH");
  });
  it("requires nonempty artifact, unique table names and valid sequence",()=>{
