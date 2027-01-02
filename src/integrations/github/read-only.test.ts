@@ -19,7 +19,7 @@ function response(payload: unknown, status = 200): Response {
 
 describe("owner-bound GitHub read-only adapter", () => {
   it("projects only minimal commit metadata and sends a fixed unauthenticated GET", async () => {
-    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+    const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
       response({
         sha,
         html_url: "https://github.com/acme/widget/commit/" + sha,
@@ -27,9 +27,9 @@ describe("owner-bound GitHub read-only adapter", () => {
         author: { login: "reviewer", email: "private@example.test" },
         files: [{ patch: "private diff" }],
       }),
-    ) as unknown as typeof fetch;
+    );
 
-    const result = await readPublicCommit(binding, sha, fetcher);
+    const result = await readPublicCommit(binding, sha, mockFetch as unknown as typeof fetch);
     expect(result).toEqual({
       sha,
       url: "https://github.com/acme/widget/commit/" + sha,
@@ -39,7 +39,7 @@ describe("owner-bound GitHub read-only adapter", () => {
     expect(JSON.stringify(result)).not.toContain("private@example.test");
     expect(JSON.stringify(result)).not.toContain("private diff");
     expect(JSON.stringify(result)).not.toContain("do not project");
-    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = mockFetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.github.com/repos/acme/widget/commits/" + sha);
     expect(init.method).toBe("GET");
     expect(init.redirect).toBe("error");
