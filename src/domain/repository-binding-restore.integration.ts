@@ -52,7 +52,7 @@ async function evidence(db:Db,scope:Scope,versions:number[]) {
   const matches=receipts.filter(r=>r.response_body?.binding?.version===current.version);
   expect(matches).toHaveLength(1);
   expect(matches[0]).toMatchObject({org_id:orgId,actor_id:actorId,response_status:201,
-   operation:audit[i].action,response_body:{binding:current}});
+   operation:"repository.confirm",response_body:{binding:current}});
   previous=current;
  }
  expect(context).toEqual(previous);

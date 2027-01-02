@@ -28,13 +28,13 @@ function command(expectedVersion:number,branch:string):BindingCommand {
  return {expectedVersion,configuration:{owner:"fixture",repository:"repo",allowedBranches:[branch]}};
 }
 function request(scope:Scope,cmd:BindingCommand,key=randomUUID()) {
- const input={...scope,idempotencyKey:key,operation:cmd.configuration?"repository.confirm":"repository.revoke",payload:{productId:scope.productId,...cmd}};
- return {input,run:(fault?:"throw"|"disconnect")=>executeIdempotent(web,input,async tx=>{
+ const input={...scope,idempotencyKey:key,operation:"repository.confirm",payload:{productId:scope.productId,...cmd}};
+ return {input,run:(fault?:"throw"|"disconnect",client=web)=>executeIdempotent(client,input,async tx=>{
   const binding=await confirmRepositoryBinding(tx,scope,cmd);
   if(fault==="throw") throw Error("SP04J injected rollback");
   if(fault==="disconnect"){
    const [backend]=await tx`SELECT pg_backend_pid() AS pid`;
-   const [terminated]=await db`SELECT pg_terminate_backend(${backend.pid}) AS ok`;
+   const [terminated]=await db`SELECT pg_terminate_backend(${backend.pid},5000) AS ok`;
    expect(terminated.ok).toBe(true);
    await tx`SELECT 1`;
    throw Error("terminated backend unexpectedly usable");
@@ -79,7 +79,14 @@ describe("SP-04J actual repository transaction",()=>{
   await expect(first.run("throw")).rejects.toThrow("SP04J injected rollback");
   expect(await snapshot(a)).toEqual(before);
   // Disconnect the actual transaction backend after history/audit append, before receipt/commit.
-  await expect(first.run("disconnect")).rejects.toMatchObject({code:expect.stringMatching(/^(57P01|CONNECTION_(CLOSED|DESTROYED))$/)});
+  const disconnectClient=postgres(runtime.href,{max:1});
+  try {
+   await expect(first.run("disconnect",disconnectClient)).rejects.toMatchObject({code:expect.stringMatching(/^(57P01|CONNECTION_(CLOSED|DESTROYED))$/)});
+  } finally {
+   // postgres.js can retain a reserved slot after a deliberately terminated transaction;
+   // dispose this isolated fault-injection pool rather than polluting the normal runtime pool.
+   await disconnectClient.end({timeout:2});
+  }
   expect(await snapshot(a)).toEqual(before);
   const results=await Promise.all([first.run(),first.run()]);
   expect(results.map(x=>x.replayed).sort()).toEqual([false,true]);
