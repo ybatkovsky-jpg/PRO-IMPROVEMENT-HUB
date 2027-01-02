@@ -679,3 +679,15 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - Verified-session GET endpoint, exact approved requirement-version binding, criteria pinning, dependency direction, feedback provenance, execution constraints, canonical digest and no-store response passed Chrome/PostgreSQL/restore/fresh MFA. Browser marker: `SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS`.
 - Design decision: on-demand read-only export, no persisted snapshot/lifecycle/retention; all product members with `product:read` may read; repository URL/default branch are explicitly `NOT_CONFIGURED` unless later owner-approved configuration exists. Decisions and refinements in `docs/SP-04A-AGENT-WORK-PACKAGE.md`.
 - Follow-up refinement adds explicit repositoryContext and browser assertions; new exact-head CI pending. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
+
+
+### SP-04A — refined exact-head acceptance
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand package export only.**
+
+- Refined candidate: `66aefb7ca0a30910f185c50b4d74c5ad5d68e3b3`; full verify run [53256516954](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53256516954) SUCCESS on exact HEAD.
+- Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all PASS. Browser marker `SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS`; explicit `repositoryContext.state=NOT_CONFIGURED` and null repository/default branch asserted. All 27 persisted hub tables restored; restored-cluster HTTPS MFA login/demotion/logout PASS.
+- Initial implementation candidate `86877a7edf9eebf5e15130ecd8d2d190435179bf` also passed full CI `53256000408`; refinement added explicit unconfigured repository state and resolved v1 design decisions without broadening permissions or introducing writes.
+- Contract decisions: on-demand read-only export, no persisted snapshot/lifecycle/retention; all authenticated product members with `product:read` may read; exact approved requirement version required; canonical digest excludes only generatedAt and itself; repository identity is never inferred; no generation audit write.
+- PR #40 remains Draft, unmerged. No agent execution, GitHub writes, main/production changes, deploy or pilot.
+- External security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational gates remain OPEN. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
