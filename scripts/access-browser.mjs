@@ -1140,6 +1140,7 @@ try {
       (SELECT count(*)::int FROM hub_owner_event WHERE org_id=${org} AND product_id=${product}) AS owner_events,
       (SELECT count(*)::int FROM hub_grant WHERE org_id=${org} AND product_id=${product}) AS grants`)[0];
     const historyUrl=endpoint+"/history";
+    assert.equal(await ownerStatus(),200,"History fixture must use the current organization owner session");
     const emptyHistory=await page.request.get(historyUrl);
     assert.equal(emptyHistory.status(),200);
     assert.deepEqual((await emptyHistory.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});

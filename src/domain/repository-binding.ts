@@ -97,6 +97,9 @@ export function parseRepositoryHistoryQuery(params:URLSearchParams):RepositoryHi
 export async function readRepositoryHistory(db:Sql,scope:{orgId:string;productId:string;actorId:string},query:RepositoryHistoryQuery) {
   const {orgId,productId,actorId}=scope;
   return db.begin(async tx=>{
+    // Product existence, tenant scope and archived-product access share this read transaction.
+    const [product]=await tx`SELECT id FROM hub_product WHERE org_id=${orgId} AND id=${productId} FOR SHARE`;
+    if(!product) return null;
     // Recheck the durable owner grant under lock; demotion cannot race the history read.
     const [owner]=await tx`SELECT m.account_id FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
       WHERE m.org_id=${orgId} AND m.account_id=${actorId} AND m.is_owner AND NOT a.disabled FOR SHARE OF m,a`;

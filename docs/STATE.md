@@ -803,3 +803,10 @@ Initial candidate `39d1e86f93181aeb4408c8818d5749dcf042d13e` CI 53265521692 fail
 ### SP-04F — bounded owner repository history candidate (2027-01-02)
 
 Owner-only offline history GET, active and archived products, scoped immutable version cursor, strict limit and historical-only projection. Existing verified MFA/owner policy plus durable owner recheck, no registry or workflow mutation. Unit/Chrome acceptance criteria: `docs/SP-04F-REPOSITORY-HISTORY.md`; full exact-head CI pending. No UI, external calls, real registration, agent execution, branch operations, main/production, merge or deployment. Owner and independent/external gates remain OPEN.
+
+
+### SP-04F CI #369 — initial browser failure and remediation (2027-01-02)
+
+- Exact candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`; CI `53266891354` failed in Chrome acceptance at the first history GET (HTTP 403 where 200 was expected). Audit, lint, typecheck, unit tests and production build passed. Existing SP-04A/C/D markers passed before the new assertion.
+- Remediation moves product existence/tenant scoping and archived-product row locking into the same read transaction as the durable enabled-owner recheck; route no longer relies on the session's potentially stale organization-role projection for this owner-only history read. It validates UUID and returns non-disclosing 404 for absent/cross-tenant products; durable owner membership remains mandatory and locked. Browser fixture explicitly asserts a current owner session before history checks. No authorization condition, owner recheck, denial case or acceptance assertion is removed.
+- Remediation candidate exact-head CI pending. Initial failed run excluded. PR #46 remains Draft; no main/production, merge, live provider, registration or agent execution.

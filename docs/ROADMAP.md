@@ -151,3 +151,8 @@ Initial candidate `39d1e86f93181aeb4408c8818d5749dcf042d13e` CI 53265521692 fail
 ### SP-04F — bounded owner repository history candidate (2027-01-02)
 
 Owner-only offline history GET, active and archived products, scoped immutable version cursor, strict limit and historical-only projection. Existing verified MFA/owner policy plus durable owner recheck, no registry or workflow mutation. Unit/Chrome acceptance criteria: `docs/SP-04F-REPOSITORY-HISTORY.md`; full exact-head CI pending. No UI, external calls, real registration, agent execution, branch operations, main/production, merge or deployment. Owner and independent/external gates remain OPEN.
+
+
+### SP-04F — CI remediation checkpoint (2027-01-02)
+
+Initial candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`, CI `53266891354` failed the first owner history GET (403 vs expected 200). Remediation makes product/tenant validation and archived-product row locking atomic with the durable enabled-owner recheck; it retains all role/tenant/demotion/no-write checks. Exact-head full CI pending. PR #46 remains Draft; main/production and owner gates unchanged.
