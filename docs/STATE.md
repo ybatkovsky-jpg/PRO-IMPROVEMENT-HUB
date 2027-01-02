@@ -661,3 +661,13 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 ### Remaining gates
 
 This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.
+
+
+## SP-03C.8 — owner dependency authoring (2027-01-02)
+
+- Draft PR #38 / branch `spike/sp-03c-dependency-ui`, based on current main `aaa744e9e678034652bfe430b62d1500b77dc595`.
+- Implementation adds owner-only dependency authoring in the request dossier, readable predecessor→successor records, and deduplication across per-work-item reads. Existing API remains authoritative for scope, duplicate, self-edge and cycle constraints.
+- Browser acceptance creates two sibling tasks through the owner UI, records a BLOCKS edge through HTTPS, checks HTTP 201 and exact persisted PostgreSQL predecessor/successor/type, then verifies an authenticated implementer sees no authoring controls.
+- Full CI on this package is pending. Spec: `docs/SP-03C.8-DEPENDENCIES.md`.
+- Parent SP-03C technical evidence: candidate `6c2c19daf2ef06c0ad29294506761dd18cf61c22`, verify run `53252232167` SUCCESS (full Chrome/PostgreSQL/restore/fresh MFA). PR #35 remains Draft; docs closure commit `0606db6` records acceptance and external gates. This is technical acceptance with conditions, not release authorization.
+- External security review, real public perimeter/WAF/DDoS, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning, owner operational approval and AUTH-01 Windows/PostgreSQL local acceptance remain OPEN/PENDING. No merge/deploy/pilot.
