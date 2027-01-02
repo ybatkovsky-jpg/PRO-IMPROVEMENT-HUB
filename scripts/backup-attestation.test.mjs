@@ -31,7 +31,7 @@ describe("SP-04N offline synthetic attestation",()=>{
   const fresh=signSyntheticAttestation(f.manifest,f.artifact,"next",pem(f.next.privateKey));
   expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:old,resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy}).ok).toBe(true);
   expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:fresh,resolveTrustBundle:()=>({keys:[{keyId:"next",status:"active",publicKeyPem:pem(f.next.publicKey)}]}),sequencePolicy:f.policy}).ok).toBe(true);
-  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:old,resolveTrustBundle:()=>({keys:[{keyId:"old",status:"revoked",publicKeyPem:pem(f.old.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNTRUSTED_KEY"});
+  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:old,resolveTrustBundle:()=>({keys:[{keyId:"old",status:"revoked",publicKeyPem:pem(f.old.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"REVOKED_KEY"});
  });
  it("fails closed without independent trust bundle or sequence policy; sidecar digest is not trust",()=>{
   const f=fixture(), envelope=signSyntheticAttestation(f.manifest,f.artifact,"old",pem(f.old.privateKey));
