@@ -220,3 +220,12 @@ PR #50 exact documentation HEAD `38d7ffde3636bc0d313e732069a4649715bf8773`, [CI 
 PR #51 is the sole Draft and remains unmerged. Restore integrity is relative to the source snapshot, not an external trust anchor; DB default event UUID and API replay key/24h receipt remain distinct. Independent security review, owner approval, AUTH-01 external Windows/PostgreSQL evidence and release/operational gates OPEN/PENDING. No production writes, live provider, export, purge, agent execution, merge or deployment. Details: docs/SP-04J.md.
 
 **Next SP-04K:** offline durable repository-event request-key linkage and replay boundary beyond receipt TTL; separate Draft on accepted SP-04J. Define legacy treatment and fail-closed key conflicts, preserve owner/tenant and append-only invariants; no live use or schema speculation.
+
+
+### SP-04J — final documentation CI closure (2027-01-02)
+
+Exact documentation HEAD `49ae7b9f7750b6eedca780401028372fc8d7d39e`, [full CI 53284738283 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53284738283), verify job 165015394533. All 159 unit tests, three SP-04J markers, 27 full-table restore comparisons, restored MFA and 3 workflow integration tests passed again. Implementation `56bfd2dabd4bc8f71984c0b8dd6aa9b1a65bbf93` / CI 53284116414 SUCCESS. PR #51 sole authoritative Draft, unmerged; engineering acceptance conditions and owner/external gates unchanged.
+
+### SP-04K — durable event-to-request key linkage (offline; started)
+
+Single stacked Draft on SP-04J. Contract and initial pure key derivation in `docs/SP-04K.md`, `src/domain/repository-event-key.ts` and its unit tests. No runtime wiring, migration, live provider, production writes, export, purge or execution. Initial local Node smoke passed; full exact-head CI and disposable PostgreSQL implementation acceptance pending.
