@@ -673,3 +673,17 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - External security review, real public perimeter/WAF/DDoS, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning, owner operational approval and AUTH-01 Windows/PostgreSQL local acceptance remain OPEN/PENDING. No merge/deploy/pilot.
 
 - CI #53253574215 on `1bbcdd8` reached the owner dependency UI but failed because the two native selects lacked stable `name` attributes used by the browser acceptance locator. The direct owner session and dependency GET checks passed; the missing `name="predecessorId"` / `name="dependencyType"` attributes are now added in `780815f`. No authorization or validation checks were weakened; rerun full CI required.
+
+
+### SP-03C.8 — technical acceptance (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — synthetic owner dependency workflow only.**
+
+- Candidate: `9c4da9362b647ef7525b01d884e4d28154169ade`.
+- Draft PR #38; verify run [53254843246](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53254843246) — SUCCESS on exact candidate. Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all passed.
+- Browser markers: owner dependency creation, exact persisted predecessor→successor edge and non-owner denial PASS; UI asserts the form is absent with one task and becomes available with two; exact PostgreSQL BLOCKS edge confirmed.
+- Existing API cycle guards, role matrix and idempotency tests remained green. Restore of all persisted hub tables and restored-cluster HTTPS MFA login/demotion/logout PASS.
+- Earlier CI #53253574215 and #53253996865 failed because the first test branch had no `name` attributes on the predecessor/type selects; corrected in `780815f`, then exact-head CI #53254333761 passed the full browser scenario. Final single-task visibility assertion was added and verified by #53254843246.
+- No main/production changes, merge, deploy, live pilot or owner-gate bypass.
+
+External gates remain OPEN: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
