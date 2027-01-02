@@ -687,3 +687,11 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - No main/production changes, merge, deploy, live pilot or owner-gate bypass.
 
 External gates remain OPEN: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
+
+
+## SP-04A — deterministic agent task packages (2027-01-02)
+
+- Draft discovery/specification branch `spike/sp-04a-agent-task-packages`, stacked on SP-03C.8 PR #38.
+- Objective: produce a deterministic, immutable, version-pinned handoff artifact from an owner-approved work item; no agent execution, branch creation, GitHub writes, lifecycle mutation or credentials.
+- Spec: `docs/SP-04A-AGENT-TASK-PACKAGES.md`. Decisions remain OPEN: persisted snapshot vs on-demand export, actor permissions, package lifecycle/supersession, repository identity source, canonical JSON schema and retention.
+- PR #39 will remain Draft and target the SP-03C.8 branch. Full CI and independent contract review required before implementation. Main/production unchanged; no merge/deploy/pilot.
