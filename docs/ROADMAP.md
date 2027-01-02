@@ -156,3 +156,8 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 ### SP-04F — CI remediation checkpoint (2027-01-02)
 
 Initial candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`, CI `53266891354` failed the first owner history GET (403 vs expected 200). Remediation makes product/tenant validation and archived-product row locking atomic with the durable enabled-owner recheck; it retains all role/tenant/demotion/no-write checks. Exact-head full CI pending. PR #46 remains Draft; main/production and owner gates unchanged.
+
+
+### SP-04E — documentation closure verified
+
+Exact documentation HEAD `1695485192020c822825bea9a0c9274d719dc66d`; full CI [53266845121](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266845121) SUCCESS. Zero dependency findings; lint/typecheck/unit/build; prior SP-03A/B/C and SP-04A/C/D/E browser/security markers; 27/27 restore and restored MFA/demotion/logout; PostgreSQL workflow invariants and 3/3 workflow integration PASS. PR #45 remains Draft/unmerged; owner/security/release gates stay OPEN.

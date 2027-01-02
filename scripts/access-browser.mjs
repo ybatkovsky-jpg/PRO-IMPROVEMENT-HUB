@@ -1126,6 +1126,7 @@ try {
   // SP-04E: isolate lifecycle changes from the pre-existing workflow fixtures.
   const [lifecycleProduct]=await db`INSERT INTO hub_product(org_id,id,name)
     VALUES (${org},gen_random_uuid(),'SP-04E lifecycle fixture') RETURNING id`;
+  let historyOwnerPage;
   {
     const product=lifecycleProduct.id, endpoint=origin+"/api/v1/products/"+product+"/repository";
     const headers={Origin:origin,"Content-Type":"application/json"};
