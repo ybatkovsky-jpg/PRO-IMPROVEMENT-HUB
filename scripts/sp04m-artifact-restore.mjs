@@ -46,6 +46,13 @@ const checkStage=db=>{
  assert.equal(sql(db,"SELECT string_agg(table_name||':'||column_name||':'||data_type,',' ORDER BY table_name,ordinal_position) FROM information_schema.columns WHERE table_schema='public'"),"identity:source:text,identity:tenant:text,identity:migration:integer,records:id:integer,records:value:text");
 };
 checkStage(stage);
+const preflight=(db,bytes,m,policy={})=>{
+ const verdict=verify(bytes,m,policy);
+ if(!verdict.ok) return false;
+ restore(db,bytes);
+ checkStage(db);
+ return true;
+};
 const variants=[
  ["missing","DROP TABLE public.records"],
  ["extra","CREATE TABLE public.extra (id integer)"],
@@ -67,8 +74,7 @@ for(const [label,mutation] of variants){
  // verification must still reject it independently of the byte checksum.
  const candidate=buildBackupManifest({artifact:bad,sourceClusterId:"synthetic-A",tenantId:"tenant-A",sequence:2,createdAt:"2027-01-02T00:00:00Z",schemaVersion:"15",tables:expected});
  assert.equal(verify(bad,candidate,{expectedManifestSha256:manifestSha256(candidate)}).ok,true);
- restore(staging,bad);
- assert.throws(()=>checkStage(staging),assert.AssertionError);
+ assert.throws(()=>{if(preflight(staging,bad,candidate,{expectedManifestSha256:manifestSha256(candidate)})) restore(target,bad);},assert.AssertionError);
  assert.deepEqual(inventory(target),before);
  console.log("SP-04M_CONTENT_DENIAL_"+label.toUpperCase()+"_PASS");
 }
@@ -76,6 +82,15 @@ assert.equal(sql(stage,"SELECT source||':'||tenant||':'||migration FROM public.i
 assert.deepEqual(inventory(target),before);
 assert.throws(()=>sql(target,"BEGIN; UPDATE public.sentinel SET id=99; SELECT 1/0; COMMIT;"));
 assert.deepEqual(inventory(target),before);
+const interrupted="sp04m_interrupted";
+run(["createdb","-U","postgres",interrupted]);
+sql(interrupted,"CREATE TABLE public.records (id integer PRIMARY KEY, value text); INSERT INTO public.records VALUES (99,'sentinel')");
+const interruptedBefore=inventory(interrupted);
+assert.throws(()=>restore(interrupted,artifact));
+assert.deepEqual(inventory(interrupted),interruptedBefore);
+const finalStage="sp04m_final_stage";
+run(["createdb","-U","postgres",finalStage]);
+assert.equal(preflight(finalStage,artifact,manifest),true);
 restore(target,artifact);
 assert.deepEqual(inventory(target),[...expected,...before].sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0));
 console.log("SP-04M_ACTUAL_ARTIFACT_STAGING_PREFLIGHT_PASS");
