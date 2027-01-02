@@ -809,9 +809,9 @@ try {
   await page.getByText("REQ-FINAL-"+finalRequestId.slice(0,8).toUpperCase(),{exact:true}).waitFor();
   await page.goto(origin+"/requests/"+finalRequestId);
   await page.getByRole("heading",{name:"Final acceptance API scenario",exact:true}).waitFor();
-  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Final acceptance work item",exact:true}).waitFor();
   await page.goto(origin+"/board?productId="+apiProduct.id);
-  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Final acceptance work item",exact:true}).waitFor();
   await page.goto(origin+"/audit?productId="+apiProduct.id);
   await page.getByText("request.owner_decision",{exact:true}).first().waitFor();
 
@@ -961,6 +961,23 @@ try {
   const acceptedId=await acceptance(pages,origin,apiProduct.id,"audit.implementer");
   const [accepted]=await db`SELECT status FROM hub_improvement_request WHERE id=${acceptedId}`;
   assert.equal(accepted.status,"ACCEPTED");
+  // Same timestamp exercises the UUID tie-breaker at the page boundary.
+  await db`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,created_at)
+    SELECT ${org},${apiProduct.id},'MANUAL','SP-03C pagination '||n,${ownerId},statement_timestamp()
+    FROM generate_series(1,51) n`;
+  const listUrl=origin+"/api/v1/feedback?productId="+apiProduct.id;
+  const firstBatch=(await (await page.request.get(listUrl)).json()).data;
+  assert.equal(firstBatch.items.length,50);
+  assert.ok(firstBatch.nextCursor);
+  const secondBatch=(await (await page.request.get(listUrl+"&cursor="+firstBatch.nextCursor)).json()).data;
+  const entries=[...firstBatch.items,...secondBatch.items];
+  assert.equal(new Set(entries.map(row=>row.id)).size,entries.length);
+  assert.equal(entries.filter(row=>row.original_text.startsWith("SP-03C pagination ")).length,51);
+  assert.equal((await page.request.get(listUrl+"&cursor=invalid")).status(),400);
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByText(/^SP-03C pagination /).first().waitFor();
+  assert.equal(await page.getByText(/^SP-03C pagination /).count(),51);
+  console.log("SP-03C cursor continuation with tied timestamps and no duplicates PASS");
   for(const rolePage of Object.values(pages))if(rolePage!==page)await rolePage.close();
   await page.goto(origin+"/login");
   await page.getByText("Управление доступом →").waitFor();

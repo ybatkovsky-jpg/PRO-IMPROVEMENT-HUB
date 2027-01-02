@@ -37,7 +37,7 @@ export default function RequestsPage(){
   const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [notice,setNotice]=useState("");
   async function load(id:string){
     const response=await fetchAll("/api/v1/requests?productId="+encodeURIComponent(id));
-    if(response.status===401){location.assign("/login");return;}
+    checkSession(response);
     if(!response.ok)throw Error(response.status===403?"Нет прав на просмотр запросов.":"Не удалось загрузить запросы.");
     const body=(await response.json()).data;setItems(body.items??[]);
   }
@@ -45,22 +45,23 @@ export default function RequestsPage(){
     const controller=new AbortController();
     void (async()=>{try{
       const r=await fetch("/api/session",{cache:"no-store",signal:controller.signal});
-      if(r.status===401){location.assign("/login");return;}if(!r.ok)throw Error("Сессия недоступна.");
+      checkSession(r);if(!r.ok)throw Error("Сессия недоступна.");
       const session:Session=await r.json();const requested=new URLSearchParams(location.search).get("productId");
       let grants=session.productGrants;
-      if(session.organizationRole==="owner"){const owner=await fetch("/api/owner",{cache:"no-store",signal:controller.signal});if(owner.ok){const panel=await owner.json();grants=panel.products.filter((p:{is_active:boolean})=>p.is_active).map((p:{id:string})=>({productId:p.id,role:"owner"}));}}
+      if(session.organizationRole==="owner"){const owner=await fetch("/api/owner",{cache:"no-store",signal:controller.signal});checkSession(owner);if(owner.ok){const panel=await owner.json();grants=panel.products.filter((p:{is_active:boolean})=>p.is_active).map((p:{id:string})=>({productId:p.id,role:"owner"}));}}
       const grant=requested?grants.find(x=>x.productId===requested):grants[0];const id=grant?.productId;
       if(!id)throw Error("Для вашей учётной записи не назначен продукт.");
-      if(!controller.signal.aborted){setProductId(id);
+      if(!controller.signal.aborted){
         const data=await readSource(id);
         if(data)setProblem(data.item.original_text.slice(0,6000));
+        setProductId(id);
         setCanDraft(session.organizationRole==="owner"||grant.role==="analyst");await load(id);}
     }catch(e){if(!controller.signal.aborted)setError((e as Error).message||"Сервис недоступен.");}
     finally{if(!controller.signal.aborted)setLoading(false);}})();
     return ()=>controller.abort();
   },[]);
   async function submit(event:FormEvent){
-    event.preventDefault();if(!productId)return;setBusy(true);setError("");setNotice("");
+    event.preventDefault();if(busy||!productId)return;setBusy(true);setError("");setNotice("");
     try{
       let requestId=target;
       if(!requestId){
@@ -118,7 +119,7 @@ export default function RequestsPage(){
       </form>}
       {error&&<p className="workspace-error" role="alert">{error}</p>}
       {!loading&&!error&&!canDraft&&<p className="workspace-state">Создание запросов доступно владельцу организации и аналитику. Вы можете просматривать запросы продукта.</p>}
-      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={!productId||loading||busy} onClick={()=>{setError("");setLoading(true);void (async()=>{await readSource(productId);await load(productId);})().catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
+      <div className="workspace-list-heading"><h2>Реестр запросов</h2><button className="workspace-secondary" disabled={loading||busy} onClick={()=>{if(!productId){location.reload();return;}setError("");setLoading(true);void (async()=>{await readSource(productId);await load(productId);})().catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Обновить</button></div>
       {loading?<p className="workspace-state">Загрузка…</p>:error&&!items.length?null:!items.length?<div className="workspace-empty"><h3>Запросов пока нет</h3><p>Создайте первый запрос на улучшение.</p></div>:
         <div className="workspace-list">{items.map(item=><Link className="workspace-row workspace-request-row" href={"/requests/"+item.id} key={item.id}>
           <div className="workspace-row-meta"><span>{item.request_key}</span><time>{date(item.updated_at)}</time></div>

@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 
 export async function createLinkedRequest(page,origin,productId){
-  const observation="SP-03C Проверка связи замечания с запросом";
-  const title="SP-03C Связанный запрос";
+  const run=crypto.randomUUID().slice(0,8);
+  const observation="SP-03C Проверка связи замечания с запросом "+run;
+  const title="SP-03C Связанный запрос "+run;
   await page.goto(origin+"/feedback?productId="+productId);
   await page.getByLabel("Исходный текст").fill(observation);
   await page.getByRole("button",{name:"Сохранить замечание"}).click();
-  await page.locator("article").filter({hasText:observation}).getByRole("link",{name:"Связать с запросом"}).click();
-  await page.getByText(observation,{exact:true}).first().waitFor();
+  await page.locator("article").filter({hasText:observation}).getByRole("link",{name:"Связать с запросом",exact:true}).click();
+  await page.waitForURL(url=>url.pathname==="/requests"&&url.searchParams.has("feedbackId"));
+  await page.locator("article").getByText(observation,{exact:true}).waitFor();
   const feedbackId=new URL(page.url()).searchParams.get("feedbackId");
   assert.ok(feedbackId);
   await page.getByLabel("Название",{exact:true}).fill(title);
