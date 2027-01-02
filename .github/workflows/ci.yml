@@ -10,6 +10,7 @@ on:
       - "foundation/**"
       - "phase/**"
       - "spike/**"
+      - "feature/**"
 
 permissions:
   contents: read
