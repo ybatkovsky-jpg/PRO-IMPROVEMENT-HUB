@@ -886,6 +886,50 @@ try {
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
   await page.getByRole("button",{name:"READY",exact:true}).click();
   await page.getByText("Задача READY",{exact:false}).waitFor();
+  // Create a second task through the owner UI so dependency authoring is tested with real sibling work items.
+  await page.getByLabel("Версия требований").selectOption({index:1});
+  await page.getByLabel("Исполнитель").selectOption({label:"worker"});
+  await page.getByLabel("Название задачи").fill("SP-03C UI dependent work item");
+  await page.getByLabel("Описание").fill("Вторая задача для проверки графа зависимостей.");
+  const [secondWorkResponse] = await Promise.all([
+    page.waitForResponse(response => response.request().method()==="POST" &&
+      new URL(response.url()).pathname==="/api/v1/requests/"+uiRequestId+"/work-items"),
+    page.getByRole("button",{name:"Создать задачу",exact:true}).click()
+  ]);
+  assert.equal(secondWorkResponse.status(),201,"SP-03C second work item creation HTTP status");
+  await page.getByText("SP-03C UI dependent work item",{exact:true}).waitFor();
+  const uiWorks=await db`SELECT id,title,status FROM hub_work_item WHERE request_id=${uiRequestId} ORDER BY created_at,id`;
+  assert.equal(uiWorks.length,2);
+  const predecessor=uiWorks.find(item=>item.title==="SP-03C UI work item");
+  const successor=uiWorks.find(item=>item.title==="SP-03C UI dependent work item");
+  assert.ok(predecessor&&successor);
+  const dependencyForm=page.getByTestId("dependency-form-"+successor.id);
+  await dependencyForm.locator('[name="predecessorId"]').selectOption(predecessor.id);
+  await dependencyForm.locator('[name="dependencyType"]').selectOption("BLOCKS");
+  const [dependencyResponse]=await Promise.all([
+    page.waitForResponse(response=>response.request().method()==="POST"&&
+      new URL(response.url()).pathname==="/api/v1/work-items/"+successor.id+"/dependencies"),
+    dependencyForm.getByRole("button",{name:"Добавить зависимость",exact:true}).click()
+  ]);
+  assert.equal(dependencyResponse.status(),201,"SP-03C dependency creation HTTP status");
+  await page.getByText("Зависимость сохранена.",{exact:true}).waitFor();
+  const [dependency]=await db`SELECT predecessor_id,successor_id,dependency_type FROM hub_work_item_dependency WHERE predecessor_id=${predecessor.id} AND successor_id=${successor.id}`;
+  assert.equal(dependency.dependency_type,"BLOCKS");
+  assert.equal(dependency.predecessor_id,predecessor.id);
+  assert.equal(dependency.successor_id,successor.id);
+  // A non-owner can read the dependency panel but cannot author dependencies.
+  await page.goto(origin+"/login");
+  await page.getByText("Управление доступом →").waitFor();
+  const workerToken=await issue(db,"invite","worker",org);
+  const workerPage=await browser.newPage();
+  await workerPage.goto(origin+"/login");
+  await workerPage.getByLabel("Логин").fill("worker");
+  await workerPage.getByLabel("Пароль").fill(workerToken.password);
+  await workerPage.getByRole("button",{name:"Войти"}).click();
+  await workerPage.goto(origin+"/requests/"+uiRequestId);
+  await workerPage.getByText("SP-03C UI dependent work item",{exact:true}).waitFor();
+  assert.equal(await workerPage.locator('[data-testid^="dependency-form-"]').count(),0);
+  await workerPage.close();
   const sections=["Зависимости","Доказательства","Независимая проверка","Решения владельца"];
   const recordsRoute=/\/api\/v1\/(?:work-items\/[^/]+\/(?:dependencies|evidence|reviews)|requests\/[^/]+\/owner-decisions)(?:\?.*)?$/;
   let sectionStatus=403;
