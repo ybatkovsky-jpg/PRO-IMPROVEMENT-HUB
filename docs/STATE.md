@@ -670,3 +670,12 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - Package v1 includes task/request identity and context, approved specification/hash, pinned acceptance criteria, predecessor/successor dependency direction, feedback link provenance, explicit execution constraints, unresolved inputs and a canonical SHA-256 digest. It does not expose original feedback text, credentials, cookies, signing keys or audit payloads; response is private/no-store.
 - Browser acceptance added for HTTP 200, no-store, exact work-item/requirement binding, criterion inclusion, absence of raw feedback field and stable digest across repeated reads. Full CI pending.
 - Specification: `docs/SP-04A-AGENT-WORK-PACKAGE.md`. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
+
+
+### SP-04A — first implementation acceptance candidate
+
+- Draft PR #40 / branch `feature/sp04a-agent-work-packages`, base main `aaa744e9e678034652bfe430b62d1500b77dc595`.
+- Initial implementation candidate `86877a7edf9eebf5e15130ecd8d2d190435179bf`; full CI [53256000408](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53256000408) SUCCESS on exact SHA.
+- Verified-session GET endpoint, exact approved requirement-version binding, criteria pinning, dependency direction, feedback provenance, execution constraints, canonical digest and no-store response passed Chrome/PostgreSQL/restore/fresh MFA. Browser marker: `SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS`.
+- Design decision: on-demand read-only export, no persisted snapshot/lifecycle/retention; all product members with `product:read` may read; repository URL/default branch are explicitly `NOT_CONFIGURED` unless later owner-approved configuration exists. Decisions and refinements in `docs/SP-04A-AGENT-WORK-PACKAGE.md`.
+- Follow-up refinement adds explicit repositoryContext and browser assertions; new exact-head CI pending. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
