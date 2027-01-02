@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { parseBindingCommand,repositoryContext,syntheticRegistryEnabled } from "./repository-binding";
+import { parseBindingCommand,repositoryContext,syntheticRegistryEnabled,parseRepositoryHistoryQuery } from "./repository-binding";
 const configuration={owner:"Fixture-Org",repository:"Synthetic-Repo",allowedBranches:["feature/z","feature/a"]};
 const command={expectedVersion:0,confirm:true,configuration};
 describe("SP-04C explicit repository registration",()=>{
@@ -38,5 +38,18 @@ describe("SP-04C explicit repository registration",()=>{
       allowedBranches:["feature/a"],liveAccess:false,executionAuthorized:false});
     expect(repositoryContext({version:2,repository_owner:null,repository_name:null,allowed_branches:[],
       confirmed_by:"owner",confirmed_at:"2027-01-02T00:00:00Z"})).toMatchObject({state:"NOT_CONFIGURED",version:2,repositoryUrl:null,allowedBranches:[]});
+  });
+});
+
+describe("SP-04F repository history query",()=>{
+  it("uses a bounded default and accepts only canonical version cursors",()=>{
+    expect(parseRepositoryHistoryQuery(new URLSearchParams())).toEqual({limit:20,beforeVersion:null});
+    expect(parseRepositoryHistoryQuery(new URLSearchParams("limit=1&beforeVersion=1"))).toEqual({limit:1,beforeVersion:1});
+    expect(parseRepositoryHistoryQuery(new URLSearchParams("limit=50&beforeVersion=2147483647"))).toEqual({limit:50,beforeVersion:2147483647});
+  });
+  it.each(["limit=0","limit=51","limit=2.0","limit=01","limit=1e1","limit=","limit=2&limit=3",
+    "beforeVersion=0","beforeVersion=-1","beforeVersion=2147483648","beforeVersion=1.5","beforeVersion=",
+    "beforeVersion=4&beforeVersion=3","productId=another","includeSecrets=true","limit=%201"])("rejects malformed or unknown query %s",query=>{
+    expect(parseRepositoryHistoryQuery(new URLSearchParams(query))).toBeNull();
   });
 });

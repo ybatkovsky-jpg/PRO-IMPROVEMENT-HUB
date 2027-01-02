@@ -78,3 +78,38 @@ export async function confirmRepositoryBinding(tx:Sql,scope:{orgId:string;produc
       'repository_binding',${productId},${digest(before)},${digest(after)})`;
   return after;
 }
+
+/** Owner-only local history; a historical confirmation is never current authorization. */
+export type RepositoryHistoryQuery = Readonly<{limit:number;beforeVersion:number|null}>;
+export function parseRepositoryHistoryQuery(params:URLSearchParams):RepositoryHistoryQuery|null {
+  for(const key of params.keys()) if(!["limit","beforeVersion"].includes(key)||params.getAll(key).length!==1) return null;
+  const parse=(key:string,max:number):number|null=>{
+    const value=params.get(key);
+    if(value===null||!/^[1-9][0-9]{0,9}$/.test(value)) return null;
+    const number=Number(value);
+    return Number.isSafeInteger(number)&&number<=max?number:null;
+  };
+  const limit=params.has("limit")?parse("limit",50):20;
+  const beforeVersion=params.has("beforeVersion")?parse("beforeVersion",2147483647):null;
+  if(limit===null||(params.has("beforeVersion")&&beforeVersion===null)) return null;
+  return {limit,beforeVersion};
+}
+export async function readRepositoryHistory(db:Sql,scope:{orgId:string;productId:string;actorId:string},query:RepositoryHistoryQuery) {
+  const {orgId,productId,actorId}=scope;
+  return db.begin(async tx=>{
+    // Recheck the durable owner grant under lock; demotion cannot race the history read.
+    const [owner]=await tx`SELECT m.account_id FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
+      WHERE m.org_id=${orgId} AND m.account_id=${actorId} AND m.is_owner AND NOT a.disabled FOR SHARE OF m,a`;
+    if(!owner) throw new WorkflowError("OWNER_REQUIRED","Current organization owner required");
+    const rows=await tx<BindingRow[]>`SELECT version,repository_owner,repository_name,allowed_branches,confirmed_by,confirmed_at
+      FROM hub_repository_binding WHERE org_id=${orgId} AND product_id=${productId}
+      AND (${query.beforeVersion}::integer IS NULL OR version<${query.beforeVersion}::integer)
+      ORDER BY version DESC LIMIT ${query.limit+1}`;
+    const items=rows.slice(0,query.limit).map(row=>{
+      const {version,repositoryUrl,allowedBranches,confirmedBy,confirmedAt,liveAccess,executionAuthorized}=repositoryContext(row);
+      return {version,event:row.repository_owner?"CONFIRMED":"REVOKED",repositoryUrl,allowedBranches,confirmedBy,confirmedAt,
+        liveAccess,executionAuthorized};
+    });
+    return {productId,historyOnly:true,items,nextBeforeVersion:rows.length>query.limit?items[items.length-1].version:null};
+  });
+}
