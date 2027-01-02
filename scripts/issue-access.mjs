@@ -1,6 +1,7 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import postgres from "postgres";
+import { pathToFileURL } from "node:url";
 import { assertIssueAccessTarget } from "./operator-preflight.mjs";
 
 export async function issue(db, mode, login, org) {
@@ -33,7 +34,7 @@ export async function issue(db, mode, login, org) {
   return bootstrap ? { organizationId: org, token } : token;
 }
 
-if (process.argv[1]?.endsWith("/issue-access.mjs")) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   if (!process.env.DATABASE_URL || !process.stdout.isTTY) throw Error("Use an interactive terminal with DATABASE_URL");
   const db = postgres(process.env.DATABASE_URL);
   try {
