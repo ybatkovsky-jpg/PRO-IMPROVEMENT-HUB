@@ -1427,18 +1427,20 @@ try {
   await page.getByRole("button",{name:/worker/}).click();
   // Scope role changes to the exact apiProduct row; SP-04K adds a second
   // product in this organization, so a page-global role selector is ambiguous.
-  const furnitureRole = page.locator("form.admin-row").filter({hasText:"Мебель"}).locator('select[name="role"]');
-  assert.equal(await furnitureRole.count(),1,"The Мебель/apiProduct role row must be unique");
+  const furnitureRow = page.locator("form.admin-row").filter({hasText:"Мебель"});
+  const furnitureRole = furnitureRow.locator('select[name="role"]');
+  assert.equal(await furnitureRow.count(),1,"The Мебель/apiProduct role row must be unique");
+  assert.equal(await furnitureRole.count(),1,"The Мебель/apiProduct role selector must be unique");
   assert.equal(await furnitureRole.inputValue(),"implementer","worker must start as implementer on Мебель");
   await furnitureRole.selectOption("analyst");
-  await click("Применить");
+  await furnitureRow.getByRole("button",{name:"Применить",exact:true}).click();
   await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await furnitureRole.selectOption("none");
-  await click("Применить");
+  await furnitureRow.getByRole("button",{name:"Применить",exact:true}).click();
   await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
