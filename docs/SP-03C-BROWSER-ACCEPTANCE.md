@@ -1,49 +1,44 @@
 # SP-03C — Browser workspace and end-to-end acceptance
 
-Status: **IN PROGRESS** — first browser workspace slice implemented and exact-head CI verified. PR #33 remains Draft.
+Status: **ACCEPTED WITH CONDITIONS — isolated synthetic end-to-end technical workflow only.**
 
-## SP-03C — owner browser path through READY (2027-01-01)
+## Exact-head acceptance evidence
 
-Draft PR #33, implementation `51980f3bb3e2a6faebe059d79466808a67a6ec92`, [CI #301](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53137177787) SUCCESS. Lint, typecheck, build, 86/86 unit tests, 3/3 integration tests, PostgreSQL restore and fresh HTTPS MFA login passed.
+### Core browser critical path
+- Candidate: `6c2c19daf2ef06c0ad29294506761dd18cf61c22`.
+- Draft PR #35; verify run [53252232167](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53252232167) — SUCCESS on exact candidate.
+- Documentation closure commit: `0606db6b71789f5063908ed46a0578c2349ba9a6`; follow-up run [53252922434](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53252922434) — SUCCESS.
+- Dependency audit, lint, typecheck, 99/99 unit tests, production build and complete Chrome/PostgreSQL/restore/fresh MFA job passed.
+- Browser verified feedback intake/linkage through ACCEPTED, five roles, mobile, stale-version conflicts, offline retry, expired session, stable cursor pagination, evidence, independent review and owner decision.
+- Cursor regression uses 51 records at a shared non-millisecond timestamp and verifies complete duplicate-free traversal in exact database order.
 
-Chrome verified feedback intake and a separate request draft, specification, owner approval, work-item POST 201, READY and board visibility. Runs #297–298 timed out on task visibility. After synchronizing on persisted approval, #300 passed this path but failed the role audit. The test now checks the worker's initial implementer role before verifying implementer → analyst → no access, session revocation and demotion.
+### Dependency authoring UI
+- Candidate: `9c4da9362b647ef7525b01d884e4d28154169ade`.
+- Draft PR #38; verify run [53254843246](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53254843246) — SUCCESS on exact implementation candidate.
+- Documentation closure commit: `aa1f458291c364aa978bad01c1f7b6fcc5e06646`; follow-up run [53255338575](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53255338575) — SUCCESS.
+- Owner-only dependency form remains hidden with one work item and appears with two. HTTPS browser creates a BLOCKS edge; HTTP 201 and exact persisted predecessor/successor/type are verified in PostgreSQL. Authenticated implementer can read the dossier but receives no dependency authoring controls.
+- Existing API cycle, duplicate, scope, authorization and idempotency checks remain green.
 
-Full SP-03C remains OPEN. Feedback linkage, evidence, independent review, final owner decision, role matrix and recovery scenarios still need browser acceptance. No merge, deployment or pilot. External security review and owner gates remain open.
+## Technical scope completed
+- Feedback inbox and immutable original input.
+- Feedback-to-request links and request lifecycle.
+- Immutable requirement versions, acceptance criteria and owner approval.
+- Work-item creation, assignment, lifecycle transitions and dependency graph.
+- Append-only evidence, independent review and owner decision.
+- Role-aware workspace, dossier, board and audit UI.
+- Five-role authorization, mobile viewport, loading/empty/error/forbidden/conflict/offline/session-expiry handling.
+- Cursor pagination with timestamp precision and deterministic tie-breaker.
+- PostgreSQL restore and fresh restored-cluster HTTPS MFA login, demotion and logout.
 
-## First slice evidence
+## OPEN external and owner release gates
+1. Independent external security review.
+2. Actual public reverse-proxy/WAF/DDoS perimeter deployment and external-client boundary test.
+3. Owner-approved hosting and data-region decision.
+4. Secret/key custody, rotation and recovery runbook.
+5. Encrypted off-site backup with owner-approved RPO/RTO and restore drill.
+6. DBA-approved retention policy and provisioning.
+7. Owner operational and release approval.
+8. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
 
-- Implementation SHA: `0f5d7968f02a6d639dee91a5e5acdaf02612ba37`
-- Draft PR: #33, stacked on SP-03B.7 / PR #32.
-- CI #278 / run `53049312898`: **SUCCESS** on the exact HEAD.
-- Dependency audit: 0 vulnerabilities; lint, TypeScript and production build PASS.
-- Unit tests: 86/86 across 12 files.
-- HTTPS marker: `SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS`.
-- Existing SP-03B.6 positive owner acceptance and SP-03B.7 audit role/tenant HTTPS markers PASS.
-- PostgreSQL restore: 26/26; restored-cluster HTTPS MFA login/demotion/logout PASS; SP-03A PostgreSQL workflow invariants PASS; workflow integration tests 1/1.
-
-## Implemented first slice
-
-- Authenticated workspace shell and product context.
-- Feedback inbox with source-aware intake form and original-text preservation.
-- Request registry with role-aware request-draft visibility.
-- Request dossier showing request state separately from work-item state, requirement versions, criteria, work items, dependency/evidence/review/owner-decision references.
-- Request-scoped read-only work board.
-- Role-gated GET-only audit history with filters and cursor navigation.
-- Real HTTPS browser test visits the workspace, feedback inbox, request registry, request dossier, work board and audit UI using the synthetic owner session.
-- Login page exposes workspace entry to authenticated users; owner management entry remains owner-only.
-
-## Remaining SP-03C work — OPEN
-
-1. Verify feedback-to-request linkage, idempotency, replay and conflict feedback.
-2. Exercise stale versions and repeated owner approval.
-3. Verify implementer transitions and stale-version handling.
-4. Add append-only evidence submission, independent review and owner-decision UI; preserve reviewer/implementer and owner/implementer separation.
-5. Exercise the complete UI critical path from feedback to owner decision.
-6. Browser role matrix for owner, analyst, implementer, reviewer and contributor; verify hidden/disabled actions match server authorization.
-7. Mobile viewport and explicit loading/empty/error/offline/forbidden/conflict/success tests; pagination continuation and session-expiry recovery.
-
-## Preserved gates
-
-No invented API contract, mock workflow success, body-supplied actor or client-side authority. All mutations remain server-authorized and use idempotency keys. Evidence/audit remain append-only; request and work-item statuses remain separate.
-
-No merge to `main`, production migration/deployment, live credentials or pilot. Independent external security review and owner operational gates remain OPEN.
+## Boundaries
+PR #35 and PR #38 remain Draft and unmerged. No main/production changes, merge, production migration, deployment, live credentials or pilot are authorized by technical acceptance. All CI evidence is synthetic and isolated. External gates remain release blockers.
