@@ -1,6 +1,6 @@
 # SP-03C.8 — owner dependency authoring
 
-Status: Draft / implementation in progress. This package is based on main and does not authorize merge, deployment, live pilot or owner-gate bypass.
+Status: ACCEPTED WITH CONDITIONS — synthetic owner dependency workflow only. Candidate `9c4da9362b647ef7525b01d884e4d28154169ade`; CI run `53254843246` SUCCESS. This package is based on main and does not authorize merge, deployment, live pilot or owner-gate bypass.
 
 ## Goal
 Expose the existing work-item dependency API in the request dossier so an owner can record predecessor relationships without leaving the browser workflow.
@@ -21,3 +21,9 @@ Expose the existing work-item dependency API in the request dossier so an owner 
 
 ## Boundaries
 Synthetic disposable database and isolated HTTPS proxy only. External security review, production perimeter, hosting/data region, key custody, off-site backup/RPO/RTO, DBA retention/provisioning and owner release gates remain separate.
+
+## Evidence
+- Exact-head full CI `53254843246` SUCCESS: dependency audit, lint, typecheck, unit, production build and Chrome/PostgreSQL/restore/fresh MFA.
+- Browser verified no form for one work item; owner form appears with two; POST returns 201; exact predecessor/successor/BLOCKS row is persisted; implementer receives no authoring controls.
+- Existing API cycle, duplicate, scope, authorization and idempotency coverage passed unchanged.
+- External security, production perimeter, hosting/data region, key custody, off-site backup/RPO/RTO, DBA retention/provisioning and owner release gates remain OPEN. AUTH-01 Windows/PostgreSQL local acceptance remains PENDING.
