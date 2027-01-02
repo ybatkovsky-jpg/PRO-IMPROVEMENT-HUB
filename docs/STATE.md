@@ -857,3 +857,8 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 Root cause of the repeated 403 was proxy classification, not account/membership mismatch: trusted proxy did not classify GET `/api/v1/products/:id/repository/history`, so it omitted the signed `requests` source assertion and `guarded("requests")` rejected the request before the route. Exact GET path is now classified as `requests`; POST repository mutation remains `owner`. Classifier tests added. Cache assertion matches the proxy's global `no-store` policy. No authorization, owner, tenant, quota or denial check was relaxed.
 
 PR #46 remains open Draft stacked on PR #45; no merge, main/production changes, deployment, live provider, real registration or agent execution. Historical rows confer no current authorization. Independent security review, owner and external operational/release gates remain OPEN; AUTH-01 external PENDING. Engineering acceptance only; not release authorization. Next stage: SP-04G read-only owner UI for browsing history, separate Draft stacked on PR #46; no export or mutation in that stage.
+
+
+### SP-04F — documentation pointer correction CI closure (2027-01-02)
+
+Documentation closure HEAD `44440681de5a95dd449b0d099f4937e6c0d2ee11`; full exact-head CI [53275374302](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53275374302) **SUCCESS**, verify job `164985490548`. This follow-up corrects the distinction between the implementation HEAD (`943e5f5`) and the earlier documentation commit (`63f4447`); the documentation pointer correction itself is also CI-verified. PR #46 remains Draft, open and unmerged. Engineering acceptance and release gates unchanged.
