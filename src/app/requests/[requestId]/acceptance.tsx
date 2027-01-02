@@ -34,6 +34,31 @@ const options=(values:Record<string,string>)=>Object.entries(values).map(([value
   <option key={value} value={value}>{label}</option>);
 const field=(data:FormData,name:string)=>String(data.get(name)??"").trim();
 
+function DependencyForm({work,works,busy,submit}:Controls & {work:WorkItem;works:WorkItem[]}){
+  const candidates=works.filter(item=>item.id!==work.id);
+  if(!candidates.length)return null;
+  return <form className="workspace-form" data-testid={"dependency-form-"+work.id} onSubmit={event=>{
+    event.preventDefault();
+    const data=new FormData(event.currentTarget);
+    void submit("/api/v1/work-items/"+work.id+"/dependencies",{
+      predecessorId:data.get("predecessorId"),dependencyType:data.get("dependencyType")
+    },"Не удалось сохранить зависимость. Проверьте цикл и обновите досье.","Зависимость сохранена.");
+  }}>
+    <h3>Добавить зависимость · {work.title}</h3>
+    <label>Предшествующая задача<select name="predecessorId" required defaultValue="">
+      <option value="" disabled>Выберите предшествующую задачу</option>
+      {candidates.map(item=><option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}
+    </select></label>
+    <label>Тип зависимости<select name="dependencyType" defaultValue="BLOCKS">
+      <option value="BLOCKS">Блокирует выполнение</option>
+      <option value="RELATES_TO">Связана с задачей</option>
+    </select></label>
+    <div className="workspace-form-actions"><span>Только владелец; сервер проверяет цикл и область продукта.</span>
+      <button disabled={busy}>Добавить зависимость</button>
+    </div>
+  </form>;
+}
+
 function EvidenceForm({work,busy,submit}:Controls & {work:WorkItem}){
   const [machine,setMachine]=useState(false);
   return <form className="workspace-form" data-testid="evidence-form" onSubmit={event=>{
@@ -220,6 +245,9 @@ export function Records({path,works,request,userId,role,busy,submit}:Context & {
       {result?.state==="ok"&&(result.items.length
         ?result.items.map(row=><RecordDetails key={row.id} row={row} works={works}/>)
         :<small>{empty}</small>)}
+      {result?.state==="ok"&&path==="dependencies"&&owner&&works.length>1&&works.map(work=>
+        <DependencyForm key={work.id} work={work} works={works} busy={busy} submit={submit}/>
+      )}
     </article>
     {result?.state==="ok"&&path==="evidence"&&works.map(work=>{
       const assigned=role==="implementer"&&userId===work.assignee_id;
