@@ -1,0 +1,52 @@
+.dossier {
+  overflow-wrap: anywhere;
+}
+.dossier :is(.workspace-row, .workspace-action-group, .workspace-form, label, input, select, textarea) {
+  min-width: 0;
+}
+.dossier :is(.workspace-row-meta,.workspace-form-actions,.workspace-topbar) {
+  flex-wrap: wrap;
+}
+.dossier .workspace-dossier-grid {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+}
+.dossier .workspace-form {
+  margin-block: 16px;
+  grid-template-columns: minmax(0,1fr);
+}
+.dossier .dossier-task-actions:empty {
+  display:none;
+}
+.dossier .dossier-check {
+  display:flex;
+  align-items:flex-start;
+  line-height:1.55;
+}
+.dossier .dossier-check input {
+  width:18px;
+  height:18px;
+  accent-color:var(--accent);
+  flex-shrink:0;
+}
+.dossier .dossier-warning {
+  position:sticky;
+  top:12px;
+  z-index:2;
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+}
+.dossier .dossier-record {
+  border-top: 1px solid var(--panel-border);
+  padding: 14px 0;
+  white-space: pre-wrap;
+}
+.dossier .workspace-form h3 { margin: 0; }
+@media(max-width:680px){
+  .dossier .workspace-form :is(input,textarea,select){font-size:16px}
+  .dossier .workspace-action-group button {min-height:44px}
+}

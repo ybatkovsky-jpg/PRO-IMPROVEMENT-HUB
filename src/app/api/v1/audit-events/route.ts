@@ -8,14 +8,9 @@ function decodeCursor(value:string):Cursor|null{
     if(!/^[A-Za-z0-9_-]{16,512}$/.test(value))return null;
     const parsed=JSON.parse(Buffer.from(value,"base64url").toString("utf8")) as Record<string,unknown>;
     if(typeof parsed.createdAt!=="string"||!Number.isFinite(Date.parse(parsed.createdAt))||
-      typeof parsed.id!=="string"||!/^\d{1,20}$/.test(parsed.id))return null;
-    return {createdAt:new Date(parsed.createdAt).toISOString(),id:parsed.id};
+      typeof parsed.id!=="string"||!/^\d{1,19}$/.test(parsed.id)||BigInt(parsed.id)>BigInt("9223372036854775807"))return null;
+    return {createdAt:parsed.createdAt,id:parsed.id};
   }catch{return null;}
-}
-function encodeCursor(value:unknown):string{
-  const row=value as {created_at:unknown;id:unknown};
-  const createdAt=row.created_at instanceof Date?row.created_at:new Date(String(row.created_at));
-  return Buffer.from(JSON.stringify({createdAt:createdAt.toISOString(),id:String(row.id)})).toString("base64url");
 }
 async function get(request:NextRequest){
   const auth=await authenticateApi(request);
@@ -40,20 +35,24 @@ async function get(request:NextRequest){
   const access=await authorizeProduct(auth.value,productId,"audit:read");
   if(!access.ok)return access.response;
   try{
-    const rows=await auth.value.db`SELECT id::text AS id,actor_type,actor_id,action,target_type,target_id,
+    const rows=await auth.value.db`SELECT created_at::text AS page_time,id::text AS id,actor_type,actor_id,action,target_type,target_id,
       before_digest,after_digest,reason,correlation_id,created_at
       FROM hub_audit_event
       WHERE org_id=${auth.value.principal.organizationId} AND product_id=${productId}
         AND (${targetType}::text IS NULL OR target_type=${targetType})
         AND (${targetId}::uuid IS NULL OR target_id=${targetId})
         AND (${action}::text IS NULL OR action=${action})
-        AND (${cursor?.createdAt??null}::timestamptz IS NULL OR
-          (created_at,id)<(${cursor?.createdAt??null}::timestamptz,${cursor?.id??null}::bigint))
-      ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
+        AND (${cursor?.createdAt??null}::text::timestamptz IS NULL OR
+          (created_at,id)<(${cursor?.createdAt??null}::text::timestamptz,${cursor?.id??null}::bigint))
+      ORDER BY created_at DESC,hub_audit_event.id DESC LIMIT ${limit+1}`;
     const hasMore=rows.length>limit;
-    const items=hasMore?rows.slice(0,limit):rows;
-    const last=items[items.length-1];
-    const nextCursor=hasMore&&last?encodeCursor({created_at:last.created_at as Date|string,id:String(last.id)}):null;
+    const last=rows[limit-1];
+    const nextCursor=hasMore?Buffer.from(JSON.stringify({createdAt:last.page_time,id:last.id})).toString("base64url"):null;
+    const items=rows.slice(0,limit).map(row=>{
+      const item={...row};
+      delete item.page_time;
+      return item;
+    });
     return apiSuccess(auth.value,200,{items,nextCursor});
   }catch{
     return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable");

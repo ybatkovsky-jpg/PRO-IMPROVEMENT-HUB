@@ -1,3 +1,4 @@
+import {readCursor,recordPage} from "@/domain/record-page";
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { executeIdempotent,recordEvidenceInTransaction } from "@/domain/workflow-service";
@@ -13,12 +14,15 @@ async function get(request:NextRequest,workItemId:string) {
   const auth=await authenticateApi(request); if(!auth.ok) return auth.response;
   const scope=await authorizeWorkItem(auth.value,workItemId,"product:read"); if(!scope.ok) return scope.response;
   try {
-    const items=await auth.value.db`SELECT id,work_item_id,evidence_type,provenance_type,actor_id,tool_name,tool_version,
+    const after=readCursor(request.url);
+    if(after===false)return invalidInput(auth.value,"Invalid cursor");
+    const items=await auth.value.db`SELECT created_at::text AS page_time,id,work_item_id,evidence_type,provenance_type,actor_id,tool_name,tool_version,
       source_uri,command_or_scenario,target_commit_sha,environment_id,exit_code,artifact_sha256,limitations,created_at
       FROM hub_evidence_record WHERE work_item_id=${scope.value.workItemId}
         AND org_id=${auth.value.principal.organizationId} AND product_id=${scope.value.productId}
-      ORDER BY created_at,id LIMIT 100`;
-    return apiSuccess(auth.value,200,{items});
+      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) > (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      ORDER BY created_at,id LIMIT 101`;
+    return apiSuccess(auth.value,200,recordPage(items,100));
   } catch { return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable"); }
 }
 async function post(request:NextRequest,workItemId:string) {

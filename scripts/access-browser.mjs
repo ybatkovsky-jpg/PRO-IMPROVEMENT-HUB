@@ -809,9 +809,9 @@ try {
   await page.getByText("REQ-FINAL-"+finalRequestId.slice(0,8).toUpperCase(),{exact:true}).waitFor();
   await page.goto(origin+"/requests/"+finalRequestId);
   await page.getByRole("heading",{name:"Final acceptance API scenario",exact:true}).waitFor();
-  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Final acceptance work item",exact:true}).waitFor();
   await page.goto(origin+"/board?productId="+apiProduct.id);
-  await page.getByText("Final acceptance work item",{exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Final acceptance work item",exact:true}).waitFor();
   await page.goto(origin+"/audit?productId="+apiProduct.id);
   await page.getByText("request.owner_decision",{exact:true}).first().waitFor();
 
@@ -948,15 +948,41 @@ try {
     return rolePage;
   }
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
-  await implementerPage.close();
+  const pages={owner:page,implementer:implementerPage,reviewer:reviewerPage};
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
   assert.equal((await reviewerPage.request.get(origin+"/api/v1/audit-events?productId="+foreignProduct.id)).status(),404);
-  await reviewerPage.close();
+
   for(const [loginName,role] of [["audit.analyst","analyst"],["audit.contributor","contributor"]]){
     const rolePage=await signedInRole(loginName,role);
     assert.equal((await rolePage.request.get(auditBase)).status(),403);
-    await rolePage.close();
+    pages[role]=rolePage;
   }
+  const {acceptance}=await import("./acceptance.mjs");
+  const acceptedId=await acceptance(pages,origin,apiProduct.id,"audit.implementer");
+  const [accepted]=await db`SELECT status FROM hub_improvement_request WHERE id=${acceptedId}`;
+  assert.equal(accepted.status,"ACCEPTED");
+  // Same timestamp exercises the UUID tie-breaker at the page boundary.
+  await db`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,created_at)
+    SELECT ${org},${apiProduct.id},'MANUAL','SP-03C pagination '||n,${ownerId},date_trunc('milliseconds',statement_timestamp())+interval '123 microseconds'
+    FROM generate_series(1,51) n`;
+  const listUrl=origin+"/api/v1/feedback?productId="+apiProduct.id;
+  const firstBatch=(await (await page.request.get(listUrl)).json()).data;
+  assert.equal(firstBatch.items.length,50);
+  assert.ok(firstBatch.nextCursor);
+  const secondBatch=(await (await page.request.get(listUrl+"&cursor="+firstBatch.nextCursor)).json()).data;
+  const entries=[...firstBatch.items,...secondBatch.items];
+  assert.equal(new Set(entries.map(row=>row.id)).size,entries.length);
+  assert.equal(entries.filter(row=>row.original_text.startsWith("SP-03C pagination ")).length,51);
+  const paginationRows=await db`SELECT id FROM hub_feedback WHERE org_id=${org} AND product_id=${apiProduct.id} AND original_text LIKE 'SP-03C pagination %' ORDER BY created_at DESC,id DESC`;
+  assert.deepEqual(entries.filter(row=>row.original_text.startsWith("SP-03C pagination ")).map(row=>row.id),paginationRows.map(row=>row.id));
+  assert.equal((await page.request.get(listUrl+"&cursor=invalid")).status(),400);
+  await page.goto(origin+"/feedback?productId="+apiProduct.id);
+  await page.getByText(/^SP-03C pagination /).first().waitFor();
+  assert.equal(await page.getByText(/^SP-03C pagination /).count(),51);
+  console.log("SP-03C cursor continuation with tied timestamps and no duplicates PASS");
+  for(const rolePage of Object.values(pages))if(rolePage!==page)await rolePage.close();
+  await page.goto(origin+"/login");
+  await page.getByText("Управление доступом →").waitFor();
   console.log("SP-03B.7 audit HTTP role matrix, cross-organization denial and bounded projection PASS");
   console.log("SP-03B.6 scoped audit read, filter, stable cursor and validation PASS");
   const [reviewAudit] = await db`SELECT count(*)::int AS total FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action='work_item.review' AND target_id=${reviewWorkItemId}`;

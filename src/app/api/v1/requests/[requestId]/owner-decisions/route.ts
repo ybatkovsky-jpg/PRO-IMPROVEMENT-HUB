@@ -1,3 +1,4 @@
+import {readCursor,recordPage} from "@/domain/record-page";
 import type { NextRequest } from "next/server";
 import { WorkflowError } from "@/domain/workflow";
 import { executeIdempotent,recordOwnerDecisionInTransaction } from "@/domain/workflow-service";
@@ -16,11 +17,14 @@ async function get(request:NextRequest,requestId:string) {
   const scope=await authorizeProduct(auth.value,productId,"product:read");
   if(!scope.ok) return scope.response;
   try {
-    const items=await auth.value.db`SELECT id,request_id,requirement_version_id,decision_type,rationale,actor_id,created_at
+    const after=readCursor(request.url);
+    if(after===false)return invalidInput(auth.value,"Invalid cursor");
+    const items=await auth.value.db`SELECT created_at::text AS page_time,id,request_id,requirement_version_id,decision_type,rationale,actor_id,created_at
       FROM hub_owner_decision WHERE request_id=${requestId}
         AND org_id=${auth.value.principal.organizationId} AND product_id=${scope.value.productId}
-      ORDER BY created_at,id LIMIT 100`;
-    return apiSuccess(auth.value,200,{items});
+      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) > (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      ORDER BY created_at,id LIMIT 101`;
+    return apiSuccess(auth.value,200,recordPage(items,100));
   } catch { return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable"); }
 }
 async function post(request:NextRequest,requestId:string) {
