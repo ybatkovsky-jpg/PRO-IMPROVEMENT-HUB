@@ -903,7 +903,15 @@ try {
   const predecessor=uiWorks.find(item=>item.title==="SP-03C UI work item");
   const successor=uiWorks.find(item=>item.title==="SP-03C UI dependent work item");
   assert.ok(predecessor&&successor);
+  assert.equal((await page.request.get(origin+"/api/session").then(r=>r.json())).organizationRole,"owner");
+  const dependencyRead=await page.request.get(origin+"/api/v1/work-items/"+successor.id+"/dependencies");
+  if(dependencyRead.status()!==200)console.log("SP-03C dependency GET diagnostic",dependencyRead.status(),await dependencyRead.text());
+  assert.equal(dependencyRead.status(),200,"Owner must read the dependency collection");
+  const dependencyPanel=page.locator("article.workspace-panel").filter({has:page.getByRole("heading",{name:/^Зависимости/})});
+  await dependencyPanel.getByText("Зависимости · 0",{exact:true}).waitFor();
   const dependencyForm=page.getByTestId("dependency-form-"+successor.id);
+  if(await dependencyForm.count()!==1)console.log("SP-03C dependency UI diagnostic",{owner:true,workCount:uiWorks.length,body:await dependencyPanel.innerText()});
+  await dependencyForm.waitFor({state:"visible",timeout:25000});
   await dependencyForm.locator('[name="predecessorId"]').selectOption(predecessor.id);
   await dependencyForm.locator('[name="dependencyType"]').selectOption("BLOCKS");
   const [dependencyResponse]=await Promise.all([
