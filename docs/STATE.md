@@ -708,3 +708,16 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - Two browser test corrections are documented above: digest comparison now uses a fresh baseline after the work-item state transition; operator history exact count is 9 (six synthetic role-invite events + three baseline events). Neither correction weakens runtime security checks.
 - PR #40 remains Draft, unmerged. No agent invocation, GitHub writes, branch creation, main/production changes, deployment or pilot.
 - External security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational gates remain OPEN. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+
+
+### SP-04A — final exact-head acceptance (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand, read-only agent work-package export.**
+
+- Exact final candidate: `d8bc5a859d4f327b1cb6552c6e78ef6e8c1a3bf8`; full CI [53259163380](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53259163380) SUCCESS on exact HEAD. Prior full CI [53258588213](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53258588213) SUCCESS on `8a6c063999581d5f88a27e16c3e03296b08731e1`.
+- Exact final CI steps: dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/database guards/cross-cluster restore/fresh MFA all SUCCESS.
+- Browser markers PASS: approved requirement and criteria pinning, no-store, stable digest; product-read role matrix (owner/analyst/implementer/reviewer/contributor); unauthenticated 401; no-write audit/idempotency/work-item assertion; untrusted-source boundary; explicit repository `NOT_CONFIGURED`.
+- All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS. Full marker and job log evidence is CI run 53259163380.
+- The two test-harness corrections remain: role-read digest compares a fresh baseline after TODO→READY; operator history asserts 9 events (six invite fixtures plus three baseline). No runtime guard or security check was weakened.
+- PR #40 remains Draft, unmerged, based on main. No agent invocation, GitHub writes, merge, main/production changes, deployment or pilot.
+- OPEN external/owner gates: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
