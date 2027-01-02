@@ -115,8 +115,7 @@ describe("owner-bound GitHub read-only adapter", () => {
     await expect(readPublicCommit(binding, sha, malformed))
       .rejects.toMatchObject({ code: "UPSTREAM_INVALID_RESPONSE" });
 
-    const oversized = vi.fn(async () => new Response("x".repeat(128 * 1024 + 1), { status: 200 }))
-      as unknown as typeof fetch;
+    const oversized = vi.fn(async () => new Response("x".repeat(128 * 1024 + 1), { status: 200 })) as unknown as typeof fetch;
     await expect(readPublicCommit(binding, sha, oversized))
       .rejects.toMatchObject({ code: "UPSTREAM_RESPONSE_TOO_LARGE" });
   });
