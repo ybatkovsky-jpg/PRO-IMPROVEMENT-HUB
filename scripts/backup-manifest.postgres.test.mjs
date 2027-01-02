@@ -19,7 +19,7 @@ describe.skipIf(!url)("SP-04L disposable PostgreSQL preflight/restore boundary",
    const rejected=await restoreAfterPreflight({verify:async()=>verify(Buffer.from("tampered")),mutateTarget:async()=>db.unsafe(`DELETE FROM "${schema}".target_state`)});
    expect(rejected.restored).toBe(false);
    expect(await db.unsafe(`SELECT * FROM "${schema}".target_state ORDER BY id`)).toEqual(before);
-   const valid=await restoreAfterPreflight({verify,mutateTarget:async()=>db.begin(async tx=>{
+   await expect(restoreAfterPreflight({verify,mutateTarget:async()=>db.begin(async tx=>{
     await tx.unsafe(`UPDATE "${schema}".target_state SET marker='partial'`);
     throw Error("synthetic interrupted restore");
    })});
