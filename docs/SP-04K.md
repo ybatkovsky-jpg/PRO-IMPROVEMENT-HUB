@@ -1,21 +1,37 @@
 # SP-04K — durable repository event/request-key linkage (offline)
 
 ## Problem and boundary
-SP-04J proves atomic history+audit+receipt and recovery parity. The actual POST route `src/app/api/v1/products/[productId]/repository/route.ts` accepts a 16–128-character request key, uses operation `repository.confirm` for both confirmation and revocation, and calls `executeIdempotent` whose current receipt namespace is organization/actor/key/operation and TTL is 24h. Migration 015 provides a separate UUID with random default, unique per organization/product. No durable relationship establishes that a later request key belongs to a particular legacy ledger event after its receipt expires.
 
-## Scope
-Start in one stacked Draft with an offline pure candidate, not runtime wiring or a migration. Retain the current owner, active product, synthetic mode, audit, append-only and tenant gates. Explicitly decide durable semantics before schema implementation: same key + same canonical payload may replay the original historical outcome or give a documented non-mutating conflict after TTL; incompatible payload/target must fail closed, never append a second event. Preserve existing cross-product conflict semantics of the actor/organization/operation receipt namespace; product-scoped UUID alone is insufficient to enforce it. Legacy random keys must remain immutable and unlinked, with explicit limitations rather than guessed links or fabricated provenance. Before enabling new synthetic persistence, validate the actual schema, route, archive/revoke path, TTL behavior and constraint interactions. No production writes, live provider, agent execution, branch operations, export or purge.
+SP-04J proves atomic history+audit+receipt and recovery parity. SP-04K must bind an API request identity to the exact immutable repository-binding event beyond the generic receipt TTL. It must not infer a historical association from timestamps, UUID shape, matching payload, or current projection.
 
-## Initial candidate (not integrated)
-`deriveRepositoryEventKey` creates a deterministic custom UUID from a versioned domain-separated SHA-256 digest of normalized tenant/product/actor identity and case-sensitive request key. It is not a credential, authentication mechanism, collision oracle or durable replay decision. Different products intentionally have different candidate UUIDs; durable cross-product conflicts must be handled at the wider receipt namespace. Historical rows with default UUIDs are not interpreted as candidate-derived. No raw key is added to history or exposed through APIs in this stage. Collision handling must compare canonical payload digest and scope and deny incompatible matches.
+## Verified implementation lineage at base HEAD 20f1d85
+
+- src/app/api/v1/products/[productId]/repository/route.ts: POST accepts Idempotency-Key matching ^[A-Za-z0-9._:-]{16,128}$; both confirm and revoke use operation repository.confirm. Canonical payload includes productId and parsed command. Handler calls executeIdempotent.
+- src/domain/workflow-service.ts: executeIdempotent hashes payload, serializes with a transaction advisory lock over orgId:actorId:key:operation, stores response in hub_idempotency, and sets expires_at = now()+24h. On expired row it deletes that receipt and executes callback again. Generic idempotency alone therefore does not prevent a second append after expiry.
+- db/008-workflow.sql: receipt uniqueness is (org_id,actor_id,idempotency_key,operation). Expired receipt DELETE is explicitly permitted; UPDATE/TRUNCATE are denied. Cross-product payload mismatch is detected because productId is in canonical payload, while product is not part of uniqueness namespace.
+- src/domain/repository-binding.ts: confirmRepositoryBinding locks product, checks active status and durable owner membership, verifies expected version, appends next binding version, then appends before/after audit digests in same transaction. It currently does not receive request key.
+- db/013-repository-bindings.sql: binding history is append-only; owner, active product and sequential version are enforced by trigger.
+- db/015-repository-binding-idempotency.sql: hub_repository_binding.idempotency_key is UUID with random default, unique only per (org_id,product_id,idempotency_key). It is not linked to caller text request key and cannot establish request-to-event lineage.
+- scripts/ci-runtime.sql: runtime role has SELECT/INSERT on binding and workflow idempotency tables; it has no UPDATE/DELETE on binding history. Workflow idempotency DELETE is granted for expired receipt cleanup.
+
+## Semantics decision
+
+1. Preserve generic receipt namespace org/actor/key/operation and 24-hour receipt behavior; do not broaden or silently alter it.
+2. Add a separate durable, append-only request-to-event identity record for repository commands. It must use the same namespace dimensions as the receipt and additionally record product, canonical payload digest, command kind, resulting binding version/event identity, response status/body, and creation time. Unique (org_id,actor_id,idempotency_key,operation) preserves cross-product collision detection after receipt expiry.
+3. Same namespace + same product + same canonical payload after receipt expiry returns exact stored original response and does not invoke mutation callback. Same namespace with different payload/product/operation returns non-mutating conflict. Actor remains part of namespace; a different actor is not treated as the same key, but must pass current owner/MFA authorization and cannot read/replay another actor response.
+4. Legacy rows with random/default UUID and no durable request mapping are LEGACY_UNKNOWN. They remain readable as history but are never retroactively linked, replayed, or treated as evidence of which request key created them. An expired generic receipt without durable mapping is also unknown; fail closed with non-mutating conflict for attempted legacy key reuse. No guessed provenance.
+5. Confirmation and revocation remain distinct command payloads, although both retain established operation label. Cross-product reuse collides at wider namespace because product is part of payload digest.
+6. Durable mapping, binding append and audit event must commit or roll back atomically. No mapping may exist without its event, and no new SP-04K event may commit without its mapping.
 
 ## Acceptance criteria and mandatory tests
-1. Freeze the candidate encoding with a golden vector; deterministic across processes and UUID textual casing; distinct tenants/products/actors and case-sensitive keys; reject invalid lengths, malformed identities and non-API key characters. Run unit tests including the new `repository-event-key.test.ts`; existing tests not weakened.
-2. Prove actual API command and history relationship for confirm and revoke in disposable loopback PostgreSQL, including stable event identity, immutable provenance, correct audit digest and receipt. Explicitly identify the legacy/unknown state; no fabricated durable links.
-3. Prove same-key same-payload retry before/after TTL cannot append a duplicate, and incompatible payload, product, operation or actor scope cannot acquire unauthorized access. Define exact conflict vs replay behavior; do not broaden existing key namespace or lift current owner checks.
-4. Database fault/rollback, concurrent same-key retry, stale distinct-key race, rejected owner/foreign tenant and restore parity must preserve exact row counts/versions/keys/audit/receipt and no hidden writes. Exercise receipt expiry through a controlled synthetic fixture without weakening immutable triggers or TTL rules.
-5. Existing SP-04I/J persistence and full Chrome/PostgreSQL/restore/fresh MFA regression remains mandatory; no production writes, live provider, agent execution, export, purge or implicit authorization. Full exact-HEAD CI plus separate independent review and owner gate; Draft unmerged.
-6. No schema edit until actual constraints and API semantics are traced and the durable namespace design is documented. If legacy or cross-product semantics cannot be demonstrated safely, fail closed and keep the stage open.
 
-## Initial verification
-Local smoke against exactly the pure candidate source (Node 24.24.0, native TypeScript stripping, golden vector, UUID casing, scope/key separation and malformed keys): `SP-04K_OFFLINE_KEY_CANDIDATE_SMOKE_PASS`. This is not a full Vitest or integration run; full CI scheduled by Draft PR. Remaining acceptance items 2–6 are OPEN.
+1. Freeze candidate encoding with golden vector, deterministic cross-process output, UUID textual casing, distinct tenant/product/actor and case-sensitive keys, and invalid key/identity rejection.
+2. Implement and prove actual confirm/revoke route → command → persistence → immutable binding event → audit digest → receipt/mapping lineage in disposable loopback PostgreSQL.
+3. Prove same-key/same-payload replay before and after 24h TTL returns original result without another event; cross-product and changed-payload reuse conflicts; legacy unknown key reuse fails closed; owner and foreign-tenant denial remains.
+4. PostgreSQL fault/rollback, concurrent same-key retry, stale distinct-key race, receipt TTL expiry via controlled synthetic fixture, and restore parity preserve exact row counts, versions, event IDs, request-key namespace, audit digests and durable mappings.
+5. Existing SP-04I/J persistence and full Chrome/PostgreSQL/restore/fresh MFA regression remains mandatory. No production writes, live provider, agent execution, export, purge, merge or deployment.
+6. No schema/runtime change until constraints and semantics above are covered by disposable integration tests. If safe lineage cannot be proven, fail closed and keep SP-04K OPEN.
+
+## Current status at base 20f1d85
+
+The pure key-derivation candidate and unit tests exist; CI 53285457755 on exact HEAD 20f1d85 SUCCESS. This does not implement durable persistence or API lineage. Acceptance criteria 2–6 remain OPEN. PR #52 remains the single Draft; no acceptance claim is made.
