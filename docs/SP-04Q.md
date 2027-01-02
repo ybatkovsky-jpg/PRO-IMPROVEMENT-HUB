@@ -1,0 +1,26 @@
+# SP-04Q — offline durable PostgreSQL sequence policy
+
+Status: ACCEPTED WITH CONDITIONS for actual disposable PostgreSQL sequence behavior; external and operational gates OPEN. Stacked exclusively from SP-04P accepted documentation HEAD dbcaea200858e28a7efc117a7536f63a4ac9f312, full CI 53313744163 SUCCESS, verify job 165106540438.
+
+## Acceptance criteria
+
+- Use a separate disposable fixture schema in loopback hub_test, not production migrations/runtime. Register synthetic source identities explicitly; a claimant cannot create its own floor.
+- Use one PostgreSQL conditional UPDATE (source identity AND last_sequence < candidate RETURNING) for an atomic compare-and-advance. The signed identity comes exclusively from SP-04P's authenticated byte snapshot; the durable floor must be read successfully before successful verification and commit.
+- Two distinct live database connections verify the same signed source/sequence before mutation. Concurrent commits yield exactly one success and one replay rejection, with durable floor equal to the winning sequence. Equal sequence for a different source can advance independently.
+- Verify non-mutation using full fixture-scope snapshot. Client reconnect must preserve the committed floor; equal/lower sequence and unregistered sources fail closed and never register themselves. Mutating caller manifest after verification cannot change the committed identity. Invalid signatures do not mutate.
+- Real database transaction interruption rolls back floor advance, closed connection read fails closed and failed commit rejects; exact fixture state unchanged, valid retry then succeeds. No claim that transaction-local success precedes a durable commit.
+- CI must execute three new actual PostgreSQL tests and explicit SP-04Q markers, plus the same full SP-04I/J/K/L/M/N/O/P, Chrome/database guards/restore/MFA, lint/typecheck/audit/build. No skips in CI; no preexisting tests weakened.
+
+## OPEN boundary
+
+Single disposable PostgreSQL instance and client reconnect only, not server restart/crash, replicated transactional anti-rollback, backup rollback, ambiguous network commit outcome, or external trusted service. SP-04L UNVERIFIED_SOURCE remains; synthetic keys, synthetic database and sequence state are not real provenance. Trusted timestamp, independently trusted external source/anchor, external key custody and operational rotation, real durable/distributed external sequence service and trust service outage integration, key-to-source authorization, revocation between verification and commit, restore/sequence transactional coordination, production/runtime integration, independent security/owner/release gates, and AUTH-01 Windows/PostgreSQL evidence remain OPEN. No live production database or data, no production migrations, no merge/deployment/live provider.
+
+## SP-04Q evidence checkpoint — 2027-01-03 (Asia/Vladivostok)
+
+**ACCEPTED WITH CONDITIONS — actual disposable PostgreSQL sequence policy only.** Implementation exact HEAD `22368612a4e5c29ee88228ca8bce0acd1c69b356`; full [CI 53314557095 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53314557095), verify job 165109052254. All steps passed: zero vulnerabilities, lint, typecheck, 188/188 unit/integration tests including 3 actual SP-04Q disposable PostgreSQL tests, full build, Chrome/database guards, SP-04I/J transactional/tenant/concurrency/restore parity, hub_repository_event_request restored, SP-04L preflight, all SP-04M content denial and actual staging preflight markers, SP-04N/O/P tests, fresh MFA, 3 workflow integration tests. No existing test or CI workflow altered.
+
+Markers: SP-04Q_PG_ATOMIC_COMPARE_ADVANCE_PASS, SP-04Q_PG_RECONNECT_REPLAY_UNKNOWN_PASS, SP-04Q_PG_ROLLBACK_OUTAGE_RETRY_PASS. Actual distinct PostgreSQL backend sessions, two non-mutating verifications and concurrent same-sequence commit (one success, one rejection), independently advanced second source, stale/equal replay and unknown source denial, no implicit registration, floor persisted across client reconnect, post-verification mutation bound to original source/sequence, bad-signature denial, transaction rollback from deliberate interruption, closed-client read/commit fail closed with exact before/after fixture rows and successful retry. One conditional SQL UPDATE per source. Scope: randomly named disposable loopback hub_test schema; no deployed schema or runtime migration.
+
+PR #58 sole Draft/unmerged. OPEN: server crash/restart/backup rollback and ambiguous commit outcome, external durable/distributed anti-rollback service, trusted timestamp, independent trust anchor/source provenance (SP-04L UNVERIFIED_SOURCE), external key custody and operational rotation, real trust-service outage integration, key-to-source/tenant authorization, revocation between verification/commit, restore/sequence transactional coordination, production/runtime integration, independent security/owner/release gates, and AUTH-01 Windows/PostgreSQL. Synthetic keys/DB policy are not provenance. No merge, main/production access/write/deployment, live provider, or agent execution.
+
+**Next SP-04R:** offline scoped key/source/tenant authorization and observable revocation at commit boundary; no externally trusted authorization or atomic cross-service revocation claims.
