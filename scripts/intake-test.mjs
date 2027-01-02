@@ -44,7 +44,11 @@ export async function createLinkedRequest(page,origin,productId){
   const detail=await page.request.get(origin+"/api/v1/feedback/"+feedbackId);
   assert.equal((await detail.json()).data.links.length,1);
   assert.equal(await page.locator(".workspace-request-row").filter({hasText:title}).count(),1);
-  await link.click();
+  assert.equal(await link.getAttribute("href"),"/requests/"+requestId);
+  await Promise.all([
+    page.waitForURL(url=>url.pathname==="/requests/"+requestId),
+    link.click()
+  ]);
   await page.getByRole("heading",{name:title,exact:true}).waitFor();
   assert.equal(new URL(page.url()).pathname,"/requests/"+requestId);
   console.log("SP-03C linked draft, lost response, replay and duplicate conflict PASS");
