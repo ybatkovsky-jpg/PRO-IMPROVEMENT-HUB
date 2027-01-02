@@ -18,8 +18,8 @@ describe("SP-04O offline sequence atomicity",()=>{
  it("distinguishes unknown from revoked and malformed key entries",()=>{
   const f=setup();
   expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:{...f.envelope,keyId:"unknown"},resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNKNOWN_KEY"});
-  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"revoked",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNTRUSTED_KEY"});
-  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)},{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"TRUST_OR_POLICY_UNAVAILABLE"});
+  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"revoked",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"REVOKED_KEY"});
+  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)},{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"MALFORMED_TRUST_BUNDLE"});
  });
  it("allows exactly one concurrent commit for the same source sequence",async()=>{
   const f=setup(),a=verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy}),b=verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy});
