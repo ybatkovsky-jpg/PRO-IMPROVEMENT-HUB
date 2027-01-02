@@ -1171,13 +1171,13 @@ try {
       FROM hub_session s LEFT JOIN hub_membership m ON m.account_id=s.account_id AND m.org_id=s.org_id
       LEFT JOIN hub_account a ON a.id=s.account_id
       WHERE s.id=${ownerJwtPayload.jti}`;
-    console.log("SP-04F owner session identity diagnostic",JSON.stringify({
-      expectedOwnerId:ownerId,sessionAccountId:sessionLink?.account_id,sessionOrgId:sessionLink?.org_id,
-      membershipAccountId:sessionLink?.membership_account_id,membershipOrgId:sessionLink?.membership_org_id,
-      isOwner:sessionLink?.is_owner,disabled:sessionLink?.disabled,login:sessionLink?.login,
-      principalQueryMatches:sessionLink?.account_id===sessionLink?.membership_account_id &&
-        sessionLink?.org_id===sessionLink?.membership_org_id && sessionLink?.is_owner===true,
-    }));
+    assert.equal(sessionLink?.account_id,ownerId);
+    assert.equal(sessionLink?.membership_account_id,ownerId);
+    assert.equal(sessionLink?.org_id,org);
+    assert.equal(sessionLink?.membership_org_id,org);
+    assert.equal(sessionLink?.is_owner,true);
+    assert.equal(sessionLink?.disabled,false);
+    console.log("SP-04F fresh MFA session account/org matches durable enabled owner membership PASS");
     const emptyHistory=await historyOwnerPage.request.get(historyUrl);
     if(emptyHistory.status()!==200) console.log("SP-04F history denial diagnostic",emptyHistory.status(),
       JSON.stringify(await emptyHistory.headers()),await emptyHistory.text());

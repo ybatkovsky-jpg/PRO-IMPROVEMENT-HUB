@@ -32,6 +32,15 @@ export function signProxyAssertion(route, timestamp, tag, signingKey) {
     .update([route,String(timestamp),tag].join(".")).digest("hex");
 }
 
+export function classifyProxyRoute(method,path) {
+  return method==="GET" && /^\/api\/v1\/products\/[^/]+\/repository\/history$/.test(path) ? "requests"
+    : method==="POST" && /^\/api\/v1\/products\/[^/]+\/repository$/.test(path) ? "owner"
+    : /^\/api\/v1\/(work-items|requests\/[^/]+\/work-items)(\/|$)/.test(path) ? "workItems"
+    : /^\/api\/v1\/(requests|audit-events)(\/|$)/.test(path) ? "requests"
+    : /^\/api\/v1\/feedback(\/|$)/.test(path) ? "feedback"
+    : method==="POST" ? protectedRoutes.get(path) : undefined;
+}
+
 export function sanitizeClientHeaders(input) {
   const output = {};
   for (const [name,value] of Object.entries(input)) {
@@ -65,11 +74,7 @@ export function createTrustedProxyServer({
     };
     if (req.headers.host !== externalHost) return respond(421);
     const path = new URL(req.url ?? "/", "https://" + externalHost).pathname;
-    const route = /^\/api\/v1\/products\/[^/]+\/repository$/.test(path) && req.method === "POST" ? "owner"
-      : /^\/api\/v1\/(work-items|requests\/[^/]+\/work-items)(\/|$)/.test(path) ? "workItems"
-      : /^\/api\/v1\/(requests|audit-events)(\/|$)/.test(path) ? "requests"
-      : /^\/api\/v1\/feedback(\/|$)/.test(path) ? "feedback"
-      : req.method === "POST" ? protectedRoutes.get(path) : undefined;
+    const route = classifyProxyRoute(req.method,path);
     const headers = sanitizeClientHeaders(req.headers);
     headers.host = upstreamHost + ":" + upstreamPort;
     headers["x-content-type-options"] = "nosniff";
