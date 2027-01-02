@@ -375,9 +375,12 @@ export async function recordOwnerDecision(db:Sql,input: Parameters<typeof record
 }
 
 export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {
-  idempotencyKey:string; operation:string; payload:unknown;
+  idempotencyKey:string; operation:string; payload:unknown; receiptTtlSeconds?:number;
 },run:(tx:Sql)=>Promise<{status:number;body:T}>) {
   const requestSha=digest(input.payload);
+  const receiptTtlSeconds=input.receiptTtlSeconds??86400;
+  if(!Number.isInteger(receiptTtlSeconds)||receiptTtlSeconds<1||receiptTtlSeconds>86400)
+    throw new RangeError("Invalid idempotency receipt TTL");
   const lockKey=[input.orgId,input.actorId,input.idempotencyKey,input.operation].join(":");
   return db.begin(async tx=>{
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
@@ -396,7 +399,7 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
     await tx`INSERT INTO hub_idempotency(
       org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,expires_at
     ) VALUES (${input.orgId},${input.actorId},${input.idempotencyKey},${input.operation},
-      ${requestSha},${result.status},${tx.json(toJsonValue(result.body))}::jsonb,now()+interval '24 hours')`;
+      ${requestSha},${result.status},${tx.json(toJsonValue(result.body))}::jsonb,now()+(${receiptTtlSeconds} * interval '1 second'))`;
     return {...result,replayed:false};
   });
 }
