@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const items=await auth.value.db`SELECT created_at::text AS page_time,id,source_type,original_text,reporter_id,source_metadata,created_at
       FROM hub_feedback WHERE org_id=${auth.value.principal.organizationId}
         AND product_id=${access.value.productId}
-      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      AND (${after?.time??null}::text::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::text::timestamptz,${after?.id??null}::uuid))
       ORDER BY created_at DESC,id DESC LIMIT 51`;
     return apiSuccess(auth.value,200,recordPage(items,50));
   } catch {
