@@ -35,3 +35,11 @@ SP-04J proves atomic history+audit+receipt and recovery parity. SP-04K must bind
 ## Current status at base 20f1d85
 
 The pure key-derivation candidate and unit tests exist; CI 53285457755 on exact HEAD 20f1d85 SUCCESS. This does not implement durable persistence or API lineage. Acceptance criteria 2–6 remain OPEN. PR #52 remains the single Draft; no acceptance claim is made.
+
+### SP-04K — durable repository event/request-key linkage ACCEPTED WITH CONDITIONS (2027-01-02)
+
+Implementation exact HEAD `bcc10d86d2c673432947e2f36d95220f40b48578`; full CI [53299837812 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53299837812), verify job `165062965446`. Dependency audit, lint, typecheck, unit tests, production build and the complete Chrome/disposable-PostgreSQL/cross-cluster-restore/fresh-MFA job all succeeded. Evidence includes restored `hub_repository_event_request` table parity, SP-04J rollback/replay and SQL-fault/concurrency markers, restored audit/history/receipt tables, owner-only fresh MFA, demotion/logout, and all prior SP-04I/J regression checks. PostgreSQL append-only trigger checks remain active; parent-table TRUNCATE checks explicitly assert FK SQLSTATE `0A000` without widening the shared denial oracle.
+
+SP-04K durable request-to-event mapping, route/persistence linkage, TTL replay/conflict behavior, cross-product collision handling, legacy unknown fail-closed handling, rollback/concurrency and restore parity are accepted on the disposable offline test boundary. No production writes, live provider, export, purge or agent execution. PR #52 is the sole Draft and remains unmerged.
+
+Conditions/OPEN: independent security review; owner approval; external AUTH-01 Windows/PostgreSQL evidence; separate operational/release gates; review of restore evidence against an independently trusted backup anchor. Acceptance does not authorize merge, deployment, live GitHub access or owner-gate bypass. Main and production unchanged.
