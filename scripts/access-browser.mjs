@@ -886,6 +886,9 @@ try {
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
   await page.getByRole("button",{name:"READY",exact:true}).click();
   await page.getByText("Задача READY",{exact:false}).waitFor();
+  const oneTaskDependencyPanel=page.locator("article.workspace-panel").filter({has:page.getByRole("heading",{name:/^Зависимости/})});
+  await oneTaskDependencyPanel.getByText("Зависимости · 0",{exact:true}).waitFor();
+  assert.equal(await page.locator('[data-testid^="dependency-form-"]').count(),0,"Dependency authoring is hidden until a second work item exists");
   // Create a second work item through the owner UI and add a real predecessor edge.
   await page.getByLabel("Версия требований").selectOption({index:1});
   await page.getByLabel("Исполнитель").selectOption({label:"worker"});
