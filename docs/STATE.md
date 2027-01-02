@@ -682,3 +682,11 @@ PR #35 run 53251559812 on 9124aa5389bd693073727c61526597b75c659b3e failed at the
 - PR #35 remains Draft; no merge, deploy, live pilot or production change.
 
 **Remaining OPEN gates (not covered by isolated CI):** independent external security review; actual reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention and provisioning; owner operational/release approval. AUTH-01 PR #36 has CI SUCCESS/CLEAN but Windows/PostgreSQL local acceptance remains external PENDING. These gates do not block isolated engineering; they do block production/release claims.
+
+
+## SP-03C.8 — owner dependency authoring (2027-01-02)
+
+- Draft package branch `spike/sp-03c-dependency-workflow`, stacked on SP-03C PR #35 candidate `6c2c19d` (documentation closure commit `0606db6`).
+- Goal: expose existing dependency API as owner-only authoring in request dossier. UI acceptance requires two sibling work items, a persisted predecessor→successor BLOCKS edge, and absence of authoring controls for implementer. Existing API cycle/duplicate/scope guards stay unchanged.
+- Scope and gates: `docs/SP-03C.8-DEPENDENCIES.md`. Implementation and full CI pending. No main/production change, merge, deploy or live pilot.
+- SP-03C technical acceptance remains ACCEPTED WITH CONDITIONS on exact candidate `6c2c19d` / CI 53252232167; external release gates remain OPEN as recorded above.
