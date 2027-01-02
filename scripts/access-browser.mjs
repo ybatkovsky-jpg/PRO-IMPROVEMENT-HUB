@@ -963,7 +963,7 @@ try {
   assert.equal(accepted.status,"ACCEPTED");
   // Same timestamp exercises the UUID tie-breaker at the page boundary.
   await db`INSERT INTO hub_feedback(org_id,product_id,source_type,original_text,reporter_id,created_at)
-    SELECT ${org},${apiProduct.id},'MANUAL','SP-03C pagination '||n,${ownerId},statement_timestamp()
+    SELECT ${org},${apiProduct.id},'MANUAL','SP-03C pagination '||n,${ownerId},date_trunc('milliseconds',statement_timestamp())+interval '123 microseconds'
     FROM generate_series(1,51) n`;
   const listUrl=origin+"/api/v1/feedback?productId="+apiProduct.id;
   const firstBatch=(await (await page.request.get(listUrl)).json()).data;
@@ -973,6 +973,8 @@ try {
   const entries=[...firstBatch.items,...secondBatch.items];
   assert.equal(new Set(entries.map(row=>row.id)).size,entries.length);
   assert.equal(entries.filter(row=>row.original_text.startsWith("SP-03C pagination ")).length,51);
+  const paginationRows=await db`SELECT id FROM hub_feedback WHERE org_id=${org} AND product_id=${apiProduct.id} AND original_text LIKE 'SP-03C pagination %' ORDER BY created_at DESC,id DESC`;
+  assert.deepEqual(entries.filter(row=>row.original_text.startsWith("SP-03C pagination ")).map(row=>row.id),paginationRows.map(row=>row.id));
   assert.equal((await page.request.get(listUrl+"&cursor=invalid")).status(),400);
   await page.goto(origin+"/feedback?productId="+apiProduct.id);
   await page.getByText(/^SP-03C pagination /).first().waitFor();
