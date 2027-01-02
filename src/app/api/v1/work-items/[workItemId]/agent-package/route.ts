@@ -79,6 +79,7 @@ export async function GET(request:NextRequest,context:RouteContext) {
       dependencies:dependencies.map(d=>({predecessorId:d.predecessor_id,successorId:d.successor_id,
         type:d.dependency_type,predecessorTitle:d.predecessor_title,predecessorStatus:d.predecessor_status,
         successorTitle:d.successor_title,successorStatus:d.successor_status})),
+      repositoryContext:{state:"NOT_CONFIGURED",repositoryUrl:null,defaultBranch:null},
       feedbackProvenance:feedbackLinks.map(l=>({feedbackId:l.feedback_id,linkType:l.link_type,linkedAt:l.created_at})),
       executionRules:EXECUTION_RULES,
       unresolvedInputs:Array.isArray(requirement.open_questions)?requirement.open_questions:[],
