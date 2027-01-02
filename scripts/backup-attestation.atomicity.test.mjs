@@ -17,7 +17,7 @@ function setup(){
 describe("SP-04O offline sequence atomicity",()=>{
  it("distinguishes unknown from revoked and malformed key entries",()=>{
   const f=setup();
-  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:{...f.envelope,keyId:"unknown"},resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNTRUSTED_KEY"});
+  expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:{...f.envelope,keyId:"unknown"},resolveTrustBundle:()=>f.bundle,sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNKNOWN_KEY"});
   expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"revoked",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"UNTRUSTED_KEY"});
   expect(verifyAttestation({manifest:f.manifest,artifact:f.artifact,envelope:f.envelope,resolveTrustBundle:()=>({keys:[{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)},{keyId:"known",status:"active",publicKeyPem:pem(f.key.publicKey)}]}),sequencePolicy:f.policy})).toMatchObject({ok:false,reason:"TRUST_OR_POLICY_UNAVAILABLE"});
  });
