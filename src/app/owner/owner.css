@@ -1,0 +1,20 @@
+.owner { overflow-wrap:anywhere; padding-bottom:60px; }
+.owner h1 { font-size:clamp(32px,5vw,52px); }
+.owner h2 { margin:0 0 18px; font-size:22px; }
+.owner h3 { margin:24px 0 10px; font-size:16px; }
+.owner p,.owner small { color:#b2c2d0; display:block; margin:6px 0; }
+.owner .panels { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:16px; }
+.owner .admin-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:16px; }
+.owner section { background:var(--panel); border:1px solid var(--panel-border); border-radius:16px; padding:22px; margin-top:16px; }
+.owner button,.owner input,.owner select { border:1px solid #405463; border-radius:9px; color:var(--text); background:var(--bg); padding:12px; font:inherit; cursor:pointer; max-width:100%; }
+.owner input,.owner select { display:block; width:100%; margin-top:7px; cursor:text; }
+.owner button:hover,.owner button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:#183334; }
+.owner button[aria-pressed] { display:block; width:100%; text-align:left; margin-bottom:8px; }
+.owner form,.owner .device { display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-top:12px; }
+.owner label { flex:1 1 200px; min-width:0; }
+.owner .admin-row { border-top:1px solid var(--panel-border); padding-top:12px; }
+.owner article { border-top:1px solid var(--panel-border); padding:12px 0; }
+.owner .hint { font-size:12px; }
+.owner .invite-result code { display:block; padding:12px; overflow-wrap:anywhere; user-select:all; background:var(--bg); border-radius:8px; margin:12px 0; }
+.owner .invite-result button { margin:0 8px 8px 0; }
+@media(max-width:700px){.owner .panels,.owner .admin-grid{grid-template-columns:100%;gap:0}.owner section{padding:16px}}
