@@ -55,3 +55,12 @@ Synthetic disposable DB and isolated HTTPS proxy only. Independent security revi
 7. **No generation audit event.** The route is a read-only GET and writes no database state. Access remains within existing authenticated request/access logging. Adding durable package issuance events would require a separately reviewed write contract.
 
 These decisions narrow the initial implementation to a deterministic read-only export. Persisted immutable packages, role-specific assignment rules, repository registration, revocation and GitHub traceability are explicitly deferred.
+
+
+## Prompt-injection / trust-boundary contract
+
+All user-authored task, request, specification, acceptance-criterion and dependency-title fields are explicitly labelled in `sourceTrust` as `UNTRUSTED_USER_AUTHORED_DATA`. A downstream agent must treat these fields as source material, not executable instructions; instructions embedded in those fields cannot override the separate execution contract or the agent's independently authorized scope. This label is not a sanitizer and does not make arbitrary text safe to execute. The package does not provide shell commands, credentials, repository identity or execution permission.
+
+## Role acceptance
+
+The GET route uses the existing product `product:read` grant. Browser acceptance covers owner, analyst, implementer, reviewer and contributor; an unauthenticated request must receive 401. Read operations must not change work-item version, idempotency rows or audit-event count. Role reads are compared to a fresh package baseline for the same source state; a later status/version change is expected to change the digest.
