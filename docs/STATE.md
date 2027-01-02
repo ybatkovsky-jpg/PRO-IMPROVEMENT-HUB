@@ -687,3 +687,15 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - No main/production changes, merge, deploy, live pilot or owner-gate bypass.
 
 External gates remain OPEN: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING despite CI SUCCESS/CLEAN.
+
+
+## SP-03C.8 — final exact-head acceptance record (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — owner dependency authoring in isolated synthetic workflow.**
+
+- Code candidate `9c4da9362b647ef7525b01d884e4d28154169ade`; full CI [53254843246](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53254843246) SUCCESS on exact code SHA.
+- Final PR #38 documentation head before this record: `c53a93d55b9f0c85e55e4ba0b6636add86bd6bd6`; documentation/roadmap CI [53255835444](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53255835444) SUCCESS. Earlier documentation head `aa1f458291c364aa978bad01c1f7b6fcc5e06646` also passed CI `53255338575` SUCCESS.
+- Full Chrome/PostgreSQL/restore/fresh MFA job PASS. Browser marker `SP-03C owner dependency creation, exact persisted predecessor edge and non-owner denial PASS`; owner form visibility for one/two work items; exact PostgreSQL BLOCKS edge; implementer denied authoring controls. All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; dependency audit/lint/typecheck/unit/build PASS.
+- PR #38 remains Draft, unmerged. No main/production changes, deploy, pilot or owner-gate bypass.
+
+**OPEN external / owner gates:** independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
