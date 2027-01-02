@@ -1,0 +1,80 @@
+import type { Sql } from "postgres";
+import { createApprovedRepositoryBinding } from "../integrations/github/read-only";
+import { digest } from "./workflow-service";
+import { WorkflowError } from "./workflow";
+
+type Config = Readonly<{ owner:string; repository:string; allowedBranches:readonly string[] }>;
+export type BindingCommand = Readonly<{ expectedVersion:number; configuration:Config|null }>;
+type BindingRow = { version:number; repository_owner:string|null; repository_name:string|null;
+  allowed_branches:string[]; confirmed_by:string; confirmed_at:Date|string };
+
+const BRANCH = /^feature\/[A-Za-z0-9](?:[A-Za-z0-9_/-]*[A-Za-z0-9_-])?$/;
+function record(value:unknown):value is Record<string,unknown> {
+  return !!value && typeof value==="object" && !Array.isArray(value);
+}
+export function parseBindingCommand(value:unknown):BindingCommand|null {
+  if(!record(value) || Object.keys(value).some(k=>!["expectedVersion","confirm","configuration"].includes(k)) ||
+     value.confirm!==true || typeof value.expectedVersion!=="number" ||
+     !Number.isInteger(value.expectedVersion) || value.expectedVersion<0 || value.expectedVersion>=2147483647) return null;
+  if(value.configuration===null) return {expectedVersion:value.expectedVersion,configuration:null};
+  const c=value.configuration;
+  if(!record(c) || Object.keys(c).some(k=>!["owner","repository","allowedBranches"].includes(k)) ||
+     typeof c.owner!=="string" || typeof c.repository!=="string" || !Array.isArray(c.allowedBranches) ||
+     c.allowedBranches.length<1 || c.allowedBranches.length>20) return null;
+  if(!/^[A-Za-z0-9-]+$/.test(c.owner) || !/^[A-Za-z0-9._-]+$/.test(c.repository) || /[\r\n]/.test(c.owner+c.repository)) return null;
+  try { createApprovedRepositoryBinding(c.owner,c.repository); } catch { return null; }
+  const branches:unknown[]=c.allowedBranches;
+  if(!branches.every((b):b is string=>typeof b==="string" && b.length<=120 && BRANCH.test(b) && !b.includes("//") && !/[\r\n]/.test(b)) ||
+     new Set(branches).size!==branches.length) return null;
+  return {expectedVersion:value.expectedVersion, configuration:{
+    owner:c.owner.toLowerCase(),repository:c.repository.toLowerCase(),allowedBranches:[...branches].sort(),
+  }};
+}
+export function syntheticRegistryEnabled(env:{HUB_REPOSITORY_REGISTRY_MODE?:string;DATABASE_URL?:string}= {HUB_REPOSITORY_REGISTRY_MODE:process.env.HUB_REPOSITORY_REGISTRY_MODE,DATABASE_URL:process.env.DATABASE_URL}):boolean {
+  if(env.HUB_REPOSITORY_REGISTRY_MODE!=="synthetic" || !env.DATABASE_URL) return false;
+  try {
+    const url=new URL(env.DATABASE_URL);
+    return ["postgres:","postgresql:"].includes(url.protocol) && url.hostname==="127.0.0.1" &&
+      url.pathname==="/hub_test" && url.username==="hub_ci_web" && !url.search && !url.hash;
+  } catch { return false; }
+}
+export function repositoryContext(row:BindingRow|undefined) {
+  const configured=!!row?.repository_owner && !!row.repository_name;
+  return {
+    state:configured?"OWNER_CONFIRMED": "NOT_CONFIGURED",
+    version:row?.version??0,
+    repositoryUrl:configured ? "https://github.com/"+row.repository_owner+"/"+row.repository_name : null,
+    defaultBranch:null,
+    allowedBranches:configured ? [...row.allowed_branches] : [],
+    confirmedBy:row?.confirmed_by??null,
+    confirmedAt:row ? new Date(row.confirmed_at).toISOString() : null,
+    liveAccess:false, executionAuthorized:false,
+  };
+}
+export async function readRepositoryContext(db:Sql,orgId:string,productId:string) {
+  const [row]=await db<BindingRow[]>`SELECT version,repository_owner,repository_name,allowed_branches,confirmed_by,confirmed_at
+    FROM hub_repository_binding WHERE org_id=${orgId} AND product_id=${productId} ORDER BY version DESC LIMIT 1`;
+  return repositoryContext(row);
+}
+export async function confirmRepositoryBinding(tx:Sql,scope:{orgId:string;productId:string;actorId:string},command:BindingCommand) {
+  const {orgId,productId,actorId}=scope;
+  const [product]=await tx`SELECT id FROM hub_product WHERE org_id=${orgId} AND id=${productId} AND is_active FOR UPDATE`;
+  if(!product) throw new WorkflowError("INVALID_TRANSITION","Active product required");
+  const [owner]=await tx`SELECT m.account_id FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
+    WHERE m.org_id=${orgId} AND m.account_id=${actorId} AND m.is_owner AND NOT a.disabled FOR SHARE OF m,a`;
+  if(!owner) throw new WorkflowError("OWNER_REQUIRED","Current organization owner required");
+  const before=await readRepositoryContext(tx,orgId,productId);
+  if(before.version!==command.expectedVersion) throw new WorkflowError("STALE_VERSION","Reload binding before confirming");
+  if(!command.configuration && before.state==="NOT_CONFIGURED") throw new WorkflowError("INVALID_TRANSITION","No active binding to revoke");
+  const c=command.configuration;
+  const [row]=await tx<BindingRow[]>`INSERT INTO hub_repository_binding
+    (org_id,product_id,version,repository_owner,repository_name,allowed_branches,confirmed_by)
+    VALUES (${orgId},${productId},${before.version+1},${c?.owner??null},${c?.repository??null},
+      ${tx.array(c?[...c.allowedBranches]:[])}::text[],${actorId})
+    RETURNING version,repository_owner,repository_name,allowed_branches,confirmed_by,confirmed_at`;
+  const after=repositoryContext(row);
+  await tx`INSERT INTO hub_audit_event(org_id,product_id,actor_type,actor_id,action,target_type,target_id,before_digest,after_digest)
+    VALUES (${orgId},${productId},'USER',${actorId},${c?"repository.confirm":"repository.revoke"},
+      'repository_binding',${productId},${digest(before)},${digest(after)})`;
+  return after;
+}
