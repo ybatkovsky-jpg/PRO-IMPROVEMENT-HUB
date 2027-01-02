@@ -1105,6 +1105,11 @@ try {
     await panel.getByTestId("repository-binding-version").filter({hasText:"Версия: 6"}).waitFor();
     await panel.getByTestId("repository-binding-state").filter({hasText:"Не настроена"}).waitFor();
     assert.equal(await count(),6);
+    const [uiAuditCount]=await db`SELECT count(*)::int AS n FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action IN ('repository.confirm','repository.revoke')`;
+    assert.equal(uiAuditCount.n,6,"Every persisted UI/API binding version has an audit event");
+    const revokedUiPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package.repositoryContext;
+    assert.equal(revokedUiPackage.state,"NOT_CONFIGURED");
+    assert.equal(revokedUiPackage.version,6);
     // Disabled UI capability remains read-only. Only GET is mocked; no write guard is bypassed.
     const disabledFixture=(await (await page.request.get(endpoint)).json());
     await page.route(endpoint,route=>route.request().method()==="GET"?route.fulfill({status:200,json:{...disabledFixture,data:{...disabledFixture.data,managementEnabled:false}}}):route.continue());
@@ -1194,15 +1199,15 @@ try {
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
   // The workflow fixture already assigned worker as implementer on apiProduct.
-  assert.equal(await page.locator("select").inputValue(),"implementer");
-  await page.locator("select").selectOption("analyst");
+  assert.equal(await page.locator('select[name="role"]').inputValue(),"implementer");
+  await page.locator('select[name="role"]').selectOption("analyst");
   await click("Применить");
   await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.locator("select").selectOption("none");
+  await page.locator('select[name="role"]').selectOption("none");
   await click("Применить");
   await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
