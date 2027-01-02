@@ -661,3 +661,8 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 ### Remaining gates
 
 This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.
+
+
+## SP-03C pagination remediation — 2027-01-02
+
+PR #35 run 53251559812 on 9124aa5389bd693073727c61526597b75c659b3e failed at the 51-row tied-timestamp feedback assertion (50 observed). Suspected postgres.js timestamp parameter serialization truncates fractional microseconds. Bind cursor time as text then cast in PostgreSQL for feedback, requests and audit endpoints; preserve strict tuple ordering. Regression at e12b2680ad9551df2e838f943bf7ea3cdcc6954b forces non-millisecond precision and compares exact ordered IDs against the database. Root cause and remediation remain pending full exact-head CI. SP-03C OPEN; AUTH-01 Windows/PostgreSQL external PENDING; no main/production changes or owner gate bypass.
