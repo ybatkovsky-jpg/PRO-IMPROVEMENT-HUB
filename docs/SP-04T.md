@@ -1,0 +1,15 @@
+# SP-04T — offline atomic reservation journal and exact reconciliation
+Status: implementation candidate; exact-HEAD full CI and acceptance OPEN. Stacked exclusively from SP-04S accepted documentation HEAD 95265b1c58e3adc152c1cf746a428c3ba7cd5304 , full CI 53318515202 SUCCESS, verify job 165121561911.
+
+## Acceptance criteria
+
+- Use disposable loopback hub_test fixture schema only. One PostgreSQL conditional floor UPDATE plus receipt INSERT in the same SQL statement; no implicit source registration. Unique operation ID and source/sequence; a journal conflict must roll back floor advancement. No updates/deletes in adapter.
+- Derive receipt binding from authenticated byte snapshot: operation ID, source, tenant, key ID, sequence and SHA-256 of signed payload. Scoped verification and reservation preparation own the same candidate snapshot; bad signatures denied before database reservation. This binding is synthetic, not independently trusted provenance.
+- Two real independent DB sessions verify competing attempts before mutation; exactly one confirmed receipt and one loser, correct committed floor and independent second source. Verification is non-mutating.
+- Reconcile exact committed binding after client reconnect and discarded acknowledgement; exact match CONFIRMED, altered payload at same source/sequence or different sequence CONFLICT, missing receipt UNCONFIRMED, unavailable connection UNAVAILABLE. Every state explicitly reports target UNKNOWN; no automatic restore retry/claim.
+- Actual interrupted local transaction rolls back both floor and journal; exact fixture snapshot unchanged. Conflict on duplicate operation ID at higher sequence rolls back floor as well.
+- Three actual PostgreSQL tests and three SP-04T markers execute on exact HEAD, plus full unchanged SP-04I/J/K/L/M/N/O/P/Q/R/S regression including SP-04S mandatory real artifact harness. Audit/lint/typecheck/build/Chrome/database guards/restore/MFA green.
+
+## OPEN boundary
+
+A receipt proves only a reservation within the disposable SQL fixture; it does not prove target restore completion, actual ambiguous network commit, durability across server crash or backup rollback, independent provenance, immutable storage under arbitrary DB administrator access, or global transaction across sequence and target. Adapter is not integrated into SP-04S runtime or production orchestration. External trust anchor, external key custody and operational rotation, real trusted timestamp and distributed sequence service, real owner-controlled authorization source, durable scope policy-generation rollback detection, cross-service revocation races, actual trust service outage integration, global restore/sequence transactional coordination and operational recovery, production/runtime integration, security/owner/release gates, and AUTH-01 Windows/PostgreSQL evidence remain OPEN; SP-04L UNVERIFIED_SOURCE remains. Synthetic signing keys/policy/DB not provenance. No production data, migrations, deployment, merge or live provider.
