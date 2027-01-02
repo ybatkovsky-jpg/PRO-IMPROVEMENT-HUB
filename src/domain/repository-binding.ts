@@ -30,7 +30,7 @@ export function parseBindingCommand(value:unknown):BindingCommand|null {
     owner:c.owner.toLowerCase(),repository:c.repository.toLowerCase(),allowedBranches:[...branches].sort(),
   }};
 }
-export function syntheticRegistryEnabled(env:{HUB_REPOSITORY_REGISTRY_MODE?:string;DATABASE_URL?:string}=process.env):boolean {
+export function syntheticRegistryEnabled(env:{HUB_REPOSITORY_REGISTRY_MODE?:string;DATABASE_URL?:string}= {HUB_REPOSITORY_REGISTRY_MODE:process.env.HUB_REPOSITORY_REGISTRY_MODE,DATABASE_URL:process.env.DATABASE_URL}):boolean {
   if(env.HUB_REPOSITORY_REGISTRY_MODE!=="synthetic" || !env.DATABASE_URL) return false;
   try {
     const url=new URL(env.DATABASE_URL);
