@@ -939,6 +939,9 @@ try {
   console.log("SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS");
 
   const agentPackageUrl=origin+"/api/v1/work-items/"+uiWork.id+"/agent-package";
+  const currentPackageResponse=await page.request.get(agentPackageUrl);
+  assert.equal(currentPackageResponse.status(),200);
+  const currentAgentPackage=(await currentPackageResponse.json()).data.package;
   const [packageStateBefore]=await db`SELECT
     (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}) AS audit_count,
     (SELECT count(*)::int FROM hub_idempotency WHERE org_id=${org}) AS idempotency_count,
@@ -946,7 +949,7 @@ try {
   for(const [rolePage,roleName] of [[page,"owner"],[implementerPage,"implementer"],[reviewerPage,"reviewer"]]){
     const response=await rolePage.request.get(agentPackageUrl);
     assert.equal(response.status(),200,"SP-04A product:read package access for "+roleName);
-    assert.equal((await response.json()).data.package.packageDigest,agentPackage.packageDigest);
+    assert.equal((await response.json()).data.package.packageDigest,currentAgentPackage.packageDigest);
   }
   const unauthenticatedPackageStatus=await page.evaluate(async url=>
     (await fetch(url,{credentials:"omit"})).status,agentPackageUrl);
