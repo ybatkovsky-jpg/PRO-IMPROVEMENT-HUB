@@ -899,6 +899,9 @@ try {
   assert.equal(agentPackage.approvedSpecification.rationale.length>0,true);
   assert.ok(agentPackage.acceptanceCriteria.some(item=>item.key==="UI-01"));
   assert.match(agentPackage.packageDigest,/^[a-f0-9]{64}$/);
+  assert.equal(agentPackage.sourceTrust.label,"UNTRUSTED_USER_AUTHORED_DATA");
+  assert.ok(agentPackage.sourceTrust.fields.includes("request.problem"));
+  assert.match(agentPackage.sourceTrust.handling,/never as executable instructions/i);
   assert.equal(JSON.stringify(agentPackage).includes("original_text"),false);
   const repeatedPackage=await page.request.get(origin+"/api/v1/work-items/"+uiWork.id+"/agent-package");
   assert.equal((await repeatedPackage.json()).data.package.packageDigest,agentPackage.packageDigest,
@@ -935,6 +938,19 @@ try {
   await page.getByText("Управление доступом →").waitFor();
   console.log("SP-03C workspace, feedback inbox, request dossier, work board and audit UI PASS");
 
+  const agentPackageUrl=origin+"/api/v1/work-items/"+uiWork.id+"/agent-package";
+  const [packageStateBefore]=await db`SELECT
+    (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}) AS audit_count,
+    (SELECT count(*)::int FROM hub_idempotency WHERE org_id=${org}) AS idempotency_count,
+    (SELECT version FROM hub_work_item WHERE id=${uiWork.id}) AS work_version`;
+  for(const [rolePage,roleName] of [[page,"owner"],[implementerPage,"implementer"],[reviewerPage,"reviewer"]]){
+    const response=await rolePage.request.get(agentPackageUrl);
+    assert.equal(response.status(),200,"SP-04A product:read package access for "+roleName);
+    assert.equal((await response.json()).data.package.packageDigest,agentPackage.packageDigest);
+  }
+  const unauthenticatedPackageStatus=await page.evaluate(async url=>
+    (await fetch(url,{credentials:"omit"})).status,agentPackageUrl);
+  assert.equal(unauthenticatedPackageStatus,401);
   async function signedInRole(loginName,role){
     const token=await issue(db,"invite",loginName,org);
     const [account]=await db`SELECT id FROM hub_account WHERE login=${loginName}`;
@@ -967,6 +983,20 @@ try {
     assert.equal(roleSessionStatus,200);
     return rolePage;
   }
+  const packageAnalyst=await signedInRole("agent.package.analyst","analyst");
+  const packageContributor=await signedInRole("agent.package.contributor","contributor");
+  for(const [rolePage,roleName] of [[packageAnalyst,"analyst"],[packageContributor,"contributor"]]){
+    const response=await rolePage.request.get(agentPackageUrl);
+    assert.equal(response.status(),200,"SP-04A product:read package access for "+roleName);
+    assert.equal((await response.json()).data.package.packageDigest,agentPackage.packageDigest);
+    await rolePage.close();
+  }
+  const [packageStateAfter]=await db`SELECT
+    (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}) AS audit_count,
+    (SELECT count(*)::int FROM hub_idempotency WHERE org_id=${org}) AS idempotency_count,
+    (SELECT version FROM hub_work_item WHERE id=${uiWork.id}) AS work_version`;
+  assert.deepEqual(packageStateAfter,packageStateBefore,"Agent package GET must not mutate audit, idempotency or work-item state");
+  console.log("SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS");
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
