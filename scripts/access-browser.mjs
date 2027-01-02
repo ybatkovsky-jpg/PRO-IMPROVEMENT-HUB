@@ -884,6 +884,24 @@ try {
   ]);
   assert.equal(createdWork.status(),201,"SP-03C work item creation HTTP status");
   await page.getByText("SP-03C UI work item",{exact:true}).waitFor();
+  const [uiWork]=await db`SELECT id,requirement_version_id FROM hub_work_item WHERE request_id=${uiRequestId} AND title='SP-03C UI work item'`;
+  assert.ok(uiWork);
+  const packageResponse=await page.request.get(origin+"/api/v1/work-items/"+uiWork.id+"/agent-package");
+  assert.equal(packageResponse.status(),200,"Approved agent package HTTP status");
+  assert.match(packageResponse.headers()["cache-control"]??"",/no-store/);
+  const packageBody=await packageResponse.json();
+  const agentPackage=packageBody.data.package;
+  assert.equal(agentPackage.schemaVersion,"1.0");
+  assert.equal(agentPackage.identity.workItemId,uiWork.id);
+  assert.equal(agentPackage.identity.requirementVersionId,uiWork.requirement_version_id);
+  assert.equal(agentPackage.approvedSpecification.rationale.length>0,true);
+  assert.ok(agentPackage.acceptanceCriteria.some(item=>item.key==="UI-01"));
+  assert.match(agentPackage.packageDigest,/^[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(agentPackage).includes("original_text"),false);
+  const repeatedPackage=await page.request.get(origin+"/api/v1/work-items/"+uiWork.id+"/agent-package");
+  assert.equal((await repeatedPackage.json()).data.package.packageDigest,agentPackage.packageDigest,
+    "Identical approved task context must produce a stable package digest");
+  console.log("SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS");
   await page.getByRole("button",{name:"READY",exact:true}).click();
   await page.getByText("Задача READY",{exact:false}).waitFor();
   const sections=["Зависимости","Доказательства","Независимая проверка","Решения владельца"];
