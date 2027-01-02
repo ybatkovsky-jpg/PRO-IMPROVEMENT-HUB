@@ -157,7 +157,7 @@ export default function RequestDetailPage({params}:{params:Promise<{requestId:st
  {isOwner&&versions.length>0&&<form className="workspace-form" onSubmit={createWorkItem}>
   <div className="workspace-form-heading"><div><p className="eyebrow">WORK ITEM</p><h2>Создать рабочую задачу</h2></div></div>
   <label>Версия требований<select required value={selectedVersion} onChange={e=>setSelectedVersion(e.target.value)}><option value="">Выберите версию</option>{versions.map(v=><option key={v.id} value={v.id}>v{v.version} · {v.id.slice(0,8)}</option>)}</select></label>
-  <label>Исполнитель<select required value={selectedImplementer} onChange={e=>setSelectedImplementer(e.target.value)}><option value="">Выберите назначенного исполнителя</option>{implementers.map(u=><option key={u.id} value={u.id}>{u.login}</option>)}</select></label>
+  <label>Исполнитель<select aria-label="Исполнитель" required value={selectedImplementer} onChange={e=>setSelectedImplementer(e.target.value)}><option value="">Выберите назначенного исполнителя</option>{implementers.map(u=><option key={u.id} value={u.id}>{u.login}</option>)}</select></label>
   {!implementers.length&&<p className="workspace-state">Для этого продукта пока не назначен пользователь с ролью «Исполнитель».</p>}
   <label>Название задачи<input required minLength={2} maxLength={200} value={workTitle} onChange={e=>setWorkTitle(e.target.value)} placeholder="Название рабочей задачи"/></label>
   <label>Описание<textarea maxLength={6000} value={workDescription} onChange={e=>setWorkDescription(e.target.value)} placeholder="Ожидаемый результат и границы работы"/></label>
