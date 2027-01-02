@@ -43,7 +43,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-bindings"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-bindings","014-repository-lifecycle"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -1123,6 +1123,62 @@ try {
   }
 
 
+  // SP-04E: isolate lifecycle changes from the pre-existing workflow fixtures.
+  const [lifecycleProduct]=await db`INSERT INTO hub_product(org_id,id,name)
+    VALUES (${org},gen_random_uuid(),'SP-04E lifecycle fixture') RETURNING id`;
+  {
+    const product=lifecycleProduct.id, endpoint=origin+"/api/v1/products/"+product+"/repository";
+    const headers={Origin:origin,"Content-Type":"application/json"};
+    const config={owner:"lifecycle-fixture",repository:"synthetic",allowedBranches:["feature/lifecycle"]};
+    const confirm=(version,key)=>page.request.post(endpoint,{headers:{...headers,"Idempotency-Key":key},
+      data:{expectedVersion:version,confirm:true,configuration:config}});
+    const lifecycle=(action,actor=page)=>actor.request.post(origin+"/api/owner",{headers,data:{action,product}});
+    const snapshot=async()=>(await db`SELECT
+      (SELECT is_active FROM hub_product WHERE org_id=${org} AND id=${product}) AS active,
+      (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product}) AS versions,
+      (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${product} AND action IN ('repository.confirm','repository.revoke')) AS audits,
+      (SELECT count(*)::int FROM hub_owner_event WHERE org_id=${org} AND product_id=${product}) AS owner_events,
+      (SELECT count(*)::int FROM hub_grant WHERE org_id=${org} AND product_id=${product}) AS grants`)[0];
+    await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${implementerId},${org},${product},'implementer')`;
+    assert.equal((await confirm(0,"sp04e-confirm-initial-0001")).status(),201);
+    const before={active:true,versions:1,audits:1,owner_events:0,grants:1};
+    assert.deepEqual(await snapshot(),before);
+    await assert.rejects(db`UPDATE hub_product SET is_active=false WHERE org_id=${org} AND id=${product}`,error=>error.code==="23514");
+    assert.equal((await lifecycle("product_archive",implementerPage)).status(),403);
+    assert.deepEqual(await snapshot(),before);
+    // Force the last audit write to fail; earlier revocation and grant removal must roll back.
+    await db`REVOKE INSERT ON hub_owner_event FROM hub_ci_web`;
+    try { assert.equal((await lifecycle("product_archive")).status(),503); }
+    finally { await db`GRANT INSERT ON hub_owner_event TO hub_ci_web`; }
+    assert.deepEqual(await snapshot(),before);
+    assert.equal((await lifecycle("product_archive")).status(),200);
+    assert.deepEqual(await snapshot(),{active:false,versions:2,audits:2,owner_events:1,grants:0});
+    assert.equal((await page.request.get(endpoint)).status(),409);
+    assert.equal((await confirm(2,"sp04e-inactive-confirm-0001")).status(),409);
+    assert.equal((await lifecycle("product_activate")).status(),200);
+    const restored=await page.request.get(endpoint);
+    assert.equal(restored.status(),200);
+    const binding=(await restored.json()).data.binding;
+    assert.equal(binding.state,"NOT_CONFIGURED");
+    assert.equal(binding.version,2);
+    assert.equal(binding.repositoryUrl,null);
+    assert.deepEqual(binding.allowedBranches,[]);
+    assert.equal(binding.liveAccess,false);
+    assert.equal(binding.executionAuthorized,false);
+    assert.deepEqual(await snapshot(),{active:true,versions:2,audits:2,owner_events:2,grants:0});
+    assert.equal((await confirm(1,"sp04e-stale-confirm-0001")).status(),409);
+    // An idempotent historical receipt is not a new confirmation or current state.
+    assert.equal((await confirm(0,"sp04e-confirm-initial-0001")).status(),201);
+    assert.deepEqual((await (await page.request.get(endpoint)).json()).data.binding,binding);
+    assert.equal((await confirm(2,"sp04e-fresh-confirm-0001")).status(),201);
+    assert.equal((await lifecycle("product_archive")).status(),200);
+    assert.deepEqual(await snapshot(),{active:false,versions:4,audits:4,owner_events:3,grants:0});
+    const rows=await db`SELECT version,repository_owner,confirmed_by FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product} ORDER BY version`;
+    assert.deepEqual(rows.map(row=>[row.version,row.repository_owner,row.confirmed_by]),
+      [[1,"lifecycle-fixture",ownerId],[2,null,ownerId],[3,"lifecycle-fixture",ownerId],[4,null,ownerId]]);
+    console.log("SP-04E lifecycle owner denial, SQL guard, atomic rollback, archive revoke, restore without resurrection, stale and fresh confirmation PASS");
+  }
+
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);
@@ -1245,7 +1301,9 @@ try {
   assert.equal(history.filter(row => row.source === "operator").length,Number(operatorEventCount.total));
   // Six synthetic role-invite fixtures (including SP-04A analyst/contributor) add six operator events to the three baseline events.
   assert.equal(Number(operatorEventCount.total),9);
-  assert.equal(history.filter(row => row.source === "owner").length,3);
+  assert.equal(history.filter(row => row.source === "owner" && row.product_id !== lifecycleProduct.id).length,3);
+  assert.equal(history.filter(row => row.source === "owner" && row.product_id === lifecycleProduct.id).length,3);
+  assert.equal(history.filter(row => row.source === "owner").length,6);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
   assert.equal((await db`SELECT 1 FROM hub_request_window WHERE route='access' AND denied>0`).length>0,true);

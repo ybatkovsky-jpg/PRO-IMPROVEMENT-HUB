@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import type { Sql } from "postgres";
+import { confirmRepositoryBinding, readRepositoryContext, syntheticRegistryEnabled } from "../domain/repository-binding";
 
 const id = (v: unknown): v is string => typeof v === "string" &&
   /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
@@ -91,6 +92,14 @@ export async function ownerPanel(db: Sql, sid: string, command?: Record<string, 
         } else {
           const active = action === "product_activate";
           if (old.is_active === active) return null;
+          // Product row is locked: archive and binding revocation share one transaction.
+          const binding = await readRepositoryContext(tx,org,product);
+          if (binding.state === "OWNER_CONFIRMED") {
+            // Never resurrect a legacy archived binding or bypass the synthetic registry gate.
+            if (active || !syntheticRegistryEnabled()) return null;
+            await confirmRepositoryBinding(tx,{orgId:org,productId:product,actorId:actor.account_id},
+              {expectedVersion:binding.version,configuration:null});
+          }
           await tx`UPDATE hub_product SET is_active=${active},updated_at=clock_timestamp()
             WHERE org_id=${org} AND id=${product}`;
           if (!active) await tx`DELETE FROM hub_grant WHERE org_id=${org} AND product_id=${product}`;
