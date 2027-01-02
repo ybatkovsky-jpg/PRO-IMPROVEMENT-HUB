@@ -42,3 +42,16 @@ GitHub issue/branch/PR creation, remote agent execution, model/provider selectio
 
 ## Release boundaries
 Synthetic disposable DB and isolated HTTPS proxy only. Independent security review, real public perimeter, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational approval remain external gates. AUTH-01 Windows/PostgreSQL local acceptance remains external PENDING.
+
+
+## Design decisions resolved for v1
+
+1. **On-demand export, not persisted snapshots.** GET builds a point-in-time response from immutable requirement/criteria/provenance records and current work-item state. The Hub stores no package row, lifecycle, retention record or revocation state. The SHA-256 digest is the content identifier; later source-state changes may produce a different digest. This avoids adding a persistence/audit subsystem before owner approval.
+2. **Read permissions follow the existing product dossier.** Any authenticated product member with `product:read` may retrieve the package; no new role or caller-supplied assignee check is invented. Cross-organization and cross-product reads remain denied by existing scoped lookup and authorization.
+3. **No package lifecycle in v1.** There is no create/revoke/consume/expire command. Generation is read-only and does not change request/work-item state.
+4. **Repository identity is never inferred.** No repository profile/configuration source is currently approved. The package returns `repositoryContext.state=NOT_CONFIGURED` with null URL/default branch; execution must stop for owner-provided repository configuration rather than guess.
+5. **Canonical representation.** JSON object keys are sorted recursively; arrays use explicit SQL ordering; timestamps are normalized to ISO strings. Digest covers the complete stable payload, excluding only volatile `generatedAt` and the digest field itself.
+6. **No Hub-side retention.** Consumers may retain the returned JSON under their own controls, but the Hub does not claim that it can later reproduce an old snapshot unless the source records and work-item state are unchanged.
+7. **No generation audit event.** The route is a read-only GET and writes no database state. Access remains within existing authenticated request/access logging. Adding durable package issuance events would require a separately reviewed write contract.
+
+These decisions narrow the initial implementation to a deterministic read-only export. Persisted immutable packages, role-specific assignment rules, repository registration, revocation and GitHub traceability are explicitly deferred.
