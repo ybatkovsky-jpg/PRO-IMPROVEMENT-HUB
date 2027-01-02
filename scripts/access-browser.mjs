@@ -27,7 +27,7 @@ const runtime = new URL(url);
 runtime.username = "hub_ci_web";
 runtime.password = "disposable";
 Object.assign(process.env, {
-  HUB_REPOSITORY_REGISTRY_MODE:"synthetic", HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
+  HUB_REPOSITORY_REGISTRY_MODE:"synthetic", HUB_TEST_REPOSITORY_RECEIPT_TTL_SECONDS:"1", HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
   HUB_MFA_KEY: randomBytes(32).toString("hex"), HUB_PROXY_SOURCE_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
@@ -1026,32 +1026,29 @@ try {
   assert.equal(binding.liveAccess,false);
   assert.equal(binding.executionAuthorized,false);
   assert.deepEqual((await (await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders})).json()).data.binding,binding);
-  // SP-04K: durable mapping survives generic receipt expiry and permanently blocks key reuse.
-  const expireBindingReceipt=async()=>db\`UPDATE hub_idempotency SET expires_at=now()-interval '1 second'
-    WHERE org_id=${org} AND actor_id=${ownerId} AND idempotency_key=${bindingHeaders["Idempotency-Key"]}
-      AND operation='repository.confirm'\`;
-  await expireBindingReceipt();
+  // SP-04K: durable mapping survives natural expiry of a 1-second synthetic receipt.
+  await new Promise(resolve=>setTimeout(resolve,1150));
   const expiredReplay=await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders});
   assert.equal(expiredReplay.status(),201);
   assert.deepEqual((await expiredReplay.json()).data.binding,binding);
-  const [durableCounts]=await db\`SELECT
+  const [durableCounts]=await db`SELECT
     (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${apiProduct.id}) AS versions,
     (SELECT count(*)::int FROM hub_repository_event_request WHERE org_id=${org} AND product_id=${apiProduct.id}) AS mappings,
     (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}
-      AND action IN ('repository.confirm','repository.revoke')) AS audits\`;
+      AND action IN ('repository.confirm','repository.revoke')) AS audits`;
   assert.deepEqual(durableCounts,{versions:1,mappings:1,audits:1});
-  await expireBindingReceipt();
-  const payloadConflict=await page.request.post(bindingUrl,{data:{...bindingBody,configuration:{...bindingBody.configuration,allowedBranches:["feature/changed"]}},headers:bindingHeaders});
+  await new Promise(resolve=>setTimeout(resolve,1150));
+  const payloadConflict=await page.request.post(bindingUrl,{data:{...bindingBody,configuration:{...bindingBody.configuration,allowedBranches:['feature/changed']}},headers:bindingHeaders});
   assert.equal(payloadConflict.status(),409);
-  const [secondBindingProduct]=await db\`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Cross-product replay fixture') RETURNING id\`;
-  const crossProduct=await page.request.post(origin+"/api/v1/products/"+secondBindingProduct.id+"/repository",{
+  const [secondBindingProduct]=await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Cross-product replay fixture') RETURNING id`;
+  const crossProduct=await page.request.post(origin+'/api/v1/products/'+secondBindingProduct.id+'/repository',{
     data:{...bindingBody,expectedVersion:0},headers:bindingHeaders});
   assert.equal(crossProduct.status(),409);
-  assert.equal((await db\`SELECT count(*)::int AS n FROM hub_repository_binding WHERE org_id=${org}\`)[0].n,1);
-  assert.equal((await db\`SELECT count(*)::int AS n FROM hub_repository_event_request WHERE org_id=${org}\`)[0].n,1);
-  await assert.rejects(db\`UPDATE hub_repository_event_request SET request_sha256=${"0".repeat(64)} WHERE org_id=${org}\`,e=>e.code==="42501");
-  await assert.rejects(db\`DELETE FROM hub_repository_event_request WHERE org_id=${org}\`,e=>e.code==="42501");
-  await assert.rejects(db\`TRUNCATE hub_repository_event_request\`,e=>e.code==="42501");
+  assert.equal(Number((await db`SELECT count(*)::int AS n FROM hub_repository_binding WHERE org_id=${org}`)[0].n),1);
+  assert.equal(Number((await db`SELECT count(*)::int AS n FROM hub_repository_event_request WHERE org_id=${org}`)[0].n),1);
+  await assert.rejects(db`UPDATE hub_repository_event_request SET request_sha256=${'0'.repeat(64)} WHERE org_id=${org}`,e=>e.code==='42501');
+  await assert.rejects(db`DELETE FROM hub_repository_event_request WHERE org_id=${org}`,e=>e.code==='42501');
+  await assert.rejects(db`TRUNCATE hub_repository_event_request`,e=>e.code==='42501');
   const boundPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package;
   assert.deepEqual(boundPackage.repositoryContext,binding);
   assert.notEqual(boundPackage.packageDigest,currentAgentPackage.packageDigest);
