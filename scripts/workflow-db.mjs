@@ -118,7 +118,9 @@ try {
     VALUES (${org},${product},'USER',${owner.id},'request.close','request',${request.id},${hash('closed')}) RETURNING id`;
   await denied(db`UPDATE hub_audit_event SET reason='tampered' WHERE id=${audit.id}`);
   await denied(db`DELETE FROM hub_audit_event WHERE id=${audit.id}`);
-  await denied(db`TRUNCATE hub_audit_event`);
+  // Durable repository-event lineage references audit events: PostgreSQL blocks
+  // parent TRUNCATE with 0A000 before append-only triggers can run.
+  await assert.rejects(db`TRUNCATE hub_audit_event`,error=>error.code==="0A000");
 
   const [idem] = await db`INSERT INTO hub_idempotency(org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,expires_at)
     VALUES (${org},${owner.id},'workflow-idempotency-0001','request.create',${hash('payload')},201,'{"ok":true}'::jsonb,now()+interval '1 hour') RETURNING id`;

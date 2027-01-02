@@ -27,7 +27,7 @@ const runtime = new URL(url);
 runtime.username = "hub_ci_web";
 runtime.password = "disposable";
 Object.assign(process.env, {
-  HUB_REPOSITORY_REGISTRY_MODE:"synthetic", HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
+  HUB_REPOSITORY_REGISTRY_MODE:"synthetic", HUB_TEST_REPOSITORY_RECEIPT_TTL_SECONDS:"1", HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
   HUB_MFA_KEY: randomBytes(32).toString("hex"), HUB_PROXY_SOURCE_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
@@ -36,6 +36,14 @@ const login = "tester";
 let org, restoreCredentials;
 const dir = process.env.RUNNER_TEMP;
 let browser, server, upstreamServer, cleanupDb;
+async function freshCodeAfterAcceptedStep(otp,accountLogin) {
+  const [account]=await db`SELECT last_totp_step FROM hub_account WHERE login=${accountLogin}`;
+  if(!account) throw Error("MFA account fixture missing");
+  const nextStep=Math.max(Math.floor(Date.now()/30000)+1,Number(account.last_totp_step??-1)+1);
+  const target=nextStep*30000+1500;
+  if(target>Date.now()) await new Promise(resolve=>setTimeout(resolve,target-Date.now()));
+  return otp.generate();
+}
 async function freshCode(otp) {
   const ms = Date.now() % 30000;
   if (ms > 25000) await new Promise(resolve => setTimeout(resolve, 30100 - ms));
@@ -43,7 +51,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-bindings","014-repository-lifecycle","015-repository-binding-idempotency"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-bindings","014-repository-lifecycle","015-repository-binding-idempotency","016-repository-event-request-lineage"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -1026,6 +1034,29 @@ try {
   assert.equal(binding.liveAccess,false);
   assert.equal(binding.executionAuthorized,false);
   assert.deepEqual((await (await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders})).json()).data.binding,binding);
+  // SP-04K: durable mapping survives natural expiry of a 1-second synthetic receipt.
+  await new Promise(resolve=>setTimeout(resolve,1150));
+  const expiredReplay=await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders});
+  assert.equal(expiredReplay.status(),201);
+  assert.deepEqual((await expiredReplay.json()).data.binding,binding);
+  const [durableCounts]=await db`SELECT
+    (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${apiProduct.id}) AS versions,
+    (SELECT count(*)::int FROM hub_repository_event_request WHERE org_id=${org} AND product_id=${apiProduct.id}) AS mappings,
+    (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}
+      AND action IN ('repository.confirm','repository.revoke')) AS audits`;
+  assert.deepEqual(durableCounts,{versions:1,mappings:1,audits:1});
+  await new Promise(resolve=>setTimeout(resolve,1150));
+  const payloadConflict=await page.request.post(bindingUrl,{data:{...bindingBody,configuration:{...bindingBody.configuration,allowedBranches:['feature/changed']}},headers:bindingHeaders});
+  assert.equal(payloadConflict.status(),409);
+  const [secondBindingProduct]=await db`INSERT INTO hub_product(org_id,id,name) VALUES (${org},gen_random_uuid(),'Cross-product replay fixture') RETURNING id`;
+  const crossProduct=await page.request.post(origin+'/api/v1/products/'+secondBindingProduct.id+'/repository',{
+    data:{...bindingBody,expectedVersion:0},headers:bindingHeaders});
+  assert.equal(crossProduct.status(),409);
+  assert.equal(Number((await db`SELECT count(*)::int AS n FROM hub_repository_binding WHERE org_id=${org}`)[0].n),1);
+  assert.equal(Number((await db`SELECT count(*)::int AS n FROM hub_repository_event_request WHERE org_id=${org}`)[0].n),1);
+  await assert.rejects(db`UPDATE hub_repository_event_request SET request_sha256=${'0'.repeat(64)} WHERE org_id=${org}`,e=>e.code==='42501');
+  await assert.rejects(db`DELETE FROM hub_repository_event_request WHERE org_id=${org}`,e=>e.code==='42501');
+  await assert.rejects(db`TRUNCATE hub_repository_event_request`,e=>e.code==='42501');
   const boundPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package;
   assert.deepEqual(boundPackage.repositoryContext,binding);
   assert.notEqual(boundPackage.packageDigest,currentAgentPackage.packageDigest);
@@ -1155,7 +1186,7 @@ try {
     await historyOwnerPage.locator('input[name="login"]').fill(login);
     await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
     const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
-    await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
+    await historyOwnerPage.locator('input[name="code"]').fill(await freshCodeAfterAcceptedStep(historyOwnerOtp,login));
     await historyOwnerPage.getByRole("button",{name:"Войти",exact:true}).click();
     await historyOwnerPage.waitForTimeout(150);
     const ownerLoginStatus=await historyOwnerPage.evaluate(async()=>(await fetch("/api/session")).status);
@@ -1394,17 +1425,22 @@ try {
   page.on("dialog", dialog => dialog.accept());
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
-  // The workflow fixture already assigned worker as implementer on apiProduct.
-  assert.equal(await page.locator('select[name="role"]').inputValue(),"implementer");
-  await page.locator('select[name="role"]').selectOption("analyst");
-  await click("Применить");
+  // Scope role changes to the exact apiProduct row; SP-04K adds a second
+  // product in this organization, so a page-global role selector is ambiguous.
+  const furnitureRow = page.locator("form.admin-row").filter({hasText:"Мебель"});
+  const furnitureRole = furnitureRow.locator('select[name="role"]');
+  assert.equal(await furnitureRow.count(),1,"The Мебель/apiProduct role row must be unique");
+  assert.equal(await furnitureRole.count(),1,"The Мебель/apiProduct role selector must be unique");
+  assert.equal(await furnitureRole.inputValue(),"implementer","worker must start as implementer on Мебель");
+  await furnitureRole.selectOption("analyst");
+  await furnitureRow.getByRole("button",{name:"Применить",exact:true}).click();
   await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.locator('select[name="role"]').selectOption("none");
-  await click("Применить");
+  await furnitureRole.selectOption("none");
+  await furnitureRow.getByRole("button",{name:"Применить",exact:true}).click();
   await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);

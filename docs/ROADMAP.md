@@ -220,3 +220,28 @@ PR #50 exact documentation HEAD `38d7ffde3636bc0d313e732069a4649715bf8773`, [CI 
 PR #51 is the sole Draft and remains unmerged. Restore integrity is relative to the source snapshot, not an external trust anchor; DB default event UUID and API replay key/24h receipt remain distinct. Independent security review, owner approval, AUTH-01 external Windows/PostgreSQL evidence and release/operational gates OPEN/PENDING. No production writes, live provider, export, purge, agent execution, merge or deployment. Details: docs/SP-04J.md.
 
 **Next SP-04K:** offline durable repository-event request-key linkage and replay boundary beyond receipt TTL; separate Draft on accepted SP-04J. Define legacy treatment and fail-closed key conflicts, preserve owner/tenant and append-only invariants; no live use or schema speculation.
+
+
+### SP-04J — final documentation CI closure (2027-01-02)
+
+Exact documentation HEAD `49ae7b9f7750b6eedca780401028372fc8d7d39e`, [full CI 53284738283 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53284738283), verify job 165015394533. All 159 unit tests, three SP-04J markers, 27 full-table restore comparisons, restored MFA and 3 workflow integration tests passed again. Implementation `56bfd2dabd4bc8f71984c0b8dd6aa9b1a65bbf93` / CI 53284116414 SUCCESS. PR #51 sole authoritative Draft, unmerged; engineering acceptance conditions and owner/external gates unchanged.
+
+### SP-04K — durable event-to-request key linkage (offline; started)
+
+Single stacked Draft on SP-04J. Contract and initial pure key derivation in `docs/SP-04K.md`, `src/domain/repository-event-key.ts` and its unit tests. No runtime wiring, migration, live provider, production writes, export, purge or execution. Initial local Node smoke passed; full exact-head CI and disposable PostgreSQL implementation acceptance pending.
+
+
+### SP-04K — verified API/persistence semantics checkpoint (2027-01-02)
+
+PR #52 exact starting HEAD 20f1d85 had full CI 53285457755 SUCCESS, but this was only the pure key-derivation candidate and does not constitute SP-04K implementation acceptance. Direct source inspection established the actual route → executeIdempotent → confirmRepositoryBinding → hub_repository_binding + hub_audit_event lineage. Generic receipt namespace is (org_id,actor_id,idempotency_key,operation), payload digest includes productId, operation is repository.confirm for both confirm/revoke, and receipt expires after 24h; expired receipts are deleted and the callback runs again. Migration 015 adds a separate random UUID unique only per org/product, not linked to the caller key. Therefore current behavior permits a second append after receipt expiry and cannot prove request-to-event lineage. Existing owner/MFA, active product, sequential version, audit digest and append-only triggers remain mandatory.
+
+SP-04K semantics and test matrix are recorded in docs/SP-04K.md: preserve the existing namespace; add a separate append-only durable mapping with the same namespace dimensions and product/payload/event response lineage; replay identical payload without mutation after TTL; conflict on payload/product mismatch; legacy rows and expired receipts without mapping remain LEGACY_UNKNOWN and fail closed (no inferred provenance). Actor remains a namespace dimension and current owner/MFA checks remain required. No runtime/schema change has yet been made. Acceptance items for durable route integration, disposable PostgreSQL TTL/concurrency/rollback/restore and exact-head CI remain OPEN. PR #52 stays the sole Draft and unmerged. Main/production and owner gates unchanged.
+
+
+### SP-04K — durable repository event/request-key linkage ACCEPTED WITH CONDITIONS (2027-01-02)
+
+Implementation exact HEAD `bcc10d86d2c673432947e2f36d95220f40b48578`; full CI [53299837812 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53299837812), verify job `165062965446`. Dependency audit, lint, typecheck, unit tests, production build and the complete Chrome/disposable-PostgreSQL/cross-cluster-restore/fresh-MFA job all succeeded. Evidence includes restored `hub_repository_event_request` table parity, SP-04J rollback/replay and SQL-fault/concurrency markers, restored audit/history/receipt tables, owner-only fresh MFA, demotion/logout, and all prior SP-04I/J regression checks. PostgreSQL append-only trigger checks remain active; parent-table TRUNCATE checks explicitly assert FK SQLSTATE `0A000` without widening the shared denial oracle.
+
+SP-04K durable request-to-event mapping, route/persistence linkage, TTL replay/conflict behavior, cross-product collision handling, legacy unknown fail-closed handling, rollback/concurrency and restore parity are accepted on the disposable offline test boundary. No production writes, live provider, export, purge or agent execution. PR #52 is the sole Draft and remains unmerged.
+
+Conditions/OPEN: independent security review; owner approval; external AUTH-01 Windows/PostgreSQL evidence; separate operational/release gates; review of restore evidence against an independently trusted backup anchor. Acceptance does not authorize merge, deployment, live GitHub access or owner-gate bypass. Main and production unchanged.

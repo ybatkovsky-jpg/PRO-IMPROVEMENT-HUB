@@ -18,7 +18,7 @@ try{
  await denied(append(2,key));
  await denied(db`UPDATE hub_repository_binding SET confirmed_by=${worker.id} WHERE org_id=${org} AND product_id=${product}`);
  await denied(db`DELETE FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product}`);
- await denied(db`TRUNCATE hub_repository_binding`);
+ // The new durable-lineage FK independently prevents truncating binding history (PostgreSQL 0A000).\n await assert.rejects(db`TRUNCATE hub_repository_binding`,e=>e.code==="0A000");\n // The lineage table itself remains protected by its append-only statement trigger.\n await denied(db`TRUNCATE hub_repository_event_request`);
  await denied(append(2,randomUUID(),otherOwner.id,org,product));
  await denied(append(1,randomUUID(),owner.id,org,otherProduct));
  const outcomes=await Promise.allSettled([append(2,randomUUID()),append(2,randomUUID())]);

@@ -375,9 +375,12 @@ export async function recordOwnerDecision(db:Sql,input: Parameters<typeof record
 }
 
 export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql,input:ActorScope & {
-  idempotencyKey:string; operation:string; payload:unknown;
-},run:(tx:Sql)=>Promise<{status:number;body:T}>) {
+  idempotencyKey:string; operation:string; payload:unknown; receiptTtlSeconds?:number;
+},run:(tx:Sql,context:{expiredReceipt:boolean})=>Promise<{status:number;body:T}>) {
   const requestSha=digest(input.payload);
+  const receiptTtlSeconds=input.receiptTtlSeconds??86400;
+  if(!Number.isInteger(receiptTtlSeconds)||receiptTtlSeconds<1||receiptTtlSeconds>86400)
+    throw new RangeError("Invalid idempotency receipt TTL");
   const lockKey=[input.orgId,input.actorId,input.idempotencyKey,input.operation].join(":");
   return db.begin(async tx=>{
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
@@ -386,17 +389,17 @@ export async function executeIdempotent<T extends Record<string,unknown>>(db:Sql
     const [existing]=await tx`SELECT id,request_sha256,response_status,response_body,expires_at FROM hub_idempotency
       WHERE org_id=${input.orgId} AND actor_id=${input.actorId}
         AND idempotency_key=${input.idempotencyKey} AND operation=${input.operation}`;
-    if(existing && new Date(existing.expires_at).getTime() <= Date.now()) {
-      await tx`DELETE FROM hub_idempotency WHERE id=${existing.id}`;
-    } else if(existing) {
+    const expiredReceipt=!!existing && new Date(existing.expires_at).getTime() <= Date.now();
+    if(existing && !expiredReceipt) {
       if(existing.request_sha256!==requestSha) throw new WorkflowError("IDEMPOTENCY_CONFLICT","Idempotency key was already used with a different payload");
       return {status:Number(existing.response_status),body:existing.response_body as T,replayed:true};
     }
-    const result=await run(tx);
+    const result=await run(tx,{expiredReceipt});
+    if(existing && expiredReceipt) await tx`DELETE FROM hub_idempotency WHERE id=${existing.id}`;
     await tx`INSERT INTO hub_idempotency(
       org_id,actor_id,idempotency_key,operation,request_sha256,response_status,response_body,expires_at
     ) VALUES (${input.orgId},${input.actorId},${input.idempotencyKey},${input.operation},
-      ${requestSha},${result.status},${tx.json(toJsonValue(result.body))}::jsonb,now()+interval '24 hours')`;
+      ${requestSha},${result.status},${tx.json(toJsonValue(result.body))}::jsonb,now()+(${receiptTtlSeconds} * interval '1 second'))`;
     return {...result,replayed:false};
   });
 }

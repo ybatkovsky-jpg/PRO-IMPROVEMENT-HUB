@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { parseBindingCommand, readRepositoryContext, confirmRepositoryBinding, syntheticRegistryEnabled } from "@/domain/repository-binding";
+import { parseBindingCommand, readRepositoryContext, executeRepositoryBindingCommand, syntheticRegistryEnabled } from "@/domain/repository-binding";
 import { WorkflowError } from "@/domain/workflow";
 import { executeIdempotent } from "@/domain/workflow-service";
 import { apiError,apiSuccess,authenticateApi,authorizeProduct,invalidInput,mutationHeadersAllowed,readApiBody } from "@/security/api";
@@ -34,11 +34,10 @@ export function POST(request:NextRequest,context:Context) {
       return invalidInput(auth.value,"Explicit confirmation, exact binding, expected version and valid idempotency key required");
     const scope={orgId:auth.value.principal.organizationId,productId,actorId:auth.value.principal.userId};
     try {
+      const payload={productId,...command};
+      const syntheticReceiptTtl=syntheticRegistryEnabled() && process.env.HUB_TEST_REPOSITORY_RECEIPT_TTL_SECONDS==="1" ? 1 : undefined;
       const result=await executeIdempotent(auth.value.db,{...scope,idempotencyKey:key,operation:"repository.confirm",
-        payload:{productId,...command}},async tx=>{
-        const binding=await confirmRepositoryBinding(tx,scope,command);
-        return {status:201,body:{binding}};
-      });
+        payload,receiptTtlSeconds:syntheticReceiptTtl},(tx,receipt)=>executeRepositoryBindingCommand(tx,scope,command,key,payload,receipt.expiredReceipt));
       return apiSuccess(auth.value,result.status,result.body);
     } catch(error) {
       if(error instanceof WorkflowError) return apiError(auth.value.requestId,error.code==="OWNER_REQUIRED"?403:409,error.code,error.message);
