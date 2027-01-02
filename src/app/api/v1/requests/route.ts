@@ -29,7 +29,7 @@ export async function GET(request:NextRequest) {
       priority,status,version,created_by,created_at,updated_at
       FROM hub_improvement_request WHERE org_id=${auth.value.principal.organizationId}
         AND product_id=${access.value.productId}
-      AND (${after?.time??null}::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::timestamptz,${after?.id??null}::uuid))
+      AND (${after?.time??null}::text::timestamptz IS NULL OR (created_at,id) < (${after?.time??null}::text::timestamptz,${after?.id??null}::uuid))
       ORDER BY created_at DESC,id DESC LIMIT 101`;
     return apiSuccess(auth.value,200,recordPage(items,100));
   } catch {
