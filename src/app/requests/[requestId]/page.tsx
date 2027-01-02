@@ -144,8 +144,8 @@ function DependencyForm({work,works,onCreated}:{work:WorkItem;works:WorkItem[];o
  </form>;
 }
 
-function Records({title,empty,works,path,request}:{
- title:string;empty:string;works:WorkItem[];request?:RequestItem;
+function Records({title,empty,works,path,request,isOwner}:{
+ title:string;empty:string;works:WorkItem[];request?:RequestItem;isOwner:boolean;
  path:"dependencies"|"evidence"|"reviews"|"owner-decisions";
 }){
  const [result,setResult]=useState<Result>();
