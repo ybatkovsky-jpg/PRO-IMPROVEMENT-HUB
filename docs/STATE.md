@@ -661,3 +661,63 @@ SP-02M CI #102: multiprocess quota (300 attempts, exact 180×401/120×429), inva
 ### Remaining gates
 
 This is synthetic concurrency verification, not production load/DDoS testing. Independent external security review, real public perimeter/WAF/DDoS controls, hosting/data region, key custody, encrypted off-site backup/RPO/RTO and DBA-approved retention remain separate release gates.
+
+
+## SP-04A — agent work-package snapshot (2027-01-02)
+
+- Draft branch `feature/sp04a-agent-work-packages`, based on main `aaa744e9e678034652bfe430b62d1500b77dc595`; independent of unmerged PR #38.
+- Added read-only `GET /api/v1/work-items/:workItemId/agent-package`. It requires a verified session and product-scoped `product:read`, binds the exact work item's immutable requirement version, and refuses package generation unless that exact version has an approval row.
+- Package v1 includes task/request identity and context, approved specification/hash, pinned acceptance criteria, predecessor/successor dependency direction, feedback link provenance, explicit execution constraints, unresolved inputs and a canonical SHA-256 digest. It does not expose original feedback text, credentials, cookies, signing keys or audit payloads; response is private/no-store.
+- Browser acceptance added for HTTP 200, no-store, exact work-item/requirement binding, criterion inclusion, absence of raw feedback field and stable digest across repeated reads. Full CI pending.
+- Specification: `docs/SP-04A-AGENT-WORK-PACKAGE.md`. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
+
+
+### SP-04A — first implementation acceptance candidate
+
+- Draft PR #40 / branch `feature/sp04a-agent-work-packages`, base main `aaa744e9e678034652bfe430b62d1500b77dc595`.
+- Initial implementation candidate `86877a7edf9eebf5e15130ecd8d2d190435179bf`; full CI [53256000408](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53256000408) SUCCESS on exact SHA.
+- Verified-session GET endpoint, exact approved requirement-version binding, criteria pinning, dependency direction, feedback provenance, execution constraints, canonical digest and no-store response passed Chrome/PostgreSQL/restore/fresh MFA. Browser marker: `SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS`.
+- Design decision: on-demand read-only export, no persisted snapshot/lifecycle/retention; all product members with `product:read` may read; repository URL/default branch are explicitly `NOT_CONFIGURED` unless later owner-approved configuration exists. Decisions and refinements in `docs/SP-04A-AGENT-WORK-PACKAGE.md`.
+- Follow-up refinement adds explicit repositoryContext and browser assertions; new exact-head CI pending. No agent invocation, GitHub writes, merge, deployment, production access or owner-gate bypass.
+
+
+### SP-04A — refined exact-head acceptance
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand package export only.**
+
+- Refined candidate: `66aefb7ca0a30910f185c50b4d74c5ad5d68e3b3`; full verify run [53256516954](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53256516954) SUCCESS on exact HEAD.
+- Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all PASS. Browser marker `SP-04A approved requirement agent package, criteria pinning, no-store and stable digest PASS`; explicit `repositoryContext.state=NOT_CONFIGURED` and null repository/default branch asserted. All 27 persisted hub tables restored; restored-cluster HTTPS MFA login/demotion/logout PASS.
+- Initial implementation candidate `86877a7edf9eebf5e15130ecd8d2d190435179bf` also passed full CI `53256000408`; refinement added explicit unconfigured repository state and resolved v1 design decisions without broadening permissions or introducing writes.
+- Contract decisions: on-demand read-only export, no persisted snapshot/lifecycle/retention; all authenticated product members with `product:read` may read; exact approved requirement version required; canonical digest excludes only generatedAt and itself; repository identity is never inferred; no generation audit write.
+- PR #40 remains Draft, unmerged. No agent execution, GitHub writes, main/production changes, deploy or pilot.
+- External security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational gates remain OPEN. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+
+- CI `53257142517` on `620e911` failed only in the added role-matrix assertion: the test compared later role reads to the first package digest captured before the work item transitioned from TODO to READY. The package correctly includes current work-item status/version, so the digest correctly changed. The harness now captures a fresh baseline after the transition and compares all role reads to that current snapshot; no product checks or assertions are weakened. Full exact-head CI rerun required.
+
+- CI `53258006413` on `d52b479` passed SP-04A role/trust-boundary marker, but the existing operator-history fixture count then failed: six role-invite fixtures now create six operator events, plus three baseline events (actual 9; old assertion expected 7). The exact expected count/comment are updated to 9 in `13989ca`; no runtime security checks were weakened. Full exact-head CI rerun required.
+
+
+### SP-04A — final role/trust-boundary acceptance
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand package export for the synthetic product workflow.**
+
+- Exact candidate HEAD `8a6c063999581d5f88a27e16c3e03296b08731e1`; full verify run [53258588213](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53258588213) SUCCESS.
+- Dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/restore/fresh MFA all PASS.
+- Browser markers PASS: approved requirement and criteria pinning; no-store; stable digest; repository `NOT_CONFIGURED`; product-read role matrix for owner, analyst, implementer, reviewer and contributor; unauthenticated 401; no-write audit/idempotency/work-item assertion; explicit untrusted user-authored data boundary. Marker: `SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS`.
+- All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS.
+- Two browser test corrections are documented above: digest comparison now uses a fresh baseline after the work-item state transition; operator history exact count is 9 (six synthetic role-invite events + three baseline events). Neither correction weakens runtime security checks.
+- PR #40 remains Draft, unmerged. No agent invocation, GitHub writes, branch creation, main/production changes, deployment or pilot.
+- External security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO, DBA retention/provisioning and owner operational gates remain OPEN. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+
+
+### SP-04A — final exact-head acceptance (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — deterministic on-demand, read-only agent work-package export.**
+
+- Exact final candidate: `d8bc5a859d4f327b1cb6552c6e78ef6e8c1a3bf8`; full CI [53259163380](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53259163380) SUCCESS on exact HEAD. Prior full CI [53258588213](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53258588213) SUCCESS on `8a6c063999581d5f88a27e16c3e03296b08731e1`.
+- Exact final CI steps: dependency audit, lint, typecheck, unit tests, production build and Chrome/PostgreSQL/database guards/cross-cluster restore/fresh MFA all SUCCESS.
+- Browser markers PASS: approved requirement and criteria pinning, no-store, stable digest; product-read role matrix (owner/analyst/implementer/reviewer/contributor); unauthenticated 401; no-write audit/idempotency/work-item assertion; untrusted-source boundary; explicit repository `NOT_CONFIGURED`.
+- All 27 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS; SP-03A PostgreSQL workflow invariants PASS. Full marker and job log evidence is CI run 53259163380.
+- The two test-harness corrections remain: role-read digest compares a fresh baseline after TODO→READY; operator history asserts 9 events (six invite fixtures plus three baseline). No runtime guard or security check was weakened.
+- PR #40 remains Draft, unmerged, based on main. No agent invocation, GitHub writes, merge, main/production changes, deployment or pilot.
+- OPEN external/owner gates: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.

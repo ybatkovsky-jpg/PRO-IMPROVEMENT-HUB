@@ -67,3 +67,22 @@ Scope: a fixed-upstream HTTPS edge proxy, removal of client-supplied forwarding/
 ## SP-02M — multiprocess request-quota correctness
 
 Verify that installation-wide and per-source quotas remain atomic across independent Node processes, distinct source peers and concurrent request bursts. Exercise exact boundary counts, persistent counters after worker restart, bounded denial records, and fail-closed behavior on database/configuration failure. This is a synthetic integration package; no production traffic or live credentials.
+
+
+## Current implementation state — 2027-01-02
+
+- SP-03C browser acceptance: PR #35 candidate `6c2c19daf2ef06c0ad29294506761dd18cf61c22`, verify run `53252232167` SUCCESS; documentation closure run `53252922434` SUCCESS. Technical verdict ACCEPTED WITH CONDITIONS; PR remains Draft.
+- SP-03C.8 owner dependency authoring: implementation candidate `9c4da9362b647ef7525b01d884e4d28154169ade`, full CI `53254843246` SUCCESS. PR #38 documentation-only follow-up HEAD `aa1f458291c364aa978bad01c1f7b6fcc5e06646` is undergoing final exact-head CI `53255338575`; acceptance is conditional on that run completing SUCCESS.
+- External release gates remain OPEN: independent security review, real public perimeter/WAF/DDoS and external-client boundary, approved hosting/data region, key custody/rotation, encrypted off-site backup with owner-approved RPO/RTO and restore drill, DBA retention/provisioning, owner operational approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+- Next engineering stage SP-04A: deterministic read-only agent work-package snapshot. Draft PR branch `feature/sp04a-agent-work-packages`; scope and acceptance in `docs/SP-04A-AGENT-WORK-PACKAGE.md`. Initial GET endpoint and HTTPS browser acceptance are implemented; exact-head CI pending. No remote agent execution or GitHub writes are included.
+
+- SP-04A initial implementation: PR #40; candidate `86877a7edf9eebf5e15130ecd8d2d190435179bf`, full CI `53256000408` SUCCESS. On-demand read-only package export is implemented and browser-verified. Follow-up refinement makes missing repository configuration explicit (`NOT_CONFIGURED`) and resolves v1 lifecycle/permissions/retention decisions; exact-head CI pending.
+
+- SP-04A v1 refined candidate `66aefb7ca0a30910f185c50b4d74c5ad5d68e3b3` passed full CI `53256516954` SUCCESS, including explicit `repositoryContext=NOT_CONFIGURED` browser assertion. Verdict ACCEPTED WITH CONDITIONS for read-only on-demand package export; PR #40 remains Draft. Persisted package lifecycle and GitHub read/write orchestration are deferred to separate owner-reviewed stages.
+
+- SP-04A final candidate `8a6c063999581d5f88a27e16c3e03296b08731e1` passed full CI `53258588213` SUCCESS. Product-read role matrix (all five roles), unauthenticated denial, no-write checks and untrusted-source boundary passed; 27-table restore and restored MFA passed. SP-04A v1 is ACCEPTED WITH CONDITIONS for on-demand read-only export. PR #40 remains Draft; next SP-04B GitHub read-only traceability requires separate design and owner approval.
+
+
+- **SP-04A final acceptance:** exact HEAD `d8bc5a859d4f327b1cb6552c6e78ef6e8c1a3bf8`, full CI [53259163380](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53259163380) SUCCESS; previous candidate `8a6c063999581d5f88a27e16c3e03296b08731e1`, CI `53258588213` SUCCESS. ACCEPTED WITH CONDITIONS for read-only package export. Five-role read matrix, 401 denial, no-write and untrusted-source checks, 27-table restore and restored MFA all PASS. PR #40 stays Draft/unmerged. OPEN gates and AUTH-01 external PENDING are recorded in STATE.md.
+
+- **Next stage SP-04B — owner-bound GitHub read-only traceability:** begin as a stacked Draft PR on top of SP-04A. First deliver the contract and isolated provider adapter only: explicitly configured repository identity, strict github.com owner/repo/ref/commit validation, public-read-only API access, bounded response/timeouts, redirect and host restrictions, no credentials/private repositories, no writes, and deterministic commit/PR metadata projection. Repository registration and any live repository binding remain blocked until explicit owner approval; no inferred repository identity. No agent execution.
