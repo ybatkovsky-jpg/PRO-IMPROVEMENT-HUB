@@ -73,7 +73,7 @@ export default function Owner(){
         {data.products.map(p=><form className="admin-row" key={p.id+":"+p.name} onSubmit={e=>{e.preventDefault();const name=new FormData(e.currentTarget).get("name");if(name!==p.name)void change({action:"product_update",product:p.id,name});}}>
           <label>{p.is_active?"Активен":"Архив"}<input name="name" defaultValue={p.name} maxLength={80} minLength={2} required disabled={busy||!p.is_active}/></label>
           {p.is_active&&<button disabled={busy}>Переименовать</button>}
-          <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта. После восстановления их придётся назначить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
+          <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта и отзовёт подтверждённую привязку репозитория. После восстановления роли и привязку нужно подтвердить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
         </form>)}
       </section>
       <RepositoryPanel products={data.products}/>
