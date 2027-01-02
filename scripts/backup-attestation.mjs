@@ -6,32 +6,78 @@ export function canonicalManifestBytes(manifest) {
   return Buffer.from(JSON.stringify(stable(manifest)), "utf8");
 }
 export function artifactDigest(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
-export function signSyntheticAttestation(manifest, artifact, keyId, privateKeyPem) {
-  const payload = canonicalManifestBytes({ manifest, artifactDigest: artifactDigest(artifact) });
-  return { algorithm: "Ed25519", keyId, payload: payload.toString("base64"), signature: sign(null, payload, createPrivateKey(privateKeyPem)).toString("base64") };
+
+const algorithm = "Ed25519";
+const validId = value => typeof value === "string" && value.length > 0 && value.trim() === value;
+const signatureBytes = (keyId, payload) => canonicalManifestBytes({
+  domain: "PRO-IMPROVEMENT-HUB/OFFLINE-BACKUP-ATTESTATION/v2",
+  algorithm, keyId, payload: payload.toString("base64")
+});
+function decodeBase64(value) {
+  if (typeof value !== "string" || !value) return null;
+  const bytes = Buffer.from(value, "base64");
+  return bytes.toString("base64") === value ? bytes : null;
 }
+function parseEd25519PublicKey(pem) {
+  if (typeof pem !== "string") return null;
+  try {
+    const key = createPublicKey(pem);
+    if (key.asymmetricKeyType !== "ed25519") return null;
+    // createPublicKey also accepts private keys and some concatenated PEM inputs.
+    // The injected bundle must contain exactly a public SPKI PEM, not either.
+    const normalized = pem.replace(/\r\n/g, "\n").trim();
+    return key.export({ type: "spki", format: "pem" }).trim() === normalized ? key : null;
+  } catch { return null; }
+}
+
+export function signSyntheticAttestation(manifest, artifact, keyId, privateKeyPem) {
+  if (!validId(keyId)) throw Error("invalid key ID");
+  const key = createPrivateKey(privateKeyPem);
+  if (key.asymmetricKeyType !== "ed25519") throw Error("Ed25519 private key required");
+  const payload = canonicalManifestBytes({ manifest, artifactDigest: artifactDigest(artifact) });
+  return { algorithm, keyId, payload: payload.toString("base64"), signature: sign(null, signatureBytes(keyId, payload), key).toString("base64") };
+}
+
 export function verifyAttestation({ manifest, artifact, envelope, resolveTrustBundle, sequencePolicy }) {
   try {
-    if (!envelope || envelope.algorithm !== "Ed25519" || typeof envelope.keyId !== "string" || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") return { ok:false, reason:"MALFORMED_ENVELOPE" };
+    if (!envelope || envelope.algorithm !== algorithm || !validId(envelope.keyId)) return { ok:false, reason:"MALFORMED_ENVELOPE" };
+    const keyId = envelope.keyId;
+    const supplied = decodeBase64(envelope.payload);
+    const signature = decodeBase64(envelope.signature);
+    if (!supplied || !signature || signature.length !== 64) return { ok:false, reason:"MALFORMED_ENVELOPE" };
     if (typeof resolveTrustBundle !== "function") return { ok:false, reason:"TRUST_BUNDLE_UNAVAILABLE" };
     const bundle = resolveTrustBundle();
     if (!bundle || !Array.isArray(bundle.keys)) return { ok:false, reason:"TRUST_BUNDLE_UNAVAILABLE" };
-    const seen = new Set();
+    const keys = new Map();
     for (const entry of bundle.keys) {
-      if (!entry || typeof entry.keyId !== "string" || !entry.keyId || !["active","revoked"].includes(entry.status) || typeof entry.publicKeyPem !== "string" || seen.has(entry.keyId)) return { ok:false, reason:"MALFORMED_TRUST_BUNDLE" };
-      seen.add(entry.keyId);
+      if (!entry || !validId(entry.keyId) || !["active","revoked"].includes(entry.status) || keys.has(entry.keyId)) return { ok:false, reason:"MALFORMED_TRUST_BUNDLE" };
+      const publicKey = parseEd25519PublicKey(entry.publicKeyPem);
+      if (!publicKey) return { ok:false, reason:"MALFORMED_TRUST_BUNDLE" };
+      keys.set(entry.keyId, { status: entry.status, publicKey });
     }
-    const matching = bundle.keys.find(k => k.keyId === envelope.keyId);
-    if (!matching) return { ok:false, reason:"UNKNOWN_KEY" };
-    if (matching.status === "revoked") return { ok:false, reason:"REVOKED_KEY" };
-    const key = matching;
+    const key = keys.get(keyId);
+    if (!key) return { ok:false, reason:"UNKNOWN_KEY" };
+    if (key.status === "revoked") return { ok:false, reason:"REVOKED_KEY" };
     const expected = canonicalManifestBytes({ manifest, artifactDigest: artifactDigest(artifact) });
-    const supplied = Buffer.from(envelope.payload, "base64");
     if (!supplied.equals(expected)) return { ok:false, reason:"PAYLOAD_MISMATCH" };
-    if (!verify(null, expected, createPublicKey(key.publicKeyPem), Buffer.from(envelope.signature,"base64"))) return { ok:false, reason:"BAD_SIGNATURE" };
+    if (!verify(null, signatureBytes(keyId, expected), key.publicKey, signature)) return { ok:false, reason:"BAD_SIGNATURE" };
+
+    // Derive the capability only from the authenticated byte snapshot. Never
+    // read the caller's mutable manifest again, even during commit.
+    const snapshot = JSON.parse(expected.toString("utf8")).manifest;
+    if (!snapshot || !validId(snapshot.sourceClusterId) || !Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0) return { ok:false, reason:"MALFORMED_MANIFEST" };
+    const { sourceClusterId, sequence } = snapshot;
     if (!sequencePolicy || typeof sequencePolicy.minimumForSource !== "function" || typeof sequencePolicy.commit !== "function") return { ok:false, reason:"SEQUENCE_POLICY_UNAVAILABLE" };
-    const minimum = sequencePolicy.minimumForSource(manifest.sourceClusterId);
-    if (!Number.isSafeInteger(manifest.sequence) || !Number.isSafeInteger(minimum) || manifest.sequence <= minimum) return { ok:false, reason:"STALE_SEQUENCE" };
-    return { ok:true, commitSequence: () => sequencePolicy.commit(manifest.sourceClusterId, manifest.sequence) };
+    const commit = sequencePolicy.commit.bind(sequencePolicy);
+    const minimum = sequencePolicy.minimumForSource(sourceClusterId);
+    if (!Number.isSafeInteger(minimum) || minimum < -1 || sequence <= minimum) return { ok:false, reason:"STALE_SEQUENCE" };
+    const requireCommit = result => {
+      if (result === false) throw Error("sequence commit rejected");
+      return result;
+    };
+    return { ok:true, commitSequence: () => {
+      const result = commit(sourceClusterId, sequence);
+      return result && typeof result.then === "function" ? Promise.resolve(result).then(requireCommit) : requireCommit(result);
+    } };
   } catch { return { ok:false, reason:"TRUST_OR_POLICY_UNAVAILABLE" }; }
 }
