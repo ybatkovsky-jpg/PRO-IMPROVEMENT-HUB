@@ -29,4 +29,4 @@ GRANT DELETE ON hub_idempotency TO hub_ci_web;
 GRANT USAGE,SELECT ON SEQUENCE hub_audit_event_id_seq TO hub_ci_web;
 
 -- SP-04C: append-only registration history.
-GRANT SELECT,INSERT ON hub_repository_binding TO hub_ci_web;
+GRANT SELECT,INSERT ON hub_repository_binding,hub_repository_event_request TO hub_ci_web;
