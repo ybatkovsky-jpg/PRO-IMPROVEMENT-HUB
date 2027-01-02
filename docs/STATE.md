@@ -666,3 +666,19 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 ## SP-03C pagination remediation — 2027-01-02
 
 PR #35 run 53251559812 on 9124aa5389bd693073727c61526597b75c659b3e failed at the 51-row tied-timestamp feedback assertion (50 observed). Suspected postgres.js timestamp parameter serialization truncates fractional microseconds. Bind cursor time as text then cast in PostgreSQL for feedback, requests and audit endpoints; preserve strict tuple ordering. Regression at e12b2680ad9551df2e838f943bf7ea3cdcc6954b forces non-millisecond precision and compares exact ordered IDs against the database. Root cause and remediation remain pending full exact-head CI. SP-03C OPEN; AUTH-01 Windows/PostgreSQL external PENDING; no main/production changes or owner gate bypass.
+
+
+## SP-03C — full synthetic browser acceptance (2027-01-02)
+
+**Technical verdict: ACCEPTED WITH CONDITIONS — exact isolated candidate only.**
+
+- Candidate HEAD: `6c2c19daf2ef06c0ad29294506761dd18cf61c22`.
+- Draft PR #35, based on main `aaa744e9e678034652bfe430b62d1500b77dc595`; not merged.
+- CI verify run [53252232167](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53252232167) — completed SUCCESS on the exact candidate SHA. Dependency audit, lint, typecheck, 99/99 unit tests, production build and the complete Chrome/PostgreSQL/restore/fresh-MFA job all passed.
+- Browser markers: owner request/specification/approval/work-item creation; feedback linked through ACCEPTED; five-role authorization; mobile layouts; stale-version conflict; offline retry; expired session; tied-timestamp cursor continuation with no duplicates; audit role matrix; independent review and owner decision path.
+- Restore markers: all 24 persisted hub tables restored; restored-cluster HTTPS MFA login, demotion and logout PASS.
+- Cursor remediation: preserve PostgreSQL microseconds by binding cursor timestamp as text before server-side timestamptz cast on feedback, request and audit reads. Regression creates 51 records at a shared non-millisecond timestamp and compares the complete ordered IDs against the DB result. Marker: `SP-03C cursor continuation with tied timestamps and no duplicates PASS`.
+- Prior failed runs #53251559812 (assignee selector) and #53251559812 (cursor precision) are excluded as acceptance evidence; fixes are covered by the exact-head green run above.
+- PR #35 remains Draft; no merge, deploy, live pilot or production change.
+
+**Remaining OPEN gates (not covered by isolated CI):** independent external security review; actual reverse-proxy/WAF/DDoS perimeter and external-client boundary test; owner-approved hosting/data region; secret/key custody and rotation runbook; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention and provisioning; owner operational/release approval. AUTH-01 PR #36 has CI SUCCESS/CLEAN but Windows/PostgreSQL local acceptance remains external PENDING. These gates do not block isolated engineering; they do block production/release claims.
