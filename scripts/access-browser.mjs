@@ -1002,6 +1002,7 @@ try {
   console.log("SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS");
 
   // SP-04C uses only a fabricated local registry record; no provider request.
+  {
   const bindingUrl=origin+"/api/v1/products/"+apiProduct.id+"/repository";
   const bindingHeaders={Origin:origin,"Content-Type":"application/json","Idempotency-Key":"sp04c-confirm-browser-0001"};
   const bindingBody={expectedVersion:0,confirm:true,configuration:{
@@ -1046,6 +1047,7 @@ try {
   assert.deepEqual(bindingCounts,{versions:3,audits:3});
   await assert.rejects(db`UPDATE hub_repository_binding SET version=99 WHERE org_id=${org} AND product_id=${apiProduct.id}`,error=>error.code==="42501");
   console.log("SP-04C owner confirmation, tenant and role denial, exact branch list, replay, concurrency, revoke, immutable history, audit and package projection PASS");
+  }
 
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
