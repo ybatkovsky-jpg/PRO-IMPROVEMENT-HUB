@@ -1,6 +1,7 @@
 import type { Sql } from "postgres";
 import { createApprovedRepositoryBinding } from "../integrations/github/read-only";
 import { digest } from "./workflow-service";
+import { deriveRepositoryEventKey } from "./repository-event-key";
 import { WorkflowError } from "./workflow";
 
 type Config = Readonly<{ owner:string; repository:string; allowedBranches:readonly string[] }>;
@@ -77,6 +78,43 @@ export async function confirmRepositoryBinding(tx:Sql,scope:{orgId:string;produc
     VALUES (${orgId},${productId},'USER',${actorId},${c?"repository.confirm":"repository.revoke"},
       'repository_binding',${productId},${digest(before)},${digest(after)})`;
   return after;
+}
+
+
+/** New API requests only: durable request mapping and binding/audit append share the caller transaction. */
+export async function executeRepositoryBindingCommand(
+ tx:Sql,scope:{orgId:string;productId:string;actorId:string},command:BindingCommand,idempotencyKey:string,payload:unknown
+):Promise<{status:number;body:{binding:ReturnType<typeof repositoryContext>}}> {
+ const requestSha=digest(payload);
+ const eventKey=deriveRepositoryEventKey({...scope,idempotencyKey});
+ if(!eventKey) throw new WorkflowError("IDEMPOTENCY_CONFLICT","Invalid durable repository request identity");
+ const [prior]=await tx`SELECT product_id,request_sha256,response_status,response_body
+   FROM hub_repository_event_request
+   WHERE org_id=${scope.orgId} AND actor_id=${scope.actorId}
+     AND idempotency_key=${idempotencyKey} AND operation='repository.confirm'`;
+ if(prior){
+  if(prior.product_id!==scope.productId || prior.request_sha256!==requestSha)
+   throw new WorkflowError("IDEMPOTENCY_CONFLICT","Repository request key is permanently bound to another product or payload");
+  return {status:Number(prior.response_status),body:prior.response_body as {binding:ReturnType<typeof repositoryContext>}};
+ }
+ const binding=await confirmRepositoryBinding(tx,scope,command);
+ const [audit]=await tx`SELECT id FROM hub_audit_event
+   WHERE org_id=${scope.orgId} AND product_id=${scope.productId} AND actor_id=${scope.actorId}
+     AND action=${command.configuration?"repository.confirm":"repository.revoke"}
+     AND target_type='repository_binding' AND target_id=${scope.productId}
+     AND after_digest=${digest(binding)}
+   ORDER BY id DESC LIMIT 1`;
+ if(!audit) throw new Error("Repository binding audit event missing");
+ const responseBody={binding};
+ await tx`INSERT INTO hub_repository_event_request(
+   org_id,actor_id,idempotency_key,operation,product_id,request_sha256,command_kind,
+   binding_version,event_key,audit_event_id,response_status,response_body
+ ) VALUES (
+   ${scope.orgId},${scope.actorId},${idempotencyKey},'repository.confirm',${scope.productId},${requestSha},
+   ${command.configuration?"CONFIRM":"REVOKE"},${binding.version},${eventKey},${audit.id},
+   201,${tx.json(responseBody)}::jsonb
+ )`;
+ return {status:201,body:responseBody};
 }
 
 /** Owner-only local history; a historical confirmation is never current authorization. */
