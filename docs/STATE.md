@@ -690,3 +690,5 @@ PR #35 run 53251559812 on 9124aa5389bd693073727c61526597b75c659b3e failed at the
 - Goal: expose existing dependency API as owner-only authoring in request dossier. UI acceptance requires two sibling work items, a persisted predecessor→successor BLOCKS edge, and absence of authoring controls for implementer. Existing API cycle/duplicate/scope guards stay unchanged.
 - Scope and gates: `docs/SP-03C.8-DEPENDENCIES.md`. Implementation and full CI pending. No main/production change, merge, deploy or live pilot.
 - SP-03C technical acceptance remains ACCEPTED WITH CONDITIONS on exact candidate `6c2c19d` / CI 53252232167; external release gates remain OPEN as recorded above.
+
+- Draft PR #37 opened against temporary stack base `spike/sp03c-accepted-base` (same accepted SP-03C parent as PR #35) so CI's configured `spike/**` base filter runs without merging or changing main. Retarget to main only after parent PR #35 is merged under a separate owner decision.
