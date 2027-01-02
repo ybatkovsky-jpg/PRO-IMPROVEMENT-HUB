@@ -1179,7 +1179,8 @@ try {
         sessionLink?.org_id===sessionLink?.membership_org_id && sessionLink?.is_owner===true,
     }));
     const emptyHistory=await historyOwnerPage.request.get(historyUrl);
-    if(emptyHistory.status()!==200) console.log("SP-04F history denial diagnostic",emptyHistory.status(),await emptyHistory.text());
+    if(emptyHistory.status()!==200) console.log("SP-04F history denial diagnostic",emptyHistory.status(),
+      JSON.stringify(await emptyHistory.headers()),await emptyHistory.text());
     assert.equal(emptyHistory.status(),200);
     assert.deepEqual((await emptyHistory.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
     await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${implementerId},${org},${product},'implementer')`;

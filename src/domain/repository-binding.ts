@@ -103,6 +103,9 @@ export async function readRepositoryHistory(db:Sql,scope:{orgId:string;productId
     // Recheck the durable owner grant under lock; demotion cannot race the history read.
     const [owner]=await tx`SELECT m.account_id FROM hub_membership m JOIN hub_account a ON a.id=m.account_id
       WHERE m.org_id=${orgId} AND m.account_id=${actorId} AND m.is_owner AND NOT a.disabled FOR SHARE OF m,a`;
+    if(process.env.CI==="true") console.log("SP-04F transaction owner recheck diagnostic",JSON.stringify({
+      actorId,orgId,productId,ownerFound:!!owner,ownerAccountId:owner?.account_id??null,
+    }));
     if(!owner) throw new WorkflowError("OWNER_REQUIRED","Current organization owner required");
     const rows=await tx<BindingRow[]>`SELECT version,repository_owner,repository_name,allowed_branches,confirmed_by,confirmed_at
       FROM hub_repository_binding WHERE org_id=${orgId} AND product_id=${productId}

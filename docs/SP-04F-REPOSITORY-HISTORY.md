@@ -26,3 +26,8 @@ CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` failed waiting fo
 ## CI #373 — login fixture correction
 
 The fresh owner browser login returned 401 because the fixture filled organization, password and TOTP but omitted the required login field. It now fills the synthetic owner login explicitly. No runtime auth changes; exact-head full CI remains mandatory.
+
+
+## CI #375 — same-connection owner diagnostics
+
+The fresh MFA session and membership matched through the privileged test connection, but history still returned 403. That alone did not establish visibility under the application's restricted DB role. CI-only diagnostics now compare the durable owner query on the exact API DB connection and inside the history read transaction. These diagnostics do not affect authorization. Exact-head full CI remains mandatory.

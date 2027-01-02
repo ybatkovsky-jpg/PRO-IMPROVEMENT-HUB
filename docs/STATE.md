@@ -828,3 +828,9 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 
 - Candidate `c225bb2bc927de45fe77e931b4a01465c4068e7e`; CI `53269469017` failed at fresh owner login with `/api/session` 401. Audit, lint, typecheck, unit and production build passed; previous regression markers passed.
 - Browser log showed the login form still displayed after submit. The fixture supplied organization, password and TOTP but omitted the required login field. It now supplies the known synthetic owner login as well. This is a test-fixture correction; application auth and owner checks remain unchanged. Full exact-head CI pending.
+
+
+### SP-04F CI #375 — same-connection and transaction owner diagnostics
+
+- Candidate `2ebb23686ceafae5f75ca688f7450a839efdc0af`; CI `53271418126` failed with history GET 403. Browser-side database diagnostic confirmed the fresh MFA session's `account_id`, `org_id`, matching membership keys, `is_owner=true`, and enabled account; this matches the owner account used by `/api/owner`. The previous browser diagnostic used the privileged test connection, so it did not prove visibility through the restricted application DB role.
+- Added CI-only diagnostics at the route using the same restricted DB connection as `authenticateApi`, and inside the history read transaction immediately after the durable owner SELECT. They report only IDs and match booleans; no auth decisions or denial behavior change. History denial now logs response headers/body as well. The next exact-head run will distinguish restricted-role visibility from transaction/query behavior.
