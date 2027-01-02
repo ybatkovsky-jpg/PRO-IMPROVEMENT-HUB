@@ -13,7 +13,8 @@ export async function GET(request:NextRequest,context:Context) {
   const access=await authorizeProduct(auth.value,productId,"repository:read",true);
   if(!access.ok) return access.response;
   try {
-    return apiSuccess(auth.value,200,{binding:await readRepositoryContext(auth.value.db,auth.value.principal.organizationId,productId)});
+    return apiSuccess(auth.value,200,{binding:await readRepositoryContext(auth.value.db,auth.value.principal.organizationId,productId),
+      managementEnabled:auth.value.principal.organizationRole==="owner" && syntheticRegistryEnabled()});
   } catch { return apiError(auth.value.requestId,503,"UNAVAILABLE","Service unavailable"); }
 }
 export function POST(request:NextRequest,context:Context) {

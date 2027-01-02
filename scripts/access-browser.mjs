@@ -1048,6 +1048,80 @@ try {
   await assert.rejects(db`UPDATE hub_repository_binding SET version=99 WHERE org_id=${org} AND product_id=${apiProduct.id}`,error=>error.code==="42501");
   console.log("SP-04C owner confirmation, tenant and role denial, exact branch list, replay, concurrency, revoke, immutable history, audit and package projection PASS");
   }
+  // SP-04D exercises the actual owner panel against the existing protected API.
+  {
+    const endpoint=origin+"/api/v1/products/"+apiProduct.id+"/repository";
+    const reader=await reviewerPage.request.get(endpoint);
+    assert.equal((await reader.json()).data.managementEnabled,false);
+    await page.goto(origin+"/owner");
+    const panel=page.getByRole("region",{name:"Репозитории продуктов"});
+    const count=async()=>Number((await db`SELECT count(*)::int AS n FROM hub_repository_binding WHERE org_id=${org} AND product_id=${apiProduct.id}`)[0].n);
+    assert.equal(await panel.locator('[data-testid="repository-binding-version"]').count(),0);
+    await panel.getByLabel("Продукт для привязки").selectOption(apiProduct.id);
+    await panel.getByTestId("repository-binding-version").filter({hasText:"Версия: 3"}).waitFor();
+    await panel.getByLabel("Владелец репозитория").fill("Ui-Fixture");
+    await panel.getByLabel("Имя репозитория").fill("Synthetic-Ui");
+    await panel.getByLabel("Ветки feature/ (по одной на строку)").fill("main");
+    await panel.getByRole("button",{name:"Проверить привязку",exact:true}).click();
+    await panel.getByText("Проверьте владельца, имя и список уникальных веток feature/.").waitFor();
+    assert.equal(await count(),3);
+    await panel.getByLabel("Ветки feature/ (по одной на строку)").fill("feature/ui-z\nfeature/ui-a");
+    await panel.getByRole("button",{name:"Проверить привязку",exact:true}).click();
+    await panel.getByText("Репозиторий: ui-fixture/synthetic-ui",{exact:true}).waitFor();
+    await panel.getByRole("button",{name:"Отмена изменения",exact:true}).click();
+    assert.equal(await count(),3);
+    await panel.getByRole("button",{name:"Проверить привязку",exact:true}).click();
+    const [saved]=await Promise.all([
+      page.waitForResponse(response=>response.url()===endpoint&&response.request().method()==="POST"),
+      panel.getByRole("button",{name:"Подтвердить изменение",exact:true}).click()
+    ]);
+    assert.equal(saved.status(),201);
+    await panel.getByTestId("repository-binding-version").filter({hasText:"Версия: 4"}).waitFor();
+    assert.equal(await count(),4);
+    const uiPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package.repositoryContext;
+    assert.equal(uiPackage.repositoryUrl,"https://github.com/ui-fixture/synthetic-ui");
+    assert.deepEqual(uiPackage.allowedBranches,["feature/ui-a","feature/ui-z"]);
+    // A competing legitimate synthetic owner change makes the pending UI version stale.
+    await panel.getByRole("button",{name:"Проверить отзыв",exact:true}).click();
+    const competing=await page.request.post(endpoint,{
+      headers:{Origin:origin,"Content-Type":"application/json","Idempotency-Key":"sp04d-competing-confirm-0001"},
+      data:{expectedVersion:4,confirm:true,configuration:{owner:"ui-fixture",repository:"synthetic-ui",allowedBranches:["feature/competing"]}}
+    });
+    assert.equal(competing.status(),201);
+    const [staleUi]=await Promise.all([
+      page.waitForResponse(response=>response.url()===endpoint&&response.request().method()==="POST"),
+      panel.getByRole("button",{name:"Подтвердить изменение",exact:true}).click()
+    ]);
+    assert.equal(staleUi.status(),409);
+    await panel.getByText("Версия изменилась. После загрузки актуальной привязки проверьте её и подтвердите заново.",{exact:true}).waitFor();
+    await panel.getByTestId("repository-binding-version").filter({hasText:"Версия: 5"}).waitFor();
+    assert.equal(await count(),5);
+    await panel.getByRole("button",{name:"Проверить отзыв",exact:true}).click();
+    const [revokedUi]=await Promise.all([
+      page.waitForResponse(response=>response.url()===endpoint&&response.request().method()==="POST"),
+      panel.getByRole("button",{name:"Подтвердить изменение",exact:true}).click()
+    ]);
+    assert.equal(revokedUi.status(),201);
+    await panel.getByTestId("repository-binding-version").filter({hasText:"Версия: 6"}).waitFor();
+    await panel.getByTestId("repository-binding-state").filter({hasText:"Не настроена"}).waitFor();
+    assert.equal(await count(),6);
+    const [uiAuditCount]=await db`SELECT count(*)::int AS n FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id} AND action IN ('repository.confirm','repository.revoke')`;
+    assert.equal(uiAuditCount.n,6,"Every persisted UI/API binding version has an audit event");
+    const revokedUiPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package.repositoryContext;
+    assert.equal(revokedUiPackage.state,"NOT_CONFIGURED");
+    assert.equal(revokedUiPackage.version,6);
+    // Disabled UI capability remains read-only. Only GET is mocked; no write guard is bypassed.
+    const disabledFixture=(await (await page.request.get(endpoint)).json());
+    await page.route(endpoint,route=>route.request().method()==="GET"?route.fulfill({status:200,json:{...disabledFixture,data:{...disabledFixture.data,managementEnabled:false}}}):route.continue());
+    await panel.getByRole("button",{name:"Обновить привязку",exact:true}).click();
+    await panel.getByText("Изменения отключены сервером. Доступен только просмотр.",{exact:true}).waitFor();
+    assert.equal(await panel.getByRole("button",{name:"Проверить привязку",exact:true}).count(),0);
+    assert.equal(await count(),6);
+    await page.unroute(endpoint);
+    await page.goto(origin+"/login");
+    console.log("SP-04D owner repository panel explicit product, validation, cancel, confirm, stale refresh, revoke and server-disabled controls PASS");
+  }
+
 
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
@@ -1125,15 +1199,15 @@ try {
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
   // The workflow fixture already assigned worker as implementer on apiProduct.
-  assert.equal(await page.locator("select").inputValue(),"implementer");
-  await page.locator("select").selectOption("analyst");
+  assert.equal(await page.locator('select[name="role"]').inputValue(),"implementer");
+  await page.locator('select[name="role"]').selectOption("analyst");
   await click("Применить");
   await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.locator("select").selectOption("none");
+  await page.locator('select[name="role"]').selectOption("none");
   await click("Применить");
   await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
