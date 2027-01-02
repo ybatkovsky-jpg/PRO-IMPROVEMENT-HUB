@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import "./owner.css";
+import RepositoryPanel from "./repository-panel";
 
 type User = {id:string;login:string;is_owner:boolean;pending:boolean;protected_access:boolean;disabled:boolean};
 type Product = {id:string;name:string;is_active:boolean;updated_at:string};
@@ -75,6 +76,7 @@ export default function Owner(){
           <button type="button" disabled={busy} onClick={()=>{if(!p.is_active||confirm("Архивация удалит все роли продукта. После восстановления их придётся назначить заново. Продолжить?"))void change({action:p.is_active?"product_archive":"product_activate",product:p.id})}}>{p.is_active?"В архив":"Восстановить"}</button>
         </form>)}
       </section>
+      <RepositoryPanel products={data.products}/>
       <div className="admin-grid">
         <section>
           <h2>Участники · {data.users.length}</h2>
