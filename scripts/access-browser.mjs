@@ -1120,8 +1120,8 @@ try {
   assert.equal(history.every(row => row.org_id === org),true);
   const [operatorEventCount] = await db`SELECT count(*)::int AS total FROM hub_operator_event WHERE org_id=${org}`;
   assert.equal(history.filter(row => row.source === "operator").length,Number(operatorEventCount.total));
-  // Four synthetic role-invite fixtures add four operator events to the three baseline events.
-  assert.equal(Number(operatorEventCount.total),7);
+  // Six synthetic role-invite fixtures (including SP-04A analyst/contributor) add six operator events to the three baseline events.
+  assert.equal(Number(operatorEventCount.total),9);
   assert.equal(history.filter(row => row.source === "owner").length,3);
   assert.equal(JSON.stringify(history).includes(first.token),false);
   assert.equal(JSON.stringify(history).includes(second.organizationId),false);
