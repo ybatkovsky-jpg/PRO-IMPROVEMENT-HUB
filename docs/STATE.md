@@ -815,3 +815,10 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 ### SP-04E — exact documentation synchronization closure (2027-01-02)
 
 **ACCEPTED WITH CONDITIONS — synthetic-only lifecycle safety.** Implementation `ac98ba8bc88be5fc11b437a6225e645f49e6f61c` / CI `53265692360` SUCCESS; documentation closure HEAD `1695485192020c822825bea9a0c9274d719dc66d` / [full exact-head CI 53266845121](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266845121) SUCCESS, verify job `164958153989`. Verified logs: zero dependency vulnerabilities; lint, typecheck, unit suite, production build; all prior SP-03A/B/C and SP-04A/C/D/E browser/security markers; 27/27 restore including `hub_repository_binding`; restored HTTPS MFA login, demotion and logout; SP-03A PostgreSQL workflow invariants and workflow integration 3/3 PASS. PR #45 remains open Draft/unmerged. No live registration, provider access, agent execution, main/production changes, merge or deployment. Owner, independent security and external operational/release gates remain OPEN.
+
+
+### SP-04F CI #372 — fresh owner login fixture correction (2027-01-02)
+
+- Candidate `6d50e75aa8ab8081032d7e98880bfc5e83da2590`; CI `53268875279` failed in Chrome at the fresh owner login: the browser timed out waiting for the success message. Audit, lint, typecheck, unit and production build passed; prior SP-03A/B/C and SP-04A/C/D markers passed.
+- The dedicated owner context now explicitly selects the synthetic organization ID before MFA login and asserts `/api/session` returns 200, with sanitized body diagnostics on denial. Existing persisted owner-membership assertion, current-owner history checks, all role/tenant/demotion cases and no-write assertions remain. No runtime authorization guard is relaxed.
+- Exact-head full CI on the corrected candidate is pending; failed runs excluded.

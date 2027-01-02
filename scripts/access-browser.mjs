@@ -1148,10 +1148,16 @@ try {
     historyOwnerPage=await browser.newPage({ignoreHTTPSErrors:true});
     historyOwnerPage.setDefaultTimeout(10000);
     await historyOwnerPage.goto(origin+"/login");
+    await historyOwnerPage.locator('[name="organizationId"]').fill(org);
+    assert.equal(await historyOwnerPage.locator('[name="organizationId"]').inputValue(),org);
     await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
     const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
     await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
     await historyOwnerPage.getByRole("button",{name:"Войти",exact:true}).click();
+    await historyOwnerPage.waitForTimeout(150);
+    const ownerLoginStatus=await historyOwnerPage.evaluate(async()=>(await fetch("/api/session")).status);
+    if(ownerLoginStatus!==200) console.log("SP-04F fresh owner login diagnostic",ownerLoginStatus,await historyOwnerPage.locator("body").innerText());
+    assert.equal(ownerLoginStatus,200,"Fresh MFA owner login must succeed");
     await historyOwnerPage.getByText("Вход выполнен").waitFor();
     assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),200,
       "History fixture must use a freshly authenticated current organization owner");

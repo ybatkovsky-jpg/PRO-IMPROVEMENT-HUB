@@ -161,3 +161,8 @@ Initial candidate `d3567ba997aa4900f73477e71e4acfd9cc0e8730`, CI `53266891354` f
 ### SP-04E — documentation closure verified
 
 Exact documentation HEAD `1695485192020c822825bea9a0c9274d719dc66d`; full CI [53266845121](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53266845121) SUCCESS. Zero dependency findings; lint/typecheck/unit/build; prior SP-03A/B/C and SP-04A/C/D/E browser/security markers; 27/27 restore and restored MFA/demotion/logout; PostgreSQL workflow invariants and 3/3 workflow integration PASS. PR #45 remains Draft/unmerged; owner/security/release gates stay OPEN.
+
+
+### SP-04F — fresh owner login fixture correction
+
+CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` timed out during dedicated owner login. The fixture now supplies the exact synthetic organization ID and asserts `/api/session` success before history checks; all owner/tenant/demotion denials remain. Exact-head full CI pending.
