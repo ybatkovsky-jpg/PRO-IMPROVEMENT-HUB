@@ -28,3 +28,8 @@ Add a narrowly scoped, read-only provider adapter so a future approved repositor
 ## Gates
 
 SP-04A remains a Draft prerequisite. Independent security review and owner approval are required before registering a real repository or enabling live lookups. External production perimeter, hosting/data region, key custody/rotation, off-site backup/RPO/RTO, DBA retention/provisioning and operational/release approvals remain OPEN. AUTH-01 Windows/PostgreSQL remains external PENDING.
+
+
+## CI integration note
+
+The shared CI workflow must run for stacked Draft PRs whose base is another feature branch. SP-04A updates `.github/workflows/ci.yml` to include `feature/**` as an allowed pull-request base pattern. SP-04B's own full CI run is still required on its exact final HEAD.
