@@ -991,7 +991,7 @@ try {
   for(const [rolePage,roleName] of [[packageAnalyst,"analyst"],[packageContributor,"contributor"]]){
     const response=await rolePage.request.get(agentPackageUrl);
     assert.equal(response.status(),200,"SP-04A product:read package access for "+roleName);
-    assert.equal((await response.json()).data.package.packageDigest,agentPackage.packageDigest);
+    assert.equal((await response.json()).data.package.packageDigest,currentAgentPackage.packageDigest,"SP-04A digest stable across "+roleName);
     await rolePage.close();
   }
   const [packageStateAfter]=await db`SELECT
