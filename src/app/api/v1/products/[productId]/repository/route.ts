@@ -37,7 +37,7 @@ export function POST(request:NextRequest,context:Context) {
       const payload={productId,...command};
       const syntheticReceiptTtl=syntheticRegistryEnabled() && process.env.HUB_TEST_REPOSITORY_RECEIPT_TTL_SECONDS==="1" ? 1 : undefined;
       const result=await executeIdempotent(auth.value.db,{...scope,idempotencyKey:key,operation:"repository.confirm",
-        payload,receiptTtlSeconds:syntheticReceiptTtl},tx=>executeRepositoryBindingCommand(tx,scope,command,key,payload));
+        payload,receiptTtlSeconds:syntheticReceiptTtl},(tx,receipt)=>executeRepositoryBindingCommand(tx,scope,command,key,payload,receipt.expiredReceipt));
       return apiSuccess(auth.value,result.status,result.body);
     } catch(error) {
       if(error instanceof WorkflowError) return apiError(auth.value.requestId,error.code==="OWNER_REQUIRED"?403:409,error.code,error.message);
