@@ -695,3 +695,5 @@ External gates remain OPEN: independent security review; actual public reverse-p
 - Objective: produce a deterministic, immutable, version-pinned handoff artifact from an owner-approved work item; no agent execution, branch creation, GitHub writes, lifecycle mutation or credentials.
 - Spec: `docs/SP-04A-AGENT-TASK-PACKAGES.md`. Decisions remain OPEN: persisted snapshot vs on-demand export, actor permissions, package lifecycle/supersession, repository identity source, canonical JSON schema and retention.
 - PR #39 will remain Draft and target the SP-03C.8 branch. Full CI and independent contract review required before implementation. Main/production unchanged; no merge/deploy/pilot.
+
+- SP-04A discovery/specification exact HEAD `f0b61f289e8524beca68b5ad70a4d1d02255ba33`; Draft PR #39. CI verify run [53255963659](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53255963659) SUCCESS: dependency audit, lint, typecheck, unit, production build and Chrome/PostgreSQL/restore/fresh MFA all passed. This validates repository baseline, not the unimplemented task-package behavior. Contract decisions remain OPEN.
