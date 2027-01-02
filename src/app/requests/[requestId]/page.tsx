@@ -136,8 +136,8 @@ function DependencyForm({work,works,onCreated}:{work:WorkItem;works:WorkItem[];o
  }
  return <form className="workspace-form" data-testid={"dependency-form-"+work.id} onSubmit={submit}>
   <h3>Добавить зависимость · {work.title}</h3>
-  <label>Предшествующая задача<select required value={predecessorId} onChange={e=>setPredecessorId(e.target.value)}><option value="">Выберите предшествующую задачу</option>{candidates.map(item=><option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}</select></label>
-  <label>Тип зависимости<select value={dependencyType} onChange={e=>setDependencyType(e.target.value)}><option value="BLOCKS">Блокирует выполнение</option><option value="RELATES_TO">Связана с задачей</option></select></label>
+  <label>Предшествующая задача<select name="predecessorId" required value={predecessorId} onChange={e=>setPredecessorId(e.target.value)}><option value="">Выберите предшествующую задачу</option>{candidates.map(item=><option key={item.id} value={item.id}>{item.title} · {item.status}</option>)}</select></label>
+  <label>Тип зависимости<select name="dependencyType" value={dependencyType} onChange={e=>setDependencyType(e.target.value)}><option value="BLOCKS">Блокирует выполнение</option><option value="RELATES_TO">Связана с задачей</option></select></label>
   <div className="workspace-form-actions"><span>Только владелец. Циклы и область продукта проверяет сервер.</span><button disabled={busy||!predecessorId}>{busy?"Сохранение…":"Добавить зависимость"}</button></div>
   {notice&&<p className="workspace-success" role="status">{notice}</p>}
   {error&&<p className="workspace-error" role="alert">{error}</p>}
