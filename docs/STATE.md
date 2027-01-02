@@ -842,3 +842,9 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 - Root cause: `guarded("requests")` validates a signed proxy source assertion for the history GET, but `proxy/trusted-proxy.mjs` did not classify GET `/api/v1/products/:id/repository/history`; it therefore forwarded no `x-hub-source/time/signature`. `counted()` rejected it as an invalid proxy assertion before the handler, explaining why no route/transaction diagnostics appeared. This was not an owner membership mismatch.
 - Fix: classify only the exact history GET path as `requests`, matching the handler's existing quota; proxy now injects the required signed assertion. Added pure classifier tests for the history GET, existing POST owner mutation and nonmatching paths. Removed temporary route/domain debug logging; retained exact session-to-membership assertions and response diagnostics in the browser test. No auth, role, owner, tenant, quota or denial condition weakened.
 - Exact-head full CI pending; PR #46 remains Draft and stacked on #45. Main/production, merge and owner gates unchanged.
+
+
+### SP-04F CI #377 — proxy fix verified; cache assertion aligned
+
+- Exact candidate `bdbeccc09231f35bb1037c2a7a306781f5b132ea`; CI `53272921394` passed dependency audit, lint, typecheck, unit tests and production build. Chrome passed trusted-proxy checks, fresh MFA session-to-membership match, initial empty owner history GET, SP-04A/C/D and SP-04E lifecycle regression markers. The new history request now reaches the route; the prior 403 is resolved.
+- CI then failed only at the history response cache assertion: trusted proxy intentionally overwrites upstream `private, no-store` with its global `no-store` response header. Both prevent storage; the existing proxy policy is retained. Browser acceptance now accepts exactly `no-store` or `private, no-store`, and rejects other values. No runtime policy or test scenario weakened; exact-head full CI pending.

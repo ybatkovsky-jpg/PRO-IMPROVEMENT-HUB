@@ -1238,7 +1238,7 @@ try {
     assert.equal(nextHistory.nextBeforeVersion,null);
     const allHistory=await historyOwnerPage.request.get(historyUrl);
     assert.equal(allHistory.status(),200);
-    assert.equal(allHistory.headers()["cache-control"],"private, no-store");
+    assert.match(allHistory.headers()["cache-control"],/^(?:private, )?no-store$/);
     const all=(await allHistory.json()).data;
     assert.equal(all.productId,product);
     assert.equal(all.historyOnly,true);
