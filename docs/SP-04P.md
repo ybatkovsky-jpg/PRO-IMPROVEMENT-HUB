@@ -1,6 +1,6 @@
 # SP-04P — offline attestation verified identity and commit binding
 
-Status: implementation candidate; exact-HEAD full CI and acceptance OPEN.
+Status: ACCEPTED WITH CONDITIONS for offline synthetic attestation binding (implementation evidence below); external and operational gates OPEN.
 
 Base: SP-04O PR #56 documentation HEAD 3c76ba3bd8009c37281ded9320fae19cc3ff3f09, full CI 53311384881 SUCCESS. One stacked Draft only.
 
