@@ -100,3 +100,17 @@ npm run build
 - [docs/PH-02-API-CONTRACT.md](docs/PH-02-API-CONTRACT.md)
 - [docs/SECURITY-THREAT-MODEL.md](docs/SECURITY-THREAT-MODEL.md)
 - [docs/STATE.md](docs/STATE.md)
+
+## Первый вход владельца (Windows PowerShell)
+
+Из корня репозитория после настройки изолированной PostgreSQL и установки зависимостей:
+
+```powershell
+# DATABASE_URL должен указывать на локальную БД с отдельной ролью оператора,
+# не суперпользователя; не используйте production.
+$env:HUB_OPERATOR_CONFIRM_DB = Read-Host "Имя локальной базы данных"
+$env:HUB_OPERATOR_CONFIRM = "PRO-IMPROVEMENT-HUB:$($env:HUB_OPERATOR_CONFIRM_DB)"
+node scripts/issue-access.mjs bootstrap owner "PRO Improvement Hub"
+````
+
+Перед запуском установите DATABASE_URL в текущем терминале из защищённой локальной конфигурации оператора. Команда не читает .env автоматически. Она выдаёт идентификатор организации и одноразовый код на 15 минут. Введите код в разделе «Первый вход или восстановление», задайте пароль от 15 символов и подключите MFA. Для обычного входа используйте идентификатор организации, логин owner, свой пароль и текущий TOTP. Не сохраняйте код, пароль или ключ MFA в Git. Bootstrap создаёт новую организацию; для существующей учётной записи используйте recover с её идентификатором организации, только если требуется восстановление.
