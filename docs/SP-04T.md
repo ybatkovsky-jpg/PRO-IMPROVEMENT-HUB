@@ -3,7 +3,7 @@ Status: ACCEPTED WITH CONDITIONS for actual disposable reservation receipt proto
 
 ## Acceptance criteria
 
-- Use disposable loopback hub_test fixture schema only. One PostgreSQL conditional floor UPDATE plus receipt INSERT in the same SQL statement; no implicit source registration. Unique operation ID and source/sequence; a journal conflict must roll back floor advancement. No updates/deletes in adapter.
+- Use disposable loopback hub_test fixture schema only. One PostgreSQL conditional floor UPDATE plus receipt INSERT in the same SQL statement; no implicit source registration. Unique operation ID and source/sequence; a journal conflict must roll back floor advancement. No journal UPDATE/DELETE in adapter (the sequence floor uses conditional UPDATE).
 - Derive source, tenant, key ID, sequence and SHA-256 of signed payload from authenticated byte snapshot; capture the caller-supplied operation ID and uniquely bind it to the receipt (operation ID is not included in the attestation signature). Scoped verification and reservation preparation own the same candidate snapshot; bad signatures denied before database reservation. This binding is synthetic, not independently trusted provenance.
 - Two real independent DB sessions verify competing attempts before mutation; exactly one confirmed receipt and one loser, correct committed floor and independent second source. Verification is non-mutating.
 - Reconcile exact committed binding after client reconnect and discarded acknowledgement; exact match CONFIRMED, altered payload at same source/sequence or different sequence CONFLICT, missing receipt UNCONFIRMED, unavailable connection UNAVAILABLE. Every state explicitly reports target UNKNOWN; no automatic restore retry/claim.
