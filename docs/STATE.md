@@ -721,3 +721,26 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 - The two test-harness corrections remain: role-read digest compares a fresh baseline after TODO→READY; operator history asserts 9 events (six invite fixtures plus three baseline). No runtime guard or security check was weakened.
 - PR #40 remains Draft, unmerged, based on main. No agent invocation, GitHub writes, merge, main/production changes, deployment or pilot.
 - OPEN external/owner gates: independent security review; actual public reverse-proxy/WAF/DDoS perimeter and external-client boundary; owner-approved hosting/data region; secret/key custody and rotation; encrypted off-site backup with owner-approved RPO/RTO and restore drill; DBA-approved retention/provisioning; owner operational/release approval. AUTH-01 PR #36 Windows/PostgreSQL local acceptance remains external PENDING.
+
+
+### SP-04B — implementation started
+
+- Branch `feature/sp04b-github-readonly-traceability`, stacked on SP-04A PR #40 branch at `98a830d745feebdef77401ddff11753f1f8c46e6`; PR base remains the SP-04A branch, not main.
+- Added `docs/SP-04B-GITHUB-READONLY-TRACEABILITY.md`, a typed public GitHub read-only adapter and synthetic tests. Adapter accepts only explicit owner/repository binding, commit SHA or PR number; constructs fixed `api.github.com` URLs; uses GET/no-store/redirect-error/5s timeout; caps response at 128 KiB; projects minimal metadata; has no auth header, private repo support, writes, API route or production invocation.
+- Exact-head CI is pending. No repository binding, live provider call, database change, agent execution, GitHub write, merge or deployment. Owner approval remains required before registering a real repository.
+
+
+### SP-04B — adapter acceptance checkpoint (2027-01-02)
+
+**Verdict: ACCEPTED WITH CONDITIONS — isolated public GitHub read-only adapter and synthetic tests only.**
+
+- Exact candidate HEAD `f81a913c9336687c8a64054862d9571c76fab436`; full CI [53260383134](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53260383134) SUCCESS.
+- Dependency audit, lint, typecheck, unit tests, production build and full Chrome/PostgreSQL/database guard/cross-cluster restore/fresh MFA regression all SUCCESS. SP-04A package, five-role access/no-write/trust-boundary, all 27 table restore, restored-cluster MFA and SP-03A PostgreSQL workflow invariants remained PASS.
+- SP-04B synthetic unit coverage verifies fixed public API origin, GET/no-store/redirect-error, absence of Authorization, explicit repository binding, SHA/PR validation, minimal projection, redirect/non-200/malformed/oversized/wrong-origin/provider-failure denial. No live GitHub request is made by CI.
+- PR #41 remains Draft and stacked on PR #40; no route, DB migration, repository registration, live binding, agent invocation, GitHub write, merge, main/production change or deployment.
+- Owner approval and independent security review remain required before any real repository registration/live lookup. All existing external/owner gates remain OPEN; AUTH-01 PR #36 Windows/PostgreSQL remains external PENDING.
+
+
+### SP-04B — final documentation acceptance (2027-01-02)
+
+**ACCEPTED WITH CONDITIONS — isolated adapter and synthetic tests only.** Implementation `f81a913c9336687c8a64054862d9571c76fab436`, CI 53260383134 SUCCESS; documentation HEAD `b4e77f9f5b81a362b327fb94c3b8493e4e9b868e`, [CI 53260944672](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53260944672) SUCCESS (job 164939588132). Full audit/lint/typecheck/unit/build/Chrome/PostgreSQL/restore/fresh MFA regression passed. Draft PR #41 remains stacked on #40, unmerged. No real registration or live lookup, private access, credentials, agent execution, GitHub writes, merge or deployment. Independent security review and explicit owner approval remain mandatory before real registration/live use; public perimeter/WAF/DDoS, external-client boundary, hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO/drill, DBA retention/provisioning and operational/release gates OPEN; AUTH-01 PR #36 external Windows/PostgreSQL PENDING.
