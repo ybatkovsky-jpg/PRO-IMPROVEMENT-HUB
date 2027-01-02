@@ -75,7 +75,7 @@ export function verifyAttestation({ manifest, artifact, envelope, resolveTrustBu
       if (result === false) throw Error("sequence commit rejected");
       return result;
     };
-    return { ok:true, identity: Object.freeze({ sourceClusterId, sequence }), commitSequence: () => {
+    return { ok:true, identity: Object.freeze({ sourceClusterId, sequence, tenantId: snapshot.tenantId, keyId }), commitSequence: () => {
       const result = commit(sourceClusterId, sequence);
       return result && typeof result.then === "function" ? Promise.resolve(result).then(requireCommit) : requireCommit(result);
     } };
