@@ -1131,9 +1131,9 @@ try {
     const product=lifecycleProduct.id, endpoint=origin+"/api/v1/products/"+product+"/repository";
     const headers={Origin:origin,"Content-Type":"application/json"};
     const config={owner:"lifecycle-fixture",repository:"synthetic",allowedBranches:["feature/lifecycle"]};
-    const confirm=(version,key)=>page.request.post(endpoint,{headers:{...headers,"Idempotency-Key":key},
+    const confirm=(version,key)=>historyOwnerPage.request.post(endpoint,{headers:{...headers,"Idempotency-Key":key},
       data:{expectedVersion:version,confirm:true,configuration:config}});
-    const lifecycle=(action,actor=page)=>actor.request.post(origin+"/api/owner",{headers,data:{action,product}});
+    const lifecycle=(action,actor=historyOwnerPage)=>actor.request.post(origin+"/api/owner",{headers,data:{action,product}});
     const snapshot=async()=>(await db`SELECT
       (SELECT is_active FROM hub_product WHERE org_id=${org} AND id=${product}) AS active,
       (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${product}) AS versions,
@@ -1141,8 +1141,21 @@ try {
       (SELECT count(*)::int FROM hub_owner_event WHERE org_id=${org} AND product_id=${product}) AS owner_events,
       (SELECT count(*)::int FROM hub_grant WHERE org_id=${org} AND product_id=${product}) AS grants`)[0];
     const historyUrl=endpoint+"/history";
-    assert.equal(await ownerStatus(),200,"History fixture must use the current organization owner session");
-    const emptyHistory=await page.request.get(historyUrl);
+    const [durableOwnerFixture]=await db`SELECT is_owner FROM hub_membership WHERE org_id=${org} AND account_id=${ownerId}`;
+    assert.equal(durableOwnerFixture.is_owner,true,"History fixture owner membership must remain durable");
+    // Earlier browser workflows create several role sessions; authenticate a fresh
+    // owner context instead of assuming the long-lived page still represents owner.
+    historyOwnerPage=await browser.newPage({ignoreHTTPSErrors:true});
+    historyOwnerPage.setDefaultTimeout(10000);
+    await historyOwnerPage.goto(origin+"/login");
+    await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
+    const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
+    await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
+    await historyOwnerPage.getByRole("button",{name:"Войти",exact:true}).click();
+    await historyOwnerPage.getByText("Вход выполнен").waitFor();
+    assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),200,
+      "History fixture must use a freshly authenticated current organization owner");
+    const emptyHistory=await historyOwnerPage.request.get(historyUrl);
     assert.equal(emptyHistory.status(),200);
     assert.deepEqual((await emptyHistory.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
     await db`INSERT INTO hub_grant(account_id,org_id,product_id,role) VALUES (${implementerId},${org},${product},'implementer')`;
@@ -1159,10 +1172,10 @@ try {
     assert.deepEqual(await snapshot(),before);
     assert.equal((await lifecycle("product_archive")).status(),200);
     assert.deepEqual(await snapshot(),{active:false,versions:2,audits:2,owner_events:1,grants:0});
-    assert.equal((await page.request.get(endpoint)).status(),409);
+    assert.equal((await historyOwnerPage.request.get(endpoint)).status(),409);
     assert.equal((await confirm(2,"sp04e-inactive-confirm-0001")).status(),409);
     assert.equal((await lifecycle("product_activate")).status(),200);
-    const restored=await page.request.get(endpoint);
+    const restored=await historyOwnerPage.request.get(endpoint);
     assert.equal(restored.status(),200);
     const binding=(await restored.json()).data.binding;
     assert.equal(binding.state,"NOT_CONFIGURED");
@@ -1175,9 +1188,9 @@ try {
     assert.equal((await confirm(1,"sp04e-stale-confirm-0001")).status(),409);
     // An idempotent historical receipt is not a new confirmation or current state.
     assert.equal((await confirm(0,"sp04e-confirm-initial-0001")).status(),201);
-    assert.deepEqual((await (await page.request.get(endpoint)).json()).data.binding,binding);
+    assert.deepEqual((await (await historyOwnerPage.request.get(endpoint)).json()).data.binding,binding);
     assert.equal((await confirm(2,"sp04e-fresh-confirm-0001")).status(),201);
-    const firstHistoryPage=await page.request.get(historyUrl+"?limit=1");
+    const firstHistoryPage=await historyOwnerPage.request.get(historyUrl+"?limit=1");
     assert.equal(firstHistoryPage.status(),200);
     const firstHistory=(await firstHistoryPage.json()).data;
     assert.equal(firstHistory.historyOnly,true);
@@ -1193,12 +1206,12 @@ try {
     // Stable descending cursor excludes a newer append; archived history is owner-readable.
     const beforeHistory=await snapshot();
     const [idempotencyBeforeHistory]=await db`SELECT count(*)::int AS n FROM hub_idempotency WHERE org_id=${org}`;
-    const nextHistoryPage=await page.request.get(historyUrl+"?limit=2&beforeVersion="+firstHistory.nextBeforeVersion);
+    const nextHistoryPage=await historyOwnerPage.request.get(historyUrl+"?limit=2&beforeVersion="+firstHistory.nextBeforeVersion);
     assert.equal(nextHistoryPage.status(),200);
     const nextHistory=(await nextHistoryPage.json()).data;
     assert.deepEqual(nextHistory.items.map(row=>row.version),[2,1]);
     assert.equal(nextHistory.nextBeforeVersion,null);
-    const allHistory=await page.request.get(historyUrl);
+    const allHistory=await historyOwnerPage.request.get(historyUrl);
     assert.equal(allHistory.status(),200);
     assert.equal(allHistory.headers()["cache-control"],"private, no-store");
     const all=(await allHistory.json()).data;
@@ -1215,12 +1228,12 @@ try {
       assert.equal(entry.executionAuthorized,false);
     }
     assert.equal(all.nextBeforeVersion,null);
-    const exhausted=await page.request.get(historyUrl+"?beforeVersion=1&limit=50");
+    const exhausted=await historyOwnerPage.request.get(historyUrl+"?beforeVersion=1&limit=50");
     assert.equal(exhausted.status(),200);
     assert.deepEqual((await exhausted.json()).data,{productId:product,historyOnly:true,items:[],nextBeforeVersion:null});
-    assert.equal((await page.request.post(historyUrl,{headers,data:{version:4}})).status(),405);
+    assert.equal((await historyOwnerPage.request.post(historyUrl,{headers,data:{version:4}})).status(),405);
     assert.equal((await implementerPage.request.get(historyUrl)).status(),403);
-    assert.equal((await page.request.get(endpoint)).status(),409);
+    assert.equal((await historyOwnerPage.request.get(endpoint)).status(),409);
     assert.deepEqual(await snapshot(),beforeHistory);
     assert.deepEqual((await db`SELECT count(*)::int AS n FROM hub_idempotency WHERE org_id=${org}`)[0],idempotencyBeforeHistory);
   }
@@ -1228,12 +1241,12 @@ try {
   const historyBase=origin+"/api/v1/products/"+apiProduct.id+"/repository/history";
   assert.equal((await implementerPage.request.get(historyBase)).status(),403);
   assert.equal((await reviewerPage.request.get(historyBase)).status(),403);
-  assert.equal(await page.evaluate(async url=>(await fetch(url,{credentials:"omit"})).status,historyBase),401);
-  assert.equal((await page.request.get(origin+"/api/v1/products/"+foreignProduct.id+"/repository/history")).status(),404);
-  assert.equal((await page.request.get(origin+"/api/v1/products/"+randomUUID()+"/repository/history")).status(),404);
+  assert.equal(await historyOwnerPage.evaluate(async url=>(await fetch(url,{credentials:"omit"})).status,historyBase),401);
+  assert.equal((await historyOwnerPage.request.get(origin+"/api/v1/products/"+foreignProduct.id+"/repository/history")).status(),404);
+  assert.equal((await historyOwnerPage.request.get(origin+"/api/v1/products/"+randomUUID()+"/repository/history")).status(),404);
   for(const query of ["limit=0","limit=51","limit=2&limit=3","beforeVersion=2147483648","productId="+foreignProduct.id])
-    assert.equal((await page.request.get(historyBase+"?"+query)).status(),400);
-  const activeHistoryResponse=await page.request.get(historyBase+"?limit=2");
+    assert.equal((await historyOwnerPage.request.get(historyBase+"?"+query)).status(),400);
+  const activeHistoryResponse=await historyOwnerPage.request.get(historyBase+"?limit=2");
   assert.equal(activeHistoryResponse.status(),200);
   const activeHistory=(await activeHistoryResponse.json()).data;
   assert.equal(activeHistory.productId,apiProduct.id);
@@ -1331,8 +1344,9 @@ try {
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
   assert.equal((await db`SELECT id FROM hub_session WHERE account_id=${target}`).length,0);
   await db`UPDATE hub_membership SET is_owner=false WHERE org_id=${org}`;
-  assert.equal(await ownerStatus(),403);
-  assert.equal((await page.request.get(historyBase)).status(),403);
+  assert.equal(await historyOwnerPage.evaluate(async()=>(await fetch("/api/owner")).status),403);
+  assert.equal((await historyOwnerPage.request.get(historyBase)).status(),403);
+  await historyOwnerPage.close();
   console.log("SP-04F owner-only history, archived access, stable cursor, tenant and all-role denial, no domain writes and demotion PASS");
   await page.goto(origin+"/login");
   console.log("Owner roles, revocation, audit and demotion PASS");
