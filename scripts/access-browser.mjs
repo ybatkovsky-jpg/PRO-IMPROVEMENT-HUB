@@ -920,16 +920,10 @@ try {
   // A non-owner can read the dependency panel but cannot author dependencies.
   await page.goto(origin+"/login");
   await page.getByText("Управление доступом →").waitFor();
-  const workerToken=await issue(db,"invite","worker",org);
-  const workerPage=await browser.newPage();
-  await workerPage.goto(origin+"/login");
-  await workerPage.getByLabel("Логин").fill("worker");
-  await workerPage.getByLabel("Пароль").fill(workerToken.password);
-  await workerPage.getByRole("button",{name:"Войти"}).click();
-  await workerPage.goto(origin+"/requests/"+uiRequestId);
-  await workerPage.getByText("SP-03C UI dependent work item",{exact:true}).waitFor();
-  assert.equal(await workerPage.locator('[data-testid^="dependency-form-"]').count(),0);
-  await workerPage.close();
+  await implementerPage.goto(origin+"/requests/"+uiRequestId);
+  await implementerPage.getByText("SP-03C UI dependent work item",{exact:true}).waitFor();
+  assert.equal(await implementerPage.locator('[data-testid^="dependency-form-"]').count(),0);
+  assert.equal(await implementerPage.getByTestId("dependency-form-"+successor.id).count(),0);
   const sections=["Зависимости","Доказательства","Независимая проверка","Решения владельца"];
   const recordsRoute=/\/api\/v1\/(?:work-items\/[^/]+\/(?:dependencies|evidence|reviews)|requests\/[^/]+\/owner-decisions)(?:\?.*)?$/;
   let sectionStatus=403;
