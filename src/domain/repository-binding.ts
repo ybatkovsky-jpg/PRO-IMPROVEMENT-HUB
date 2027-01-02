@@ -83,7 +83,7 @@ export async function confirmRepositoryBinding(tx:Sql,scope:{orgId:string;produc
 
 /** New API requests only: durable request mapping and binding/audit append share the caller transaction. */
 export async function executeRepositoryBindingCommand(
- tx:Sql,scope:{orgId:string;productId:string;actorId:string},command:BindingCommand,idempotencyKey:string,payload:unknown
+ tx:Sql,scope:{orgId:string;productId:string;actorId:string},command:BindingCommand,idempotencyKey:string,payload:unknown,expiredReceipt=false
 ):Promise<{status:number;body:{binding:ReturnType<typeof repositoryContext>}}> {
  const requestSha=digest(payload);
  const eventKey=deriveRepositoryEventKey({...scope,idempotencyKey});
@@ -97,6 +97,8 @@ export async function executeRepositoryBindingCommand(
    throw new WorkflowError("IDEMPOTENCY_CONFLICT","Repository request key is permanently bound to another product or payload");
   return {status:Number(prior.response_status),body:prior.response_body as {binding:ReturnType<typeof repositoryContext>}};
  }
+ if(expiredReceipt)
+  throw new WorkflowError("IDEMPOTENCY_CONFLICT","Expired legacy receipt has no durable event mapping; request is LEGACY_UNKNOWN");
  const binding=await confirmRepositoryBinding(tx,scope,command);
  const [audit]=await tx`SELECT id FROM hub_audit_event
    WHERE org_id=${scope.orgId} AND product_id=${scope.productId} AND actor_id=${scope.actorId}
