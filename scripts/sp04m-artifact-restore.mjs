@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { buildBackupManifest, manifestSha256, verifyBackupArtifact, sha256Hex } from "./backup-manifest.mjs";
+
+if (process.env.GITHUB_ACTIONS !== "true" || process.env.CI !== "true") throw Error("CI disposable services only");
+const container = process.env.RESTORE_CONTAINER;
+if (!/^[a-f0-9]{64}$/.test(container ?? "") || container === process.env.PG_CONTAINER) throw Error("isolated restore service required");
+const run = (args,input) => execFileSync("docker",["exec","-i",container,...args],{input,maxBuffer:8*1024*1024,stdio:["pipe","pipe","pipe"]});
+const sql = (db,statement) => run(["psql","-XAt","-U","postgres","-d",db,"-v","ON_ERROR_STOP=1","-c",statement]).toString().trim();
+const source="sp04m_source", stage="sp04m_stage", target="sp04m_target";
+const names=[source,stage,target];
+for(const db of names) run(["createdb","-U","postgres",db]);
+const fixture="CREATE TABLE public.identity (source text, tenant text, migration integer); INSERT INTO public.identity VALUES ('synthetic-A','tenant-A',15); CREATE TABLE public.records (id integer PRIMARY KEY, value text); INSERT INTO public.records VALUES (1,'alpha'),(2,'beta');";
+const inventory=db=>{
+ const tables=sql(db,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").split("\n").filter(Boolean);
+ return tables.map(name=>{
+  assert.match(name,/^[a-z_]+$/);
+  const rows=sql(db,'SELECT row_to_json(t)::text FROM public."'+name+'" t ORDER BY row_to_json(t)::text COLLATE "C"');
+  return {name,rowCount:Number(sql(db,'SELECT count(*) FROM public."'+name+'"')),digest:sha256Hex(rows)};
+ });
+};
+const dump=db=>run(["pg_dump","-U","postgres","-Fc",db]);
+const restore=(db,bytes)=>run(["pg_restore","-U","postgres","--exit-on-error","--single-transaction","-d",db],bytes);
+sql(source,fixture);
+sql(target,"CREATE TABLE public.sentinel (id integer); INSERT INTO public.sentinel VALUES (42)");
+const before=inventory(target);
+const artifact=dump(source);
+const expected=inventory(source);
+const manifest=buildBackupManifest({artifact,sourceClusterId:"synthetic-A",tenantId:"tenant-A",sequence:2,createdAt:"2027-01-02T00:00:00Z",schemaVersion:"15",tables:expected});
+const anchor=manifestSha256(manifest);
+const verify=(bytes,m,overrides={})=>verifyBackupArtifact({artifact:bytes,manifest:m,expectedManifestSha256:anchor,expectedSourceClusterId:"synthetic-A",expectedTenantId:"tenant-A",expectedSchemaVersion:"15",minimumSequence:2,expectedTables:["identity","records"],...overrides});
+for(const [bytes,m,policy] of [[Buffer.from("bad"),manifest,{}],[artifact.subarray(0,-10),manifest,{}],[artifact,{...manifest,sequence:3},{}],[artifact,manifest,{minimumSequence:3}],[artifact,manifest,{expectedTenantId:"tenant-B"}],[artifact,manifest,{expectedSourceClusterId:"synthetic-B"}],[artifact,manifest,{expectedSchemaVersion:"16"}],[artifact,manifest,{expectedTables:["identity"]}]]){
+ assert.equal(verify(bytes,m,policy).ok,false);
+ assert.deepEqual(inventory(target),before);
+}
+assert.equal(verify(artifact,manifest).ok,true);
+restore(stage,artifact);
+assert.deepEqual(inventory(stage),expected);
+assert.equal(sql(stage,"SELECT source||':'||tenant||':'||migration FROM public.identity"),"synthetic-A:tenant-A:15");
+assert.deepEqual(inventory(target),before);
+assert.throws(()=>sql(target,"BEGIN; UPDATE public.sentinel SET id=99; SELECT 1/0; COMMIT;"));
+assert.deepEqual(inventory(target),before);
+restore(target,artifact);
+assert.deepEqual(inventory(target).filter(t=>t.name!=="sentinel"),expected);
+console.log("SP-04M_ACTUAL_ARTIFACT_STAGING_PREFLIGHT_PASS");
