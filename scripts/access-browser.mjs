@@ -36,6 +36,15 @@ const login = "tester";
 let org, restoreCredentials;
 const dir = process.env.RUNNER_TEMP;
 let browser, server, upstreamServer, cleanupDb;
+async function freshCodeAfterAcceptedStep(otp,accountLogin) {
+  const [account]=await db`SELECT last_totp_step FROM hub_account WHERE login=${accountLogin}`;
+  if(!account) throw Error("MFA account fixture missing");
+  for(;;) {
+    const now=Date.now(),step=Math.floor(now/30000);
+    if(step>Number(account.last_totp_step) && now%30000<25000) return otp.generate();
+    await new Promise(resolve=>setTimeout(resolve,Math.max(100,30000-(now%30000)+250)));
+  }
+}
 async function freshCode(otp) {
   const ms = Date.now() % 30000;
   if (ms > 25000) await new Promise(resolve => setTimeout(resolve, 30100 - ms));
@@ -1178,7 +1187,7 @@ try {
     await historyOwnerPage.locator('input[name="login"]').fill(login);
     await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
     const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
-    await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
+    await historyOwnerPage.locator('input[name="code"]').fill(await freshCodeAfterAcceptedStep(historyOwnerOtp,login));
     await historyOwnerPage.getByRole("button",{name:"Войти",exact:true}).click();
     await historyOwnerPage.waitForTimeout(150);
     const ownerLoginStatus=await historyOwnerPage.evaluate(async()=>(await fetch("/api/session")).status);
