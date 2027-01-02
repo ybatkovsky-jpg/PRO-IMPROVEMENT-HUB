@@ -29,3 +29,6 @@ Prove that a repository-binding command cannot leave the mutable current project
 - PostgreSQL fault-injection and concurrency integration tests on loopback hub_test.
 - Restore compatibility evidence and explicit negative assertions.
 - Exact SHA and CI in STATE/ROADMAP/PR; independent security review and owner gate remain separate.
+
+## Actual persistence trace
+The projection is derived by readRepositoryContext from the latest row, not a separate mutable table. confirmRepositoryBinding appends history and audit in the transaction supplied by executeIdempotent; that wrapper inserts the replay record before commit. See src/domain/repository-binding.ts, src/domain/workflow-service.ts and db/013-repository-bindings.sql. Initial integration coverage tests actual service rollback after history/audit insertion, same-key concurrent retry, payload conflict and scoped reads. Remaining: database fault during audit/receipt insertion, distinct-command race and dedicated restore parity for these fixtures. Existing restore runs before workflow integration, so its success alone does not establish SP-04J fixture recovery.

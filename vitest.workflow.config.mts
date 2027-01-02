@@ -3,6 +3,6 @@ import base from "./vitest.config.mts";
 
 export default mergeConfig(base,defineConfig({
   test: {
-    include: ["src/domain/workflow-service.integration.ts"],
+    include: ["src/domain/workflow-service.integration.ts","src/domain/repository-binding.integration.ts"],
   },
 }));
