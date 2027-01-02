@@ -822,3 +822,9 @@ Owner-only offline history GET, active and archived products, scoped immutable v
 - Candidate `6d50e75aa8ab8081032d7e98880bfc5e83da2590`; CI `53268875279` failed in Chrome at the fresh owner login: the browser timed out waiting for the success message. Audit, lint, typecheck, unit and production build passed; prior SP-03A/B/C and SP-04A/C/D markers passed.
 - The dedicated owner context now explicitly selects the synthetic organization ID before MFA login and asserts `/api/session` returns 200, with sanitized body diagnostics on denial. Existing persisted owner-membership assertion, current-owner history checks, all role/tenant/demotion cases and no-write assertions remain. No runtime authorization guard is relaxed.
 - Exact-head full CI on the corrected candidate is pending; failed runs excluded.
+
+
+### SP-04F CI #373 — login fixture missing account identifier (2027-01-02)
+
+- Candidate `c225bb2bc927de45fe77e931b4a01465c4068e7e`; CI `53269469017` failed at fresh owner login with `/api/session` 401. Audit, lint, typecheck, unit and production build passed; previous regression markers passed.
+- Browser log showed the login form still displayed after submit. The fixture supplied organization, password and TOTP but omitted the required login field. It now supplies the known synthetic owner login as well. This is a test-fixture correction; application auth and owner checks remain unchanged. Full exact-head CI pending.

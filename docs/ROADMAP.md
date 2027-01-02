@@ -166,3 +166,8 @@ Exact documentation HEAD `1695485192020c822825bea9a0c9274d719dc66d`; full CI [53
 ### SP-04F — fresh owner login fixture correction
 
 CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` timed out during dedicated owner login. The fixture now supplies the exact synthetic organization ID and asserts `/api/session` success before history checks; all owner/tenant/demotion denials remain. Exact-head full CI pending.
+
+
+### SP-04F — login fixture correction
+
+CI `53269469017` on `c225bb2bc927de45fe77e931b4a01465c4068e7e` failed because the fresh owner login fixture omitted the required login identifier (401). The fixture now supplies login + organization + password + TOTP; no application auth changes. Full exact-head CI pending.

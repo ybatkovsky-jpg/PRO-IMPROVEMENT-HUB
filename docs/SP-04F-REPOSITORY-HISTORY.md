@@ -21,3 +21,8 @@ Initial exact-head CI `53266891354` on `d3567ba997aa4900f73477e71e4acfd9cc0e8730
 ## CI #372 — fresh owner login fixture correction
 
 CI `53268875279` on `6d50e75aa8ab8081032d7e98880bfc5e83da2590` failed waiting for the dedicated owner's login success message. The login fixture now explicitly selects the existing synthetic organization and asserts authenticated session status before running history tests. This is a browser fixture correction; runtime guards and expected denials are unchanged. Full exact-head CI required.
+
+
+## CI #373 — login fixture correction
+
+The fresh owner browser login returned 401 because the fixture filled organization, password and TOTP but omitted the required login field. It now fills the synthetic owner login explicitly. No runtime auth changes; exact-head full CI remains mandatory.

@@ -1150,6 +1150,7 @@ try {
     await historyOwnerPage.goto(origin+"/login");
     await historyOwnerPage.locator('[name="organizationId"]').fill(org);
     assert.equal(await historyOwnerPage.locator('[name="organizationId"]').inputValue(),org);
+    await historyOwnerPage.locator('input[name="login"]').fill(login);
     await historyOwnerPage.locator('input[name="password"]').fill(restoreCredentials.CI_RESTORE_PASSWORD);
     const historyOwnerOtp=new TOTP({secret:restoreCredentials.CI_RESTORE_SECRET});
     await historyOwnerPage.locator('input[name="code"]').fill(await freshCode(historyOwnerOtp));
