@@ -744,3 +744,8 @@ This is synthetic concurrency verification, not production load/DDoS testing. In
 ### SP-04B — final documentation acceptance (2027-01-02)
 
 **ACCEPTED WITH CONDITIONS — isolated adapter and synthetic tests only.** Implementation `f81a913c9336687c8a64054862d9571c76fab436`, CI 53260383134 SUCCESS; documentation HEAD `b4e77f9f5b81a362b327fb94c3b8493e4e9b868e`, [CI 53260944672](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53260944672) SUCCESS (job 164939588132). Full audit/lint/typecheck/unit/build/Chrome/PostgreSQL/restore/fresh MFA regression passed. Draft PR #41 remains stacked on #40, unmerged. No real registration or live lookup, private access, credentials, agent execution, GitHub writes, merge or deployment. Independent security review and explicit owner approval remain mandatory before real registration/live use; public perimeter/WAF/DDoS, external-client boundary, hosting/data region, key custody/rotation, encrypted off-site backup/RPO/RTO/drill, DBA retention/provisioning and operational/release gates OPEN; AUTH-01 PR #36 external Windows/PostgreSQL PENDING.
+
+
+### SP-04C — implementation candidate
+
+Stacked on SP-04B PR #41. Synthetic-only product-scoped repository registry, owner confirmation, explicit exact branch allowlist, optimistic version and revoke, immutable history, idempotency/audit and package metadata projection. Contract: docs/SP-04C-MANAGED-REPOSITORY-BINDINGS.md. Full CI pending; no real registration, provider access, agent execution or release gates closed.

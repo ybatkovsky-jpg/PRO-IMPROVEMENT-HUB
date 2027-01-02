@@ -27,7 +27,7 @@ const runtime = new URL(url);
 runtime.username = "hub_ci_web";
 runtime.password = "disposable";
 Object.assign(process.env, {
-  HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
+  HUB_REPOSITORY_REGISTRY_MODE:"synthetic", HUB_PROXY_KEY: randomBytes(32).toString("hex"), DATABASE_URL: runtime.href, HUB_ORIGIN: origin, HUB_SESSION_KEY: randomBytes(32).toString("hex"),
   HUB_MFA_KEY: randomBytes(32).toString("hex"), HUB_PROXY_SOURCE_KEY: randomBytes(32).toString("hex"),
 });
 const db = postgres(url, { max: 1 });
@@ -43,7 +43,7 @@ async function freshCode(otp) {
 }
 
 try {
-  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor"])
+  for (const migration of ["001-local-auth","002-access","003-owner","004-organization-admin","005-operations","006-guards","007-source","008-workflow","009-feedback-rate-limit","010-requests-api-rate-limit","011-work-items-api-rate-limit","012-audit-product-cursor","013-repository-bindings"])
     await db.unsafe(await readFile("db/" + migration + ".sql", "utf8"));
   await db.begin(async tx => {
     await tx.unsafe(await readFile("scripts/ci-runtime.sql","utf8"));
@@ -1000,6 +1000,53 @@ try {
     (SELECT version FROM hub_work_item WHERE id=${uiWork.id}) AS work_version`;
   assert.deepEqual(packageStateAfter,packageStateBefore,"Agent package GET must not mutate audit, idempotency or work-item state");
   console.log("SP-04A product-read role matrix, unauthenticated denial, no-write behavior and untrusted-source boundary PASS");
+
+  // SP-04C uses only a fabricated local registry record; no provider request.
+  const bindingUrl=origin+"/api/v1/products/"+apiProduct.id+"/repository";
+  const bindingHeaders={Origin:origin,"Content-Type":"application/json","Idempotency-Key":"sp04c-confirm-browser-0001"};
+  const bindingBody={expectedVersion:0,confirm:true,configuration:{
+    owner:"Fixture-Org",repository:"Synthetic-Repo",allowedBranches:["feature/z","feature/a"]}};
+  const emptyBinding=await page.request.get(bindingUrl);
+  assert.equal(emptyBinding.status(),200);
+  assert.equal((await emptyBinding.json()).data.binding.state,"NOT_CONFIGURED");
+  assert.equal((await page.request.get(origin+"/api/v1/products/"+foreignProduct.id+"/repository")).status(),404);
+  assert.equal((await implementerPage.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders})).status(),403);
+  assert.equal((await reviewerPage.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders})).status(),403);
+  assert.equal((await page.request.post(bindingUrl,{data:{...bindingBody,confirm:false},headers:bindingHeaders})).status(),400);
+  assert.equal((await page.request.post(bindingUrl,{data:{...bindingBody,configuration:{...bindingBody.configuration,allowedBranches:["main"]}},headers:bindingHeaders})).status(),400);
+  assert.equal((await page.request.post(bindingUrl,{data:bindingBody,headers:{...bindingHeaders,Origin:"https://invalid.example"}})).status(),403);
+  const confirmed=await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders});
+  assert.equal(confirmed.status(),201,await confirmed.text());
+  const binding=(await confirmed.json()).data.binding;
+  assert.equal(binding.repositoryUrl,"https://github.com/fixture-org/synthetic-repo");
+  assert.deepEqual(binding.allowedBranches,["feature/a","feature/z"]);
+  assert.equal(binding.liveAccess,false);
+  assert.equal(binding.executionAuthorized,false);
+  assert.deepEqual((await (await page.request.post(bindingUrl,{data:bindingBody,headers:bindingHeaders})).json()).data.binding,binding);
+  const boundPackage=(await (await page.request.get(agentPackageUrl)).json()).data.package;
+  assert.deepEqual(boundPackage.repositoryContext,binding);
+  assert.notEqual(boundPackage.packageDigest,currentAgentPackage.packageDigest);
+  assert.deepEqual((await (await reviewerPage.request.get(bindingUrl)).json()).data.binding,binding);
+  const nextBody={...bindingBody,expectedVersion:1,configuration:{...bindingBody.configuration,allowedBranches:["feature/next"]}};
+  const race=await Promise.all([page.request.post(bindingUrl,{data:nextBody,headers:{...bindingHeaders,"Idempotency-Key":"sp04c-replace-browser-0001"}}),
+    page.request.post(bindingUrl,{data:nextBody,headers:{...bindingHeaders,"Idempotency-Key":"sp04c-replace-browser-0002"}})]);
+  assert.deepEqual(race.map(r=>r.status()).sort(),[201,409]);
+  const revoke=await page.request.post(bindingUrl,{data:{expectedVersion:2,confirm:true,configuration:null},
+    headers:{...bindingHeaders,"Idempotency-Key":"sp04c-revoke-browser-0001"}});
+  assert.equal(revoke.status(),201,await revoke.text());
+  const revoked=(await revoke.json()).data.binding;
+  assert.equal(revoked.state,"NOT_CONFIGURED");
+  assert.equal(revoked.version,3);
+  assert.equal(revoked.repositoryUrl,null);
+  assert.deepEqual((await (await page.request.get(agentPackageUrl)).json()).data.package.repositoryContext,revoked);
+  const [bindingCounts]=await db`SELECT
+    (SELECT count(*)::int FROM hub_repository_binding WHERE org_id=${org} AND product_id=${apiProduct.id}) AS versions,
+    (SELECT count(*)::int FROM hub_audit_event WHERE org_id=${org} AND product_id=${apiProduct.id}
+      AND action IN ('repository.confirm','repository.revoke')) AS audits`;
+  assert.deepEqual(bindingCounts,{versions:3,audits:3});
+  await assert.rejects(db`UPDATE hub_repository_binding SET version=99 WHERE org_id=${org} AND product_id=${apiProduct.id}`,error=>error.code==="42501");
+  console.log("SP-04C owner confirmation, tenant and role denial, exact branch list, replay, concurrency, revoke, immutable history, audit and package projection PASS");
+
   assert.equal((await implementerPage.request.get(auditBase)).status(),403);
   await implementerPage.close();
   assert.equal((await reviewerPage.request.get(auditBase)).status(),200);

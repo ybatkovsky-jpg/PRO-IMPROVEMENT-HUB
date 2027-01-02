@@ -65,7 +65,8 @@ export function createTrustedProxyServer({
     };
     if (req.headers.host !== externalHost) return respond(421);
     const path = new URL(req.url ?? "/", "https://" + externalHost).pathname;
-    const route = /^\/api\/v1\/(work-items|requests\/[^/]+\/work-items)(\/|$)/.test(path) ? "workItems"
+    const route = /^\/api\/v1\/products\/[^/]+\/repository$/.test(path) && req.method === "POST" ? "owner"
+      : /^\/api\/v1\/(work-items|requests\/[^/]+\/work-items)(\/|$)/.test(path) ? "workItems"
       : /^\/api\/v1\/(requests|audit-events)(\/|$)/.test(path) ? "requests"
       : /^\/api\/v1\/feedback(\/|$)/.test(path) ? "feedback"
       : req.method === "POST" ? protectedRoutes.get(path) : undefined;
