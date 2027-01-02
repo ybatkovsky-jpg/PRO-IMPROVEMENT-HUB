@@ -1425,16 +1425,19 @@ try {
   page.on("dialog", dialog => dialog.accept());
   // Role-matrix fixtures add several users; select the original worker explicitly.
   await page.getByRole("button",{name:/worker/}).click();
-  // The workflow fixture already assigned worker as implementer on apiProduct.
-  assert.equal(await page.locator('select[name="role"]').inputValue(),"implementer");
-  await page.locator('select[name="role"]').selectOption("analyst");
+  // Scope role changes to the exact apiProduct row; SP-04K adds a second
+  // product in this organization, so a page-global role selector is ambiguous.
+  const furnitureRole = page.locator("form.admin-row").filter({hasText:"Мебель"}).locator('select[name="role"]');
+  assert.equal(await furnitureRole.count(),1,"The Мебель/apiProduct role row must be unique");
+  assert.equal(await furnitureRole.inputValue(),"implementer","worker must start as implementer on Мебель");
+  await furnitureRole.selectOption("analyst");
   await click("Применить");
   await page.getByText(/Исполнитель → Аналитик/).waitFor();
   await click("Завершить");
   await page.getByText(/Отзыв сессии/).waitFor();
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.locator('select[name="role"]').selectOption("none");
+  await furnitureRole.selectOption("none");
   await click("Применить");
   await page.getByText(/Аналитик → Без доступа/).waitFor();
   assert.equal((await db`SELECT id FROM hub_owner_event WHERE action='role'`).length,2);
