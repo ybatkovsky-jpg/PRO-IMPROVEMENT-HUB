@@ -42,8 +42,8 @@ async function get(request:NextRequest){
         AND (${targetType}::text IS NULL OR target_type=${targetType})
         AND (${targetId}::uuid IS NULL OR target_id=${targetId})
         AND (${action}::text IS NULL OR action=${action})
-        AND (${cursor?.createdAt??null}::timestamptz IS NULL OR
-          (created_at,id)<(${cursor?.createdAt??null}::timestamptz,${cursor?.id??null}::bigint))
+        AND (${cursor?.createdAt??null}::text::timestamptz IS NULL OR
+          (created_at,id)<(${cursor?.createdAt??null}::text::timestamptz,${cursor?.id??null}::bigint))
       ORDER BY created_at DESC,hub_audit_event.id DESC LIMIT ${limit+1}`;
     const hasMore=rows.length>limit;
     const last=rows[limit-1];
