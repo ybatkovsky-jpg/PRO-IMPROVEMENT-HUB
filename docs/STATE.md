@@ -867,3 +867,15 @@ Documentation closure HEAD `44440681de5a95dd449b0d099f4937e6c0d2ee11`; full exac
 ### SP-04G — read-only repository history UI accepted with conditions (2027-01-02)
 
 Implementation HEAD `847a73af87a5bf3faf5e57cbbdc4c6fe469b9a60`; full exact-HEAD CI [53276837742 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53276837742), all jobs and steps completed successfully. Browser acceptance verified active/archived product context, history rendering and pagination; the active event assertion is the actual confirmed event label `Версия 4 · Подтверждение`. No test weakening. PR #47 remains Draft and unmerged, stacked on #46. Historical rows are read-only and do not confer current authorization. Independent security review, owner approval, external AUTH-01 Windows/PostgreSQL evidence and release gates remain OPEN/PENDING. No merge, main/production changes, deployment, live GitHub provider, registration or agent execution is authorized.
+
+
+### SP-04H — offline history retention and integrity accepted with conditions (2027-01-02)
+
+Implementation HEAD `43dbd90872709e1cb5a87e979bc71018ddd0569c`; full exact-HEAD CI [53278732295 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53278732295), all jobs completed successfully. Pure deterministic retention evaluator and canonical history integrity verifier; expiry only marks non-destructive archive eligibility, purge is always denied. Tests cover boundary/fail-closed timestamp and policy handling, future/duplicate/unordered records, immutable non-purge decisions and reordered/missing/tampered event detection. No live provider, export, scheduled cleanup, destructive mutation or agent execution. PR #48 remains Draft and unmerged. Independent security review, owner approval, AUTH-01 external Windows/PostgreSQL evidence and release gates remain OPEN/PENDING. No merge, main/production changes or deployment authorized.
+
+
+### SP-04H documentation closure (2027-01-02)
+
+Documentation HEAD `5a985426d5d5adc5b8a5971eda9d46be8dbe5dd7`; full exact-head CI [53279558255 SUCCESS](https://github.com/ybatkovsky-jpg/PRO-IMPROVEMENT-HUB/actions/runs/53279558255), all jobs completed successfully. SP-04H implementation accepted with conditions at `43dbd90872709e1cb5a87e979bc71018ddd0569c`, full CI `53278732295 SUCCESS`. PR #48 remains Draft/unmerged. OPEN: independent security review, owner approval, AUTH-01 external Windows/PostgreSQL evidence, release gates. No production writes, live provider, destructive purge, export or agent execution.
+
+**Next: SP-04I — append-only history persistence boundary (offline).** Enforce idempotent append keys, tenant-scoped immutable provenance, transactionally serialized version sequencing and PostgreSQL denial of UPDATE/DELETE/TRUNCATE. Disposable loopback `hub_test` only; no production writes, live provider, purge, export or agent execution.
